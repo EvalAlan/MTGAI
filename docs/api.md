@@ -1,0 +1,55 @@
+# HTTP API
+
+The panel talks to the local server with these endpoints. They're on `127.0.0.1` only and have no
+authentication. POST requests must come from the panel's own origin (or have no `Origin` header). All
+bodies are JSON.
+
+## Live
+
+| Method | Path | Returns / does |
+| --- | --- | --- |
+| GET | `/` | The panel. Query flags: `?static` (render once, no live updates), `?card=<id or name>` (open the inspector), `?build=<saved deck id>`, `?meta=<archetype id>&fmt=<format>`. |
+| GET | `/events` | Server-Sent Events. Message kinds: `full` (everything, on connect), `state` (game/draft snapshot), `status`, `advice` (current answer and recent history), `report` (a report changed), `data` (the database changed; `areas` says which). |
+| GET | `/api/state` | Status, state, advice, history and reports in one object. |
+| POST | `/api/ask` | Ask about the current spot now. |
+| POST | `/api/screen` | Screenshot Arena and read the draft pack. |
+| POST | `/api/provider` | `{"provider": "codex" \| "claude" \| "none"}` |
+| POST | `/api/auto` | `{"on": true}` |
+| POST | `/api/trigger` | `{"name": "attack", "on": false}` |
+| POST | `/api/report` | `{"kind": "deck" \| "economy" \| "ideas" \| "build" \| "meta", "arg": ...}`. `arg` is the deck id, format, builder deck id or meta format. Returns `{"ok", "key"}`; the answer arrives as a `report` event. |
+
+## History, decks, economy, collection
+
+| Method | Path | Returns |
+| --- | --- | --- |
+| GET | `/api/history` | Summary, insights, drafts, the last 300 matches. |
+| GET | `/api/decks` | Your Arena decks. |
+| GET | `/api/deck?id=` | One deck in detail, plus its review report. |
+| GET | `/api/economy` | Wallet, trend, rewards, quests, events, ROI, season, rank, plan, mastery, deck goals, plan report. |
+| GET | `/api/collection` | Collection meta, set completion, deck goals, deck-idea reports. |
+
+## Cards and the deck builder
+
+| Method | Path | Returns / does |
+| --- | --- | --- |
+| GET | `/img/<grpId>` | Card image (JPEG), `/img/<grpId>_1` for the back face. 404 when Scryfall has none. |
+| GET | `/img/n/<name>` | Redirects to `/img/<grpId>` for a card name. |
+| GET | `/api/card?id=` or `?name=` | Inspector data. |
+| GET | `/api/search` | Query: `q`, `colors` (e.g. `WU`), `mode` (`within`, `any`, `exact`), `type`, `cmc` (7 = 7+), `rarity` (e.g. `RM`), `set`, `fmt`, `owned` (`1` owned, `0` not owned, empty all), `sort` (`cmc`, `name`, `rarity`, `owned`), `offset`, `limit` (max 200). |
+| GET | `/api/sets` | Set codes for the filter and the main formats. |
+| GET | `/api/builds` | Saved builder decks. |
+| GET | `/api/build?id=` | One saved deck (and its review report). |
+| GET | `/api/build/from_deck?id=` | An Arena deck converted to a builder deck (not saved). |
+| POST | `/api/build/save` | Builder deck `{id?, name, format, main: [[grpId, n]], side, command, notes}`. Returns the saved deck. |
+| POST | `/api/build/delete` | `{"id": ...}` |
+| POST | `/api/build/analyze` | A builder deck. Returns curve, counts, illegal cards, too many copies, missing cards and wildcards, card info. |
+| POST | `/api/build/parse` | `{"text": "<Arena decklist>"}`. Returns `{name, main, side, command, unknown}`. |
+| POST | `/api/build/export` | A builder deck. Returns `{"text": "<Arena decklist>"}`. |
+
+## Meta decks
+
+| Method | Path | Returns / does |
+| --- | --- | --- |
+| GET | `/api/meta?fmt=Standard` | Archetypes priced in your wildcards, update status, your wildcards, the AI report. Starts a background update when the cache is over a day old. |
+| GET | `/api/meta/deck?fmt=&id=` | One archetype as a builder deck. |
+| POST | `/api/meta/refresh` | `{"fmt": "Standard"}`: update now. |

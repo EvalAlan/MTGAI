@@ -1,0 +1,15 @@
+# systemd user unit: copy to ~/.config/systemd/user/mtgai.service, then
+#   systemctl --user daemon-reload && systemctl --user enable --now mtgai
+[Unit]
+Description=MTGAI (MTG Arena companion panel, http://127.0.0.1:47380/)
+After=graphical-session.target
+
+[Service]
+ExecStart=%h/.local/bin/mtgai
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin
+Environment=PYTHONUNBUFFERED=1
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target

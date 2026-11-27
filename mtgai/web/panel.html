@@ -1,0 +1,1239 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MTGAI</title>
+<style>
+:root {
+  --bg: #0f1115; --panel: #171a21; --panel2: #1e222b; --line: #2a2f3a;
+  --text: #e7e9ee; --muted: #9aa3b2; --dim: #6b7383;
+  --accent: #7cc4ff; --good: #6fd08c; --warn: #ffbf5a; --bad: #ff7a7a;
+  --W: #f3ecd2; --U: #6bb6ff; --B: #b9a6c9; --R: #ff8a6b; --G: #6fd08c; --C: #c9ccd3;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text);
+  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header { display: flex; gap: 12px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line);
+  background: var(--panel); position: sticky; top: 0; z-index: 2; flex-wrap: wrap; }
+header h1 { font-size: 16px; margin: 0 8px 0 0; letter-spacing: .3px; }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--dim); display: inline-block; }
+.dot.live { background: var(--good); box-shadow: 0 0 8px var(--good); }
+.pill { padding: 2px 10px; border-radius: 999px; background: var(--panel2); color: var(--muted); font-size: 13px; }
+.spacer { flex: 1; }
+button, select { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px;
+  padding: 6px 12px; font: inherit; cursor: pointer; }
+button:hover, select:hover { border-color: var(--accent); }
+button.primary { background: #1d3550; border-color: #2d5a85; }
+label.tog { display: flex; gap: 6px; align-items: center; color: var(--muted); cursor: pointer; }
+main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; padding: 16px; max-width: 1400px; margin: 0 auto; }
+@media (max-width: 900px) { main { grid-template-columns: 1fr; padding: 12px 16px; } }
+section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin-bottom: 16px; }
+section h2 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); font-weight: 600; }
+#advice .label { color: var(--muted); font-size: 13px; display: flex; gap: 10px; align-items: center; }
+#advice .do { font-size: 26px; font-weight: 650; margin: 8px 0 10px; line-height: 1.25; }
+#advice .row { margin: 6px 0; }
+#advice .row b { display: inline-block; min-width: 64px; font-size: 12px; letter-spacing: .6px; color: var(--muted); }
+#advice .watch { color: var(--warn); }
+#advice .next { color: var(--accent); }
+#advice .err { color: var(--bad); }
+.spin { width: 14px; height: 14px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%;
+  animation: spin .8s linear infinite; display: inline-block; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.notes div { padding: 3px 0; }
+.notes .hot { color: var(--warn); font-weight: 600; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 500; font-size: 12px; }
+td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+tr.best td { background: #1b2a1f; }
+tr.best td:first-child { box-shadow: inset 3px 0 0 var(--good); }
+.fit-on { color: var(--good); } .fit-off { color: var(--bad); } .fit-half, .fit-open { color: var(--warn); }
+.cost { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.sub { color: var(--muted); font-size: 13px; }
+.lifes { display: flex; gap: 16px; flex-wrap: wrap; }
+.life { flex: 1; min-width: 200px; background: var(--panel2); border-radius: 10px; padding: 10px 12px; }
+.life .n { font-size: 30px; font-weight: 700; }
+.board { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 700px) { .board { grid-template-columns: 1fr; } }
+.card { padding: 4px 0; border-bottom: 1px dashed var(--line); }
+.card .t { font-size: 12px; color: var(--dim); }
+.tag { font-size: 11px; padding: 0 6px; border-radius: 6px; background: var(--panel2); color: var(--muted); margin-left: 4px; }
+.tag.tapped { color: var(--dim); } .tag.atk { color: var(--bad); } .tag.sick { color: var(--warn); }
+.hist { font-size: 13px; }
+.hist .h { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.hist .h .l { color: var(--muted); font-size: 12px; }
+.empty { color: var(--dim); font-style: italic; }
+.c-W{color:var(--W)} .c-U{color:var(--U)} .c-B{color:var(--B)} .c-R{color:var(--R)} .c-G{color:var(--G)}
+details summary { cursor: pointer; color: var(--muted); }
+
+header .acct { display: flex; gap: 10px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+header .acct b { color: var(--text); font-weight: 600; }
+.gold { color: #f2c94c; } .gems { color: #7fd3ff; }
+nav { display: flex; gap: 4px; padding: 0 16px; background: var(--panel); border-bottom: 1px solid var(--line);
+  overflow-x: auto; }
+nav a { padding: 9px 14px; color: var(--muted); text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap; }
+nav a.on { color: var(--text); border-bottom-color: var(--accent); }
+nav a .badge { font-size: 11px; background: #3a2a10; color: var(--warn); border-radius: 8px; padding: 0 6px; margin-left: 4px; }
+.page { display: none; } .page.on { display: block; }
+.wrap { padding: 16px; max-width: 1400px; margin: 0 auto; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.tile { background: var(--panel2); border-radius: 10px; padding: 10px 12px; }
+.tile .k { font-size: 12px; color: var(--muted); }
+.tile .v { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tile .s { font-size: 12px; color: var(--dim); }
+.grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+.grid-deck { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 16px; }
+@media (max-width: 1000px) { .grid2, .grid-deck { grid-template-columns: 1fr; } }
+.ins { padding: 8px 10px; border-radius: 8px; background: var(--panel2); margin-bottom: 8px; border-left: 3px solid var(--accent); }
+.ins.good { border-left-color: var(--good); } .ins.warn { border-left-color: var(--warn); }
+.ins b { display: block; }
+.won { color: var(--good); } .lost { color: var(--bad); }
+.deckrow { cursor: pointer; } .deckrow:hover td { background: var(--panel2); } .deckrow.sel td { background: #1d2a3a; }
+.bar { height: 8px; background: var(--panel2); border-radius: 4px; overflow: hidden; min-width: 80px; }
+.bar > div { height: 100%; background: var(--accent); }
+.chips span { display: inline-block; padding: 1px 8px; margin: 2px; border-radius: 8px; background: var(--panel2); font-size: 12px; }
+.chips span.done { color: var(--dim); text-decoration: line-through; }
+.chips span.gold { color: #f2c94c; }
+.report { margin-top: 10px; padding: 10px 12px; background: var(--panel2); border-radius: 10px; }
+.report .do { font-size: 18px; font-weight: 650; margin-bottom: 6px; }
+.report .row { margin: 4px 0; } .report .row b { color: var(--muted); font-size: 12px; margin-right: 6px; }
+.scroll { max-height: 520px; overflow: auto; }
+input[type=search] { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font: inherit; }
+svg text { fill: var(--muted); font-size: 11px; }
+.missing { color: var(--warn); }
+
+/* card images */
+.crow { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
+.cc { width: var(--w, 120px); flex: none; cursor: pointer; position: relative; }
+.cc .art { position: relative; aspect-ratio: 488 / 680; }
+.cc .art:has(img) .fb { visibility: hidden; }
+.cc .fb { position: absolute; inset: 0; padding: 6px; font-size: 12px; line-height: 1.25; background: var(--panel2);
+  border: 1px solid var(--line); border-radius: 7px; color: var(--text); overflow: hidden; }
+.cc img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 4.8% / 3.5%; display: block;
+  transition: transform .15s; }
+.cc:hover img { transform: translateY(-3px); }
+.cc.tapped img { transform: rotate(90deg) scale(.72); }
+.cc .badge { position: absolute; top: 5px; right: 5px; background: rgba(0,0,0,.8); color: #fff; border-radius: 7px;
+  padding: 0 7px; font-size: 13px; font-weight: 700; z-index: 1; }
+.cc .badge.l { left: 5px; right: auto; }
+.cc .badge.warn { background: #6a4300; } .cc .badge.good { background: #1d5a33; }
+.cc .cap { font-size: 11px; color: var(--muted); text-align: center; margin-top: 3px; line-height: 1.3; }
+.cc .cap .tag { margin: 1px; }
+.cc.can .art { box-shadow: 0 0 0 3px var(--good), 0 0 14px var(--good); border-radius: 6px; }
+.cc.adv .art { box-shadow: 0 0 0 3px #f2c94c, 0 0 16px #f2c94c; border-radius: 6px; }
+.cc.cant img { filter: grayscale(.7) brightness(.6); }
+.cc.dim img { opacity: .45; }
+.cn { border-bottom: 1px dotted var(--dim); cursor: pointer; }
+.cn:hover { color: var(--accent); }
+#preview { position: fixed; z-index: 60; width: 260px; aspect-ratio: 488/680; pointer-events: none; display: none;
+  border-radius: 12px; box-shadow: 0 10px 40px #000c; background: var(--panel2); }
+.advgrid { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; align-items: start; }
+.zone { margin-top: 12px; } .zone > .sub { margin-bottom: 6px; }
+.ms { display: inline-flex; width: 17px; height: 17px; border-radius: 50%; align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 700; font-style: normal; color: #111; background: var(--C); margin: 0 1px; vertical-align: -3px; }
+.ms-W { background: #f8f0cc; } .ms-U { background: #8cc8ff; } .ms-B { background: #b6a7bf; } .ms-R { background: #ff9d80; } .ms-G { background: #8fdca4; }
+
+/* inspector */
+.modal { position: fixed; inset: 0; background: #000b; z-index: 40; display: none; align-items: center; justify-content: center; padding: 16px; }
+.modal.on { display: flex; }
+.modal .box { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; max-width: 980px; width: 100%;
+  max-height: 92vh; overflow: auto; padding: 18px; display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 18px; }
+@media (max-width: 760px) { .modal .box { grid-template-columns: 1fr; } }
+.modal .big { width: 100%; aspect-ratio: 488/680; border-radius: 4.8% / 3.5%; background: var(--panel2); display: block; }
+.modal h3 { margin: 0; font-size: 22px; }
+.otext div { margin: 6px 0; }
+.legal span { display: inline-block; padding: 1px 8px; margin: 2px; border-radius: 8px; font-size: 12px; }
+.legal .y { background: #1b3a26; color: var(--good); } .legal .n { background: #3a1b1b; color: var(--bad); }
+.toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #1d3550; border: 1px solid #2d5a85;
+  padding: 8px 16px; border-radius: 10px; z-index: 70; display: none; }
+
+/* meta decks */
+.mgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 12px; }
+.mtile { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; cursor: pointer; }
+.mtile:hover, .mtile.sel { border-color: var(--accent); }
+.mart { height: 110px; background: var(--panel2) center 18% / 135% no-repeat; }
+.mbody { padding: 10px 12px; }
+.wc { display: inline-block; min-width: 30px; text-align: center; padding: 0 6px; margin: 1px 3px 1px 0; border-radius: 6px; font-size: 12px; font-weight: 700; background: var(--panel2); }
+.wc-C { color: #c9ccd3; } .wc-U { color: #9fd0ff; } .wc-R { color: #f2c94c; } .wc-M { color: #ff9d6b; }
+.wc.short { box-shadow: inset 0 0 0 1px var(--bad); }
+
+/* builder */
+.grid-build { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 16px; }
+@media (max-width: 1100px) { .grid-build { grid-template-columns: 1fr; } }
+.filters { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
+.filters input[type=search] { flex: 1; min-width: 180px; }
+.filters select { padding: 5px 8px; }
+.cbtn { min-width: 32px; padding: 4px 8px; font-weight: 700; opacity: .5; }
+.cbtn.on { opacity: 1; border-color: var(--accent); }
+.dl .row { display: flex; align-items: center; gap: 6px; padding: 2px 0; border-bottom: 1px dashed var(--line); }
+.dl .row .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dl .row button { padding: 0 7px; line-height: 20px; border-radius: 6px; }
+.dl h4 { margin: 10px 0 4px; font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .6px; }
+textarea { width: 100%; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px; font: 13px/1.4 ui-monospace, monospace; }
+input[type=text] { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font: inherit; }
+</style>
+</head>
+<body>
+<header>
+  <span class="dot" id="dot"></span>
+  <h1>MTGAI</h1>
+  <span class="pill" id="viewpill">idle</span>
+  <span class="acct" id="acct"></span>
+  <span class="sub" id="note"></span>
+  <span class="spacer"></span>
+  <label class="tog" title="Show card pictures (from Scryfall, cached on this computer)"><input type="checkbox" id="imgs"> Card images</label>
+  <label class="tog"><input type="checkbox" id="auto"> Auto advice</label>
+  <select id="provider" title="Who answers">
+    <option value="codex">Codex (ChatGPT)</option>
+    <option value="claude">Claude</option>
+    <option value="none">No AI (dry run)</option>
+  </select>
+  <button id="screen" title="Screenshot Arena and read the draft pack">Read pack</button>
+  <button class="primary" id="ask" title="Ask about the current spot now">Ask now</button>
+</header>
+<nav id="nav">
+  <a href="#live" data-p="live">Live</a>
+  <a href="#history" data-p="history">History</a>
+  <a href="#decks" data-p="decks">Decks</a>
+  <a href="#builder" data-p="builder">Deck builder</a>
+  <a href="#meta" data-p="meta">Meta decks</a>
+  <a href="#economy" data-p="economy">Gold &amp; rewards</a>
+  <a href="#collection" data-p="collection">Collection</a>
+  <a href="#settings" data-p="settings">Settings</a>
+</nav>
+
+<div class="page" id="p-live">
+<main>
+  <div>
+    <section id="advice"><h2>Advice</h2><div class="empty">Waiting for a decision…</div></section>
+    <div id="context"></div>
+  </div>
+  <aside>
+    <section><h2>Recent advice</h2><div class="hist" id="history"><div class="empty">None yet.</div></div></section>
+    <section id="today"><h2>Today</h2><div class="empty">…</div></section>
+  </aside>
+</main>
+</div>
+
+<div class="page wrap" id="p-history"><div class="empty">Loading…</div></div>
+<div class="page wrap" id="p-decks"><div class="empty">Loading…</div></div>
+<div class="page wrap" id="p-meta"><div class="empty">Loading…</div></div>
+<div class="page wrap" id="p-builder"><div class="empty">Loading…</div></div>
+<div class="page wrap" id="p-economy"><div class="empty">Loading…</div></div>
+<div class="page wrap" id="p-collection"><div class="empty">Loading…</div></div>
+<div class="page wrap" id="p-settings"></div>
+<div class="modal" id="modal"></div>
+<img id="preview" alt="">
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const colorSpan = (cols, empty = "") => [...String(cols || "")].map((c) => `<span class="c-${esc(c)}">${esc(c)}</span>`).join("") || empty;
+const num = (n) => n == null ? "—" : Number(n).toLocaleString();
+const wr = (r) => r && r.n ? `${esc(r.w)}-${esc(r.l)} <span class="sub">(${esc(r.wr)}%)</span>` : '<span class="sub">—</span>';
+const when = (ts) => { if (!ts) return ""; const d = new Date(ts); return isNaN(d) ? esc(ts) : d.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }); };
+let S = { status: {}, state: {}, advice: null, history: [], reports: {} };
+let tick = null, page = "live", selDeck = null;
+const cache = {};
+
+// ── cards: images, names, preview, inspector ─────────────────────────────
+const enc = encodeURIComponent;
+let imgsOn = true;
+try { imgsOn = localStorage.getItem("imgs") !== "0"; } catch (e) {}
+const isrc = (grp, name) => grp ? `/img/${grp}` : `/img/n/${enc(name)}`;
+const RAR = { C: "Common", U: "Uncommon", R: "Rare", M: "Mythic", L: "Basic land", T: "Token" };
+function mana(cost) {
+  return String(cost || "").replace(/\{([^}]+)\}/g, (_, t) => `<i class="ms ms-${esc(t.replace(/\W/g, ""))}">${esc(t.length > 2 ? t[0] : t)}</i>`);
+}
+function cardImg(o, opt = {}) {
+  const grp = o.grpId || o.id || "", name = o.name || "";
+  const b = opt.badge != null && opt.badge !== "" ? `<span class="badge ${opt.badgeCls || ""}">${esc(opt.badge)}</span>` : "";
+  const b2 = opt.badge2 ? `<span class="badge l ${opt.badge2Cls || ""}">${esc(opt.badge2)}</span>` : "";
+  return `<div class="cc ${opt.cls || ""}" style="--w:${opt.w || 120}px" data-grp="${esc(grp)}" data-name="${esc(name)}"${opt.title ? ` title="${esc(opt.title)}"` : ""}>` +
+    `<div class="art"><div class="fb">${esc(name)}<div class="cost">${esc(o.cost || "")}</div></div>` +
+    `<img loading="lazy" alt="" src="${isrc(grp, name)}" onerror="this.remove()">${b}${b2}</div>` +
+    (opt.cap ? `<div class="cap">${opt.cap}</div>` : "") + `</div>`;
+}
+const cn = (name, grp) => name ? `<span class="cn" data-name="${esc(name)}"${grp ? ` data-grp="${esc(grp)}"` : ""}>${esc(name)}</span>` : "";
+const cnList = (names) => (names || []).map((n) => cn(n)).join(", ");
+function linkNames(text, names) {
+  // Escape text, then turn known card names into hoverable links.
+  let h = esc(text || "");
+  const list = [...new Set((names || []).filter((n) => n && n.length > 2))].sort((a, b) => b.length - a.length);
+  if (!list.length) return h;
+  const re = new RegExp(list.map((n) => esc(n).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "g");
+  const byEsc = Object.fromEntries(list.map((n) => [esc(n), n]));
+  return h.replace(re, (m) => cn(byEsc[m] || m));
+}
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.style.display = "block"; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = "none", 2200); }
+
+const pv = $("preview");
+document.addEventListener("mouseover", (e) => {
+  const el = e.target.closest && e.target.closest("[data-grp],[data-name]");
+  if (!el || el.closest(".modal") || (!el.dataset.grp && !el.dataset.name) || (el.classList.contains("cc") && el.offsetWidth >= 200)) return;
+  const src = isrc(el.dataset.grp, el.dataset.name);
+  pv.onerror = () => { pv.style.display = "none"; };
+  if (pv.getAttribute("src") !== src) pv.src = src;
+  pv.style.display = "block";
+});
+document.addEventListener("mousemove", (e) => {
+  if (pv.style.display !== "block") return;
+  const w = 260, h = 362;
+  let x = e.clientX + 22, y = e.clientY - h / 2;
+  if (x + w > innerWidth - 8) x = e.clientX - w - 22;
+  pv.style.left = Math.max(8, x) + "px";
+  pv.style.top = Math.max(8, Math.min(innerHeight - h - 8, y)) + "px";
+});
+document.addEventListener("mouseout", (e) => {
+  const el = e.target.closest && e.target.closest("[data-grp],[data-name]");
+  if (el && !el.contains(e.relatedTarget)) pv.style.display = "none";
+});
+document.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-grp],[data-name]");
+  if (!el || el.closest(".pick") || e.target.closest("button,a,input,select,textarea")) return;
+  if (!el.dataset.grp && !el.dataset.name) return;
+  pv.style.display = "none";
+  inspect(el.dataset.grp, el.dataset.name);
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("modal").classList.remove("on"); });
+$("modal").addEventListener("click", (e) => { if (e.target.id === "modal") $("modal").classList.remove("on"); });
+
+async function inspect(grp, name) {
+  const d = await getJSON(grp ? `/api/card?id=${enc(grp)}` : `/api/card?name=${enc(name)}`);
+  if (!d || d.error) { toast("No details for that card"); return; }
+  const recTile = (k, r, sub) => `<div class="tile"><div class="k">${esc(k)}</div><div class="v">${r && r.n ? esc(r.wr) + "%" : "—"}</div><div class="s">${r && r.n ? `${esc(r.w)}-${esc(r.l)} in ${esc(r.n)} games` : esc(sub)}</div></div>`;
+  const faces = d.faces || [];
+  const text = (t) => String(t || "").split(" / ").map((x) => `<div>${mana(esc(x))}</div>`).join("");
+  $("modal").innerHTML = `<div class="box">
+    <div><img class="big" id="insp-img" src="/img/${esc(d.id)}" alt="${esc(d.name)}" onerror="this.style.visibility='hidden'">
+      <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
+        ${faces.length ? `<button id="flip">Flip</button>` : ""}
+        <button data-add="main">+ Deck</button><button data-add="side">+ Sideboard</button>
+        <a href="https://scryfall.com/search?q=${enc('!"' + d.name.split(" // ")[0] + '"')}" target="_blank" rel="noopener" style="color:var(--accent);align-self:center;margin-left:auto">Scryfall ↗</a></div>
+      <div class="sub" style="margin-top:6px">${esc(d.set)}${d.num ? " #" + esc(d.num) : ""} · ${esc(RAR[d.rarity] || d.rarity)}${(d.sets || []).length > 1 ? ` · also in ${esc(d.sets.filter((s) => s !== d.set).slice(-8).join(", "))}` : ""}</div></div>
+    <div><div style="display:flex;gap:10px;align-items:start"><div style="flex:1"><h3>${esc(d.name)}</h3><div style="margin-top:4px">${mana(esc(d.cost))}</div></div><button id="mclose">✕</button></div>
+      <div class="sub" style="margin-top:6px">${esc(d.type)}${d.pt ? " · <b>" + esc(d.pt) + "</b>" : ""}</div>
+      <div class="otext">${text(d.text)}</div>
+      ${faces.map((f) => `<div style="margin-top:10px;padding-top:8px;border-top:1px solid var(--line)"><b>${esc(f.name)}</b> ${mana(esc(f.cost))}<div class="sub">${esc(f.type)}${f.pt ? " · " + esc(f.pt) : ""}</div><div class="otext">${text(f.text)}</div></div>`).join("")}
+      <div class="tiles" style="margin-top:12px">
+        <div class="tile"><div class="k">You own</div><div class="v ${d.owned != null && d.owned < 4 && d.rarity !== "L" ? "missing" : ""}">${d.owned == null ? "?" : d.owned >= 99 ? "∞" : esc(d.owned) + "/4"}</div><div class="s">${d.owned == null ? "collection not loaded" : ""}</div></div>
+        ${recTile("You, when drawn", d.mine, "not drawn in a recorded game")}
+        ${recTile("Opponents with it", d.theirs ? { ...d.theirs, wr: d.theirs.n ? Math.round(1000 - d.theirs.wr * 10) / 10 : null, w: d.theirs.l, l: d.theirs.w } : null, "never faced")}
+        ${d.rating ? `<div class="tile"><div class="k">17lands ${esc(d.rating.set)}</div><div class="v">${esc(d.rating.gih_wr ?? "—")}</div><div class="s">GIH win % · ATA ${esc(d.rating.ata ?? "—")}</div></div>` : ""}
+      </div>
+      ${d.theirs && d.theirs.n ? `<div class="sub">“Opponents with it” is their win rate against you in games where they showed it.</div>` : ""}
+      ${(d.legal || []).length ? `<div class="legal" style="margin-top:10px">${d.legal.map((l) => `<span class="${l.legal ? "y" : "n"}">${esc(l.label)}</span>`).join("")}</div>` : ""}
+      ${(d.decks || []).length ? `<div style="margin-top:10px"><div class="sub">In your decks</div>${d.decks.slice(0, 12).map((x) => `<div><a href="#decks" data-deck="${esc(x.id)}" style="color:var(--accent)">${esc(x.name)}</a> <span class="sub">×${esc(x.n)}</span></div>`).join("")}</div>` : ""}
+    </div></div>`;
+  $("modal").classList.add("on");
+  $("mclose").onclick = () => $("modal").classList.remove("on");
+  if ($("flip")) { let f = 0; $("flip").onclick = () => { f = 1 - f; const im = $("insp-img"); im.style.visibility = ""; im.onerror = () => { if (f) { f = 0; im.src = `/img/${d.id}`; $("flip").remove(); } }; im.src = `/img/${d.id}${f ? "_1" : ""}`; }; }
+  for (const b of document.querySelectorAll("#modal [data-add]")) b.onclick = () => { bAdd(d.id, b.dataset.add, 1, d); toast(`Added ${d.name} to “${B.name}” ${b.dataset.add === "side" ? "sideboard" : ""}`); };
+  for (const a of document.querySelectorAll("#modal [data-deck]")) a.onclick = () => { selDeck = a.dataset.deck; $("modal").classList.remove("on"); };
+}
+
+function post(path, body) {
+  return fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+}
+async function getJSON(path) { const r = await fetch(path); return r.json(); }
+$("ask").onclick = () => post("/api/ask");
+$("screen").onclick = () => post("/api/screen");
+$("auto").onchange = (e) => post("/api/auto", { on: e.target.checked });
+$("imgs").checked = imgsOn;
+$("imgs").onchange = (e) => { imgsOn = e.target.checked; try { localStorage.setItem("imgs", imgsOn ? "1" : "0"); } catch (x) {} lastSig = ""; renderContext(); renderAdvice(); if (page !== "live") load(page, true); };
+$("provider").onchange = (e) => post("/api/provider", { provider: e.target.value });
+
+// ── navigation ───────────────────────────────────────────────────────────
+function show(p) {
+  page = ["live", "history", "decks", "builder", "meta", "economy", "collection", "settings"].includes(p) ? p : "live";
+  for (const a of document.querySelectorAll("nav a")) a.classList.toggle("on", a.dataset.p === page);
+  for (const el of document.querySelectorAll(".page")) el.classList.toggle("on", el.id === "p-" + page);
+  load(page);
+}
+window.addEventListener("hashchange", () => show(location.hash.slice(1)));
+
+async function load(p, quiet) {
+  try {
+    if (p === "history") { cache.history = await getJSON("/api/history"); renderHistoryPage(); }
+    else if (p === "decks") {
+      cache.decks = await getJSON("/api/decks");
+      if (!selDeck && cache.decks.decks && cache.decks.decks.length) selDeck = cache.decks.decks[0].id;
+      if (selDeck) cache.deck = await getJSON("/api/deck?id=" + encodeURIComponent(selDeck));
+      renderDecksPage();
+    }
+    else if (p === "builder") await renderBuilderPage();
+    else if (p === "meta") await loadMeta(quiet);
+    else if (p === "economy") { cache.economy = await getJSON("/api/economy"); renderEconomyPage(); }
+    else if (p === "collection") { cache.collection = await getJSON("/api/collection"); await renderCollectionPage(); }
+    else if (p === "settings") renderSettings();
+  } catch (e) { if (!quiet) $("p-" + p).innerHTML = `<div class="empty">Couldn't load: ${esc(e)}</div>`; }
+}
+
+function reportBox(r, emptyText) {
+  if (!r) return emptyText ? `<div class="sub" style="margin-top:8px">${esc(emptyText)}</div>` : "";
+  if (r.status === "queued" || r.status === "thinking")
+    return `<div class="report"><span class="spin"></span> <span class="sub">${esc(r.label)}: ${esc(r.status)}… (takes 10–40s)</span></div>`;
+  if (r.status === "error") return `<div class="report"><span class="err">${esc(r.error)}</span></div>`;
+  const a = r.answer || {};
+  return `<div class="report"><div class="sub">${esc(r.label)} · ${esc(r.at || "")} · ${esc(r.provider || "")}</div>` +
+    (a.do ? `<div class="do">${esc(a.do)}</div>` : "") +
+    (a.why ? `<div class="row"><b>WHY</b>${esc(a.why)}</div>` : "") +
+    (a.watch ? `<div class="row watch"><b>WATCH</b>${esc(a.watch)}</div>` : "") +
+    (a.next ? `<div class="row next"><b>NEXT</b>${esc(a.next)}</div>` : "") +
+    (!a.do && !a.why ? `<div class="row" style="white-space:pre-wrap">${esc(a.raw || "")}</div>` : "") +
+    ((r.checks || []).length ? `<div class="row"><b>CHECK</b>${r.checks.map((c) => !c.found ? `<span class="tag lost">${esc(c.name)}: couldn't match</span>` :
+      `<span class="tag ${c.legal === false ? "lost" : c.owned != null && c.owned < Math.min(4, c.want || 1) ? "missing" : "won"}">${esc(c.name)}${c.owned != null ? ` · own ${esc(c.owned)}` : ""}${c.legal === false ? " · not legal" : ""}${c.owned != null && c.owned < Math.min(4, c.want || 1) ? ` · craft ${esc(Math.min(4, c.want || 1) - c.owned)} ${esc(c.rarity)}` : ""}</span>`).join(" ")}</div>` : "") + `</div>`;
+}
+
+// ── header / live ────────────────────────────────────────────────────────
+function renderStatus() {
+  const st = S.status || {};
+  $("dot").className = "dot" + (st.live ? " live" : "");
+  $("auto").checked = !!st.auto;
+  if (st.provider) $("provider").value = st.provider;
+  $("note").textContent = st.note || (st.live ? "" : "catching up with the log…");
+  if (page === "settings") renderSettings();
+}
+function renderAccount() {
+  const a = (S.state || {}).account;
+  if (!a) { $("acct").innerHTML = ""; return; }
+  const wc = a.wc || [];
+  const tok = Object.entries(a.tokens || {}).map(([k, v]) => `${esc(v)} ${esc(k.replace("Token", " token"))}`).join(" · ");
+  $("acct").innerHTML = `<span class="gold"><b class="gold">${num(a.gold)}</b> gold</span><span class="gems"><b class="gems">${num(a.gems)}</b> gems</span>` +
+    `<span title="wildcards common / uncommon / rare / mythic">WC <b>${esc(wc[0] ?? "—")}</b>/<b>${esc(wc[1] ?? "—")}</b>/<b>${esc(wc[2] ?? "—")}</b>/<b>${esc(wc[3] ?? "—")}</b></span>` +
+    (a.daily_left != null ? `<span title="daily win rewards left">${esc(a.daily_left)} daily wins left</span>` : "") +
+    (tok ? `<span class="missing">${tok}</span>` : "");
+  const t = [];
+  if (a.daily_left != null) t.push(`<div>${esc(a.daily_left)} daily win rewards left (${esc(a.daily_gold || 0)} gold)</div>`);
+  if (a.weekly_left != null) t.push(`<div>${esc(a.weekly_left)} weekly win rewards left</div>`);
+  if (a.quests) t.push(`<div>${esc(a.quests)} quest(s) open: ${esc(a.quest_gold)} gold</div>`);
+  if (tok) t.push(`<div class="missing">Unused: ${tok}</div>`);
+  $("today").innerHTML = `<h2>Today</h2>` + (t.join("") || '<div class="empty">Log in to Arena to load rewards.</div>') +
+    `<div class="sub" style="margin-top:6px"><a href="#economy" style="color:var(--accent)">Gold &amp; rewards →</a></div>`;
+}
+
+// Every card on screen right now, name -> grpId (for hover links and highlights).
+function stateCards() {
+  const st = S.state || {}, m = {};
+  const add = (n, g) => { if (n && !(n in m)) m[n] = g || ""; };
+  const g = st.game;
+  if (g) {
+    for (const o of [...(g.hand || []), ...((g.me || {}).permanents || []), ...((g.opp || {}).permanents || []), ...(g.stack || [])]) add(o.name, o.grpId);
+    for (const o of ((g.pending || {}).options || [])) if (o.grpId) add(o.name.replace(/ \((yours|opponent's)\)$/, ""), o.grpId);
+    for (const n of [...(g.opp_seen || []), ...(g.opp_seen_match || []), ...((g.me || {}).command || []), ...((g.opp || {}).command || []),
+      ...((g.me || {}).graveyard || []), ...((g.opp || {}).graveyard || [])]) add(n);
+    for (const side of [g.me || {}, g.opp || {}]) for (const k of Object.keys(side.lands || {})) add(k.replace(/ \(tapped\)$/, ""));
+    const pr = (g.analysis || {}).predict;
+    if (pr) for (const c of pr.cards || []) add(c.name);
+    for (const t of ((g.analysis || {}).tricks || [])) add(t.name);
+  }
+  const d = st.draft;
+  if (d) { for (const r of ((d.analysis || {}).rows || [])) add(r.name, r.id); for (const n of d.pool || []) add(n); }
+  if (st.sealed) for (const n of st.sealed.pool || []) add(n);
+  if (st.sideboard) for (const x of [...st.sideboard.deck, ...st.sideboard.side]) add(x.replace(/^\d+x /, ""));
+  return m;
+}
+function advisedNames() {
+  const a = S.advice, ans = (a && a.answer) || {};
+  if (!a || a.status !== "done" && !ans.do) return [];
+  const t = (ans.do || "") + " " + (ans.next || "");
+  return Object.keys(stateCards()).filter((n) => n.length > 2 && t.includes(n));
+}
+
+function renderAdvice() {
+  const a = S.advice, el = $("advice");
+  if (tick) { clearInterval(tick); tick = null; }
+  if (!a) { el.innerHTML = '<h2>Advice</h2><div class="empty">Waiting for a decision…</div>'; return; }
+  const ans = a.answer || {};
+  const known = stateCards(), names = Object.keys(known), L = (t) => linkNames(t, names);
+  let body = "";
+  if (a.status === "thinking") {
+    body = `<div class="do"><span class="spin"></span> <span class="sub">thinking… <span id="secs">0</span>s</span></div>`;
+  } else if (a.status === "error") {
+    body = `<div class="do err">${esc(a.error || "error")}</div>`;
+  } else if (a.status === "superseded") {
+    body = `<div class="do sub">Replaced by a newer decision.</div>`;
+  } else if (ans.do || ans.why) {
+    body = `<div class="do">${L(ans.do || "")}</div>` +
+      (ans.why ? `<div class="row"><b>WHY</b>${L(ans.why)}</div>` : "") +
+      (ans.watch ? `<div class="row watch"><b>WATCH</b>${L(ans.watch)}</div>` : "") +
+      (ans.next ? `<div class="row next"><b>NEXT</b>${L(ans.next)}</div>` : "");
+  } else {
+    body = `<div class="row" style="white-space:pre-wrap">${L(ans.raw || "")}</div>`;
+  }
+  const named = imgsOn && (ans.do || "") ? names.filter((n) => n.length > 2 && ans.do.includes(n)).slice(0, 3) : [];
+  const meta = [a.provider, a.seconds != null ? `${a.seconds}s` : ""].filter(Boolean).join(" · ");
+  el.innerHTML = `<h2>Advice</h2><div class="label"><span>${esc(a.label)}</span><span class="spacer"></span><span>${esc(meta)}</span></div>` +
+    (named.length ? `<div class="advgrid"><div>${body}</div><div class="crow">${named.map((n) => cardImg({ name: n, grpId: known[n] }, { w: 130, cls: "adv" })).join("")}</div></div>` : body);
+  if (a.status === "thinking") {
+    tick = setInterval(() => { const s = $("secs"); if (s) s.textContent = Math.round(Date.now() / 1000 - a.started); }, 500);
+  }
+}
+
+function renderHistory() {
+  const h = S.history || [];
+  const names = Object.keys(stateCards());
+  $("history").innerHTML = h.length ? h.map((a) => {
+    const ans = a.answer || {};
+    const txt = a.status === "error" ? `<span class="err">${esc(a.error)}</span>` : linkNames(ans.do || ans.raw || "", names);
+    return `<div class="h"><div class="l">${esc(a.label)}${a.seconds != null ? " · " + esc(a.seconds) + "s" : ""}</div>${txt}</div>`;
+  }).join("") : '<div class="empty">None yet.</div>';
+}
+
+function tags(o, withKw = true) {
+  const t = [];
+  if (o.tapped) t.push('<span class="tag tapped">tapped</span>');
+  if (o.sick) t.push('<span class="tag sick">sick</span>');
+  if (o.attacking) t.push(`<span class="tag atk">attacking${o.attacking_target ? " " + esc(o.attacking_target) : ""}</span>`);
+  if (o.blocking) t.push('<span class="tag atk">blocking</span>');
+  if (withKw) for (const k of o.keywords || []) t.push(`<span class="tag">${esc(k)}</span>`);
+  for (const c of o.counters || []) t.push(`<span class="tag">${esc(c)}</span>`);
+  if (o.damage) t.push(`<span class="tag atk">${esc(o.damage)} dmg</span>`);
+  return t.join("");
+}
+const ptOf = (o) => o.power != null ? `${o.power}/${o.toughness}` : (o.loyalty != null ? `◆${o.loyalty}` : "");
+function cardRow(o) {
+  const pt = ptOf(o) ? ` <b>${esc(ptOf(o))}</b>` : "";
+  return `<div class="card" title="${esc(o.text || "")}">${cn(o.name, o.grpId)} <span class="cost">${esc(o.cost || "")}</span>${pt}${tags(o)}` +
+    (o.type ? `<div class="t">${esc(o.type)}</div>` : "") + `</div>`;
+}
+function permImg(o, w) {
+  return cardImg(o, { w, cls: o.tapped ? "tapped" : "", badge: ptOf(o), cap: tags(o, false) });
+}
+function landLine(side) {
+  const ls = Object.entries(side.lands || {}).map(([k, v]) => `${cn(k.replace(/ \(tapped\)$/, ""))}${/\(tapped\)$/.test(k) ? ' <span class="sub">(tapped)</span>' : ""}${v > 1 ? " ×" + esc(v) : ""}`).join(", ");
+  return ls ? `<div class="sub">Lands: ${ls}</div>` : "";
+}
+
+function renderGame(s) {
+  const a = s.analysis || {};
+  const me = s.me, opp = s.opp, p = s.pending;
+  const adv = new Set(advisedNames());
+  const castable = new Set(((p || {}).options || []).filter((o) => o.grpId && o.affordable !== false && /Cast|Play/.test(o.action || "")).map((o) => o.grpId));
+  let h = `<section><h2>Game · turn ${esc(s.turn)} · ${s.active === "me" ? "your turn" : "opponent's turn"} · ${esc(s.phase)} ${esc(s.step)}</h2>
+    <div class="lifes">
+      <div class="life"><div class="sub">You${me.name ? " · " + esc(me.name) : ""}</div><div class="n">${esc(me.life)}</div>
+        <div class="sub">hand ${esc(me.hand)} · library ${esc(me.library)} · ${esc(me.open_mana)}/${esc(me.lands_total)} lands open ${colorSpan(me.open_colors)}</div></div>
+      <div class="life"><div class="sub">Opponent${opp.name ? " · " + esc(opp.name) : ""}</div><div class="n">${esc(opp.life)}</div>
+        <div class="sub">hand ${esc(opp.hand)} · library ${esc(opp.library)} · ${esc(opp.open_mana)}/${esc(opp.lands_total)} lands open ${colorSpan(opp.open_colors)}</div></div>
+    </div>`;
+  if (s.result) h += `<div class="do" style="margin-top:10px">${esc(s.result.join(" · "))}</div>`;
+  h += `</section>`;
+  if (p) {
+    h += `<section><h2>Decision: ${esc(p.label)}${p.source ? " · " + esc(p.source) : ""}</h2>`;
+    const opts = (p.options || []);
+    const withImg = imgsOn ? opts.filter((o) => o.grpId) : [];
+    const rest = imgsOn ? opts.filter((o) => !o.grpId) : opts;
+    if (withImg.length) h += `<div class="crow">${withImg.map((o) => cardImg({ ...o, name: o.name.replace(/ \((yours|opponent's)\)$/, "").replace(/:.*$/, "") }, { w: 112,
+      cls: (o.affordable === false ? "cant" : /Cast|Play/.test(o.action || "") ? "can" : "") + (adv.has(o.name) ? " adv" : ""),
+      cap: `${esc(o.action || "")}${o.cost ? " " + mana(esc(o.cost)) : ""}${/\((yours|opponent's)\)$/.test(o.name) ? " " + esc(o.name.match(/\((yours|opponent's)\)$/)[1]) : ""}${o.affordable === false ? " · can't afford" : ""}`, title: o.name })).join("")}</div>`;
+    if (rest.length) h += rest.map((o) => `<div class="card${o.affordable === false ? " sub" : ""}">${esc(o.action || "")} ${o.grpId ? cn(o.name, o.grpId) : esc(o.name)} <span class="cost">${esc(o.cost || "")}</span>${o.affordable === false ? ' <span class="tag">can\'t afford</span>' : ""}</div>`).join("");
+    if (!opts.length) h += '<div class="empty">—</div>';
+    h += `</section>`;
+  }
+  const notes = a.notes || [];
+  if (notes.length || a.attack || a.block || a.tricks || a.predict) {
+    h += `<section><h2>Quick read</h2><div class="notes">` +
+      notes.map((n) => `<div class="${/LETHAL|Careful/.test(n) ? "hot" : ""}">${esc(n)}</div>`).join("") + `</div>`;
+    if (a.attack && a.attack.length) {
+      h += `<table style="margin-top:8px"><tr><th>Attacker</th><th>Verdict</th><th>Possible blocks</th></tr>` +
+        a.attack.map((r) => `<tr><td>${cn(r.name)} ${esc(r.pt)}</td><td>${esc(r.verdict)}</td><td class="sub">${esc(r.blockers.join("; "))}</td></tr>`).join("") + `</table>`;
+    }
+    if (a.block && a.block.length) {
+      h += `<table style="margin-top:8px"><tr><th>Your blocker</th><th>Outcomes</th></tr>` +
+        a.block.map((r) => `<tr><td>${cn(r.name)} ${esc(r.pt)}</td><td class="sub">${esc(r.options.join("; "))}</td></tr>`).join("") + `</table>`;
+    }
+    if (a.predict && a.predict.cards && a.predict.cards.length) {
+      const pr = a.predict;
+      h += `<div style="margin-top:8px"><div class="sub">Likely in their deck (from ${esc(pr.similar)} past games vs similar decks${pr.record && pr.record.n ? ", you went " + esc(pr.record.w) + "-" + esc(pr.record.l) : ""}):</div>` +
+        (imgsOn ? `<div class="crow" style="margin-top:6px">${pr.cards.map((c) => cardImg(c, { w: 84, badge: c.pct + "%" })).join("")}</div>`
+                : `<div class="chips">${pr.cards.map((c) => `<span>${cn(c.name)} ${esc(c.pct)}%</span>`).join("")}</div>`) + `</div>`;
+    }
+    if (a.tricks && a.tricks.length) {
+      h += `<details style="margin-top:8px"><summary>Possible opponent tricks (${a.tricks.length})</summary>` +
+        (imgsOn ? `<div class="crow" style="margin-top:6px">${a.tricks.map((t) => cardImg(t, { w: 96, cap: t.gih ? `GIH ${esc(t.gih)}` : "" })).join("")}</div>`
+                : a.tricks.map((t) => `<div class="card" title="${esc(t.text)}">${cn(t.name)} <span class="cost">${esc(t.cost)}</span> <span class="tag">${esc(t.rarity)}</span>${t.gih ? ` <span class="tag">GIH ${esc(t.gih)}</span>` : ""}<div class="t">${esc(t.text)}</div></div>`).join("")) + `</details>`;
+    }
+    h += `</section>`;
+  }
+  if (imgsOn) {
+    const zone = (label, side) => `<div class="zone"><div class="sub">${label}</div>${landLine(side)}<div class="crow" style="margin-top:6px">${(side.permanents || []).map((o) => permImg(o, 100)).join("") || '<span class="empty">no permanents</span>'}</div></div>`;
+    h += `<section><h2>Board</h2>${zone("Opponent", opp)}${zone("You", me)}`;
+    if (s.stack && s.stack.length) h += `<div class="zone"><div class="sub">Stack (top first)</div><div class="crow">${s.stack.map((o) => o.grpId ? cardImg(o, { w: 96, cap: o.who === "me" ? "you" : "opponent" }) : `<div class="card">[${o.who === "me" ? "you" : "opp"}] ${esc(o.name)} <span class="t">${esc(o.text || "")}</span></div>`).join("")}</div></div>`;
+    h += `<div class="zone"><div class="sub">Your hand${castable.size ? ' <span class="won">· green = castable now</span>' : ""}${adv.size ? ' <span class="gold">· gold = advised</span>' : ""}</div><div class="crow">${(s.hand || []).map((o) =>
+      cardImg(o, { w: 128, cls: (castable.has(o.grpId) ? "can" : "") + (adv.has(o.name) ? " adv" : "") })).join("") || '<span class="empty">empty</span>'}</div></div>`;
+  } else {
+    h += `<section><h2>Board</h2><div class="board">
+      <div><div class="sub" style="margin-bottom:4px">Opponent</div>${landLine(opp)}${(opp.permanents || []).map(cardRow).join("") || '<div class="empty">no permanents</div>'}</div>
+      <div><div class="sub" style="margin-bottom:4px">You</div>${landLine(me)}${(me.permanents || []).map(cardRow).join("") || '<div class="empty">no permanents</div>'}</div>
+    </div>`;
+    if (s.stack && s.stack.length) h += `<div style="margin-top:10px"><div class="sub">Stack (top first)</div>${s.stack.map((o) => `<div class="card">[${o.who === "me" ? "you" : "opp"}] ${cn(o.name, o.grpId)} <span class="t">${esc(o.text || "")}</span></div>`).join("")}</div>`;
+    h += `<div style="margin-top:10px"><div class="sub">Your hand</div>${(s.hand || []).map(cardRow).join("") || '<div class="empty">empty</div>'}</div>`;
+  }
+  const cz = [...(me.command || []).map((n) => "you: " + cn(n)), ...(opp.command || []).map((n) => "opp: " + cn(n))];
+  if (cz.length) h += `<div style="margin-top:10px" class="sub">Command zone: ${cz.join(", ")}</div>`;
+  if ((me.graveyard || []).length || (opp.graveyard || []).length) h += `<div style="margin-top:6px" class="sub">Graveyards: you ${cnList(me.graveyard) || "—"} · opponent ${cnList(opp.graveyard) || "—"}</div>`;
+  if (s.opp_seen && s.opp_seen.length) h += `<div style="margin-top:6px" class="sub">Opponent has shown: ${cnList(s.opp_seen)}</div>`;
+  h += `</section>`;
+  return h;
+}
+
+function renderDraft(d) {
+  let h = `<section><h2>Draft · ${esc(d.event)} · ${esc(d.kind)}</h2>
+    <div class="sub">${d.complete ? "Draft complete" : `Next pick: pack ${esc(d.next[0])} pick ${esc(d.next[1])}`} ·
+      ${esc(d.pool.length)} picked · colors so far ${colorSpan(d.pool_summary.lane, "open")} · creatures ${esc(d.pool_summary.creatures)} · ratings: ${esc(d.ratings_status)}</div>`;
+  const a = d.analysis;
+  if (a) {
+    const adv = new Set(advisedNames());
+    h += `<h2 style="margin-top:12px">Pack ${esc(d.pack)} pick ${esc(d.pick)}${d.source === "screen" ? " (read from screen)" : ""}</h2>`;
+    if (imgsOn) h += `<div class="crow">${a.rows.map((r, i) => cardImg(r, { w: 138, cls: (i === 0 ? "can" : "") + (adv.has(r.name) ? " adv" : ""), badge: "#" + (i + 1), badge2: r.gih != null ? `${r.gih}${r.low_sample ? "*" : ""}` : "",
+      cap: `<span class="fit-${esc(r.fit)}">${esc(r.fit)}</span> · score ${esc(r.score)}${r.ata != null ? " · ATA " + esc(r.ata) : ""}` })).join("")}</div>
+      <details style="margin-top:8px"><summary>Numbers</summary>`;
+    h += `<table><tr><th>Card</th><th>Col</th><th class="num">GIH</th><th class="num">IWD</th><th class="num">ATA</th><th>Fit</th><th class="num">Score</th></tr>` +
+      a.rows.map((r, i) => `<tr class="${i === 0 ? "best" : ""}" title="${esc(r.text)}"><td>${cn(r.name, r.id)} <span class="cost">${esc(r.cost)}</span> <span class="tag">${esc(r.rarity)}</span><div class="t sub">${esc(r.type)} ${esc(r.pt)}</div></td>
+        <td>${colorSpan(r.colors, '<span class="sub">C</span>')}</td><td class="num">${r.gih != null ? esc(r.gih) + (r.low_sample ? "*" : "") : "—"}</td>
+        <td class="num">${r.iwd != null ? esc(r.iwd) : "—"}</td><td class="num">${r.ata != null ? esc(r.ata) : "—"}</td>
+        <td class="fit-${esc(r.fit)}">${esc(r.fit)}</td><td class="num">${esc(r.score)}</td></tr>`).join("") + `</table>`;
+    if (imgsOn) h += `</details>`;
+    if (a.likely_wheel && a.likely_wheel.length) h += `<div class="sub" style="margin-top:8px">Likely to wheel: ${cnList(a.likely_wheel)}</div>`;
+    if (a.signals && a.signals.length) h += `<div class="sub" style="margin-top:4px">Signals: ${esc(a.signals.join("; "))}</div>`;
+  } else if (!d.complete) {
+    h += `<div class="empty" style="margin-top:10px">This pack isn't in the log yet${d.kind === "human pod" ? " (human drafts log packs only after you pick). Press “Read pack” or wait for the auto screenshot." : "."}</div>`;
+  }
+  h += `</section>`;
+  if (d.pool.length) h += `<section><h2>Your picks</h2>${imgsOn ? `<div class="crow">${d.pool.map((n) => cardImg({ name: n }, { w: 84 })).join("")}</div>` : `<div class="sub">${cnList(d.pool)}</div>`}</section>`;
+  return h;
+}
+
+function nameChips(list) {
+  // "2x Card" strings -> images with a count badge, or hoverable chips.
+  const parsed = list.map((x) => { const m = /^(\d+)x (.+)$/.exec(x); return m ? { n: m[1], name: m[2] } : { n: "", name: x }; });
+  return imgsOn ? `<div class="crow">${parsed.map((p) => cardImg({ name: p.name }, { w: 84, badge: p.n ? p.n + "×" : "" })).join("")}</div>`
+    : `<div class="chips">${parsed.map((p) => `<span>${p.n ? esc(p.n) + "× " : ""}${cn(p.name)}</span>`).join("")}</div>`;
+}
+function renderSideboard(sb) {
+  return `<section><h2>Sideboarding for game ${esc(sb.next_game)} · score ${esc(sb.record)}</h2>
+    <div class="sub">Main deck</div>${nameChips(sb.deck)}
+    <div class="sub" style="margin-top:10px">Sideboard</div>${sb.side.length ? nameChips(sb.side) : '<span class="empty">empty</span>'}
+    ${sb.opp_cards.length ? `<div class="sub" style="margin-top:10px">Opponent showed</div>${nameChips(sb.opp_cards)}` : ""}</section>`;
+}
+function renderSealed(se) {
+  return `<section><h2>Sealed pool · ${esc(se.event)}</h2><div class="sub">${esc(se.pool.length)} cards. The deck-build advice appears above.</div>
+    <div style="margin-top:6px">${nameChips(se.pool)}</div></section>`;
+}
+
+let lastSig = "";
+function renderContext() {
+  const st = S.state || {};
+  const a = S.advice || {};
+  const sig = JSON.stringify([st, imgsOn, a.status, (a.answer || {}).do]);
+  if (sig === lastSig) return;
+  lastSig = sig;
+  $("viewpill").textContent = st.sideboard ? "sideboarding" : (st.view || "idle");
+  let h = "";
+  if (st.sideboard) h += renderSideboard(st.sideboard);
+  if (st.view === "game" && st.game) h += renderGame(st.game);
+  else if (st.view === "draft" && st.draft) h += renderDraft(st.draft);
+  else if (!st.sealed) h += `<section><h2>Waiting</h2><div class="empty">No game or draft yet. Start one in Arena; this page updates by itself.</div></section>`;
+  if (st.sealed) h += renderSealed(st.sealed);
+  $("context").innerHTML = h;
+  $("screen").style.display = st.view === "draft" && st.draft && !st.draft.complete && st.draft.kind === "human pod" ? "" : "none";
+  renderAccount();
+}
+
+// ── history ──────────────────────────────────────────────────────────────
+function dayChart(days) {
+  if (!days || !days.length) return "";
+  const W = 1300, H = 120, mid = 60, bw = Math.max(6, Math.floor(W / days.length) - 6);
+  const max = Math.max(1, ...days.map((d) => Math.max(d.w, d.l)));
+  const k = (mid - 14) / max;
+  let g = "";
+  days.forEach((d, i) => {
+    const x = i * (W / days.length) + 2;
+    g += `<rect x="${x}" y="${mid - d.w * k}" width="${bw}" height="${d.w * k}" rx="2" fill="var(--good)"><title>${esc(d.day)}: ${d.w} wins</title></rect>`;
+    g += `<rect x="${x}" y="${mid + 1}" width="${bw}" height="${d.l * k}" rx="2" fill="var(--bad)" opacity=".8"><title>${esc(d.day)}: ${d.l} losses</title></rect>`;
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="wins and losses per day">${g}
+    <line x1="0" x2="${W}" y1="${mid + .5}" y2="${mid + .5}" stroke="var(--line)"/>
+    <text x="0" y="${H - 2}">${esc(days[0].day)}</text><text x="${W}" y="${H - 2}" text-anchor="end">${esc(days[days.length - 1].day)}</text></svg>`;
+}
+function groupTable(rows, title, limit = 10) {
+  if (!rows || !rows.length) return "";
+  return `<table><tr><th>${esc(title)}</th><th class="num">Record</th><th>Win rate</th></tr>` + rows.slice(0, limit).map((r) =>
+    `<tr><td>${esc(r.key)}</td><td class="num">${esc(r.w)}-${esc(r.l)}</td><td><div class="bar" title="${esc(r.wr)}%"><div style="width:${r.wr || 0}%;background:${r.wr >= 50 ? "var(--good)" : "var(--bad)"}"></div></div><span class="sub">${esc(r.wr)}%</span></td></tr>`).join("") + `</table>`;
+}
+function renderHistoryPage() {
+  const d = cache.history || {}, s = d.summary || {};
+  if (!s.total) { $("p-history").innerHTML = '<div class="empty">No matches recorded yet.</div>'; return; }
+  const st = s.streak || {};
+  let h = `<section><h2>Your record</h2><div class="tiles">
+    <div class="tile"><div class="k">All matches</div><div class="v">${esc(s.total.w)}-${esc(s.total.l)}</div><div class="s">${esc(s.total.wr)}% won</div></div>
+    <div class="tile"><div class="k">Last 10</div><div class="v">${esc(s.last10.w)}-${esc(s.last10.l)}</div><div class="s">${st.n ? `${esc(st.n)}-match ${st.won ? "win" : "losing"} streak` : ""}</div></div>
+    <div class="tile"><div class="k">On the play</div><div class="v">${esc(s.on_play.wr ?? "—")}%</div><div class="s">${esc(s.on_play.n)} games</div></div>
+    <div class="tile"><div class="k">On the draw</div><div class="v">${esc(s.on_draw.wr ?? "—")}%</div><div class="s">${esc(s.on_draw.n)} games</div></div>
+    <div class="tile"><div class="k">Kept 7</div><div class="v">${esc(s.kept7.wr ?? "—")}%</div><div class="s">${esc(s.kept7.n)} games</div></div>
+    <div class="tile"><div class="k">After a mulligan</div><div class="v">${esc(s.mulled.wr ?? "—")}%</div><div class="s">${esc(s.mulled.n)} games</div></div>
+  </div><div style="margin-top:12px">${dayChart(s.days)}</div></section>`;
+  if ((d.insights || []).length) h += `<section><h2>Insights</h2>${d.insights.map((i) => `<div class="ins ${esc(i.level)}"><b>${esc(i.title)}</b>${esc(i.text)}</div>`).join("")}</section>`;
+  h += `<div class="grid2"><section><h2>By deck</h2>${groupTable(s.by_deck, "Deck")}</section>
+    <section><h2>By opponent colors</h2>${groupTable(s.by_opp_colors, "Opponent")}</section></div>
+    <div class="grid2"><section><h2>By event</h2>${groupTable(s.by_event, "Event")}</section>
+    <section><h2>Game length</h2><table><tr><th></th><th class="num">Record</th></tr>
+      <tr><td>Short games (≤10 turns)</td><td class="num">${wr(s.short_games)}</td></tr>
+      <tr><td>Long games (17+ turns)</td><td class="num">${wr(s.long_games)}</td></tr></table></section></div>`;
+  if ((d.drafts || []).length) h += `<section><h2>Drafts and sealed</h2><table><tr><th>When</th><th>Event</th><th class="num">Record</th><th>Deck</th><th>Rares and mythics</th><th class="num">Prize</th></tr>` +
+    d.drafts.map((x) => `<tr><td class="sub">${when(x.when)}</td><td>${esc(x.event)}</td><td class="num">${esc(x.wins)}-${esc(x.losses)}</td>
+      <td>${colorSpan(x.colors)} <details style="display:inline"><summary>${esc(x.deck.length)} spells</summary><div class="sub">${esc(x.deck.join(", "))}</div></details></td>
+      <td class="sub">${esc(x.rares.join(", "))}</td><td class="num">${x.prize_gems ? esc(x.prize_gems) + " gems" : "—"}</td></tr>`).join("") + `</table></section>`;
+  h += `<section><h2>Matches</h2><input type="search" id="mfilter" placeholder="Filter by deck, opponent card, colors, event…" style="width:100%;margin-bottom:8px">
+    <div class="scroll"><table id="mtable"><tr><th>When</th><th>Event</th><th>Deck</th><th>Opponent</th><th>Result</th><th>Games</th></tr>${matchRows(d.matches || [], "")}</table></div>
+    ${d.note ? `<div class="sub" style="margin-top:6px">${esc(d.note)}</div>` : ""}</section>`;
+  $("p-history").innerHTML = h;
+  $("mfilter").oninput = (e) => { $("mtable").innerHTML = `<tr><th>When</th><th>Event</th><th>Deck</th><th>Opponent</th><th>Result</th><th>Games</th></tr>` + matchRows(d.matches || [], e.target.value.toLowerCase()); };
+}
+function matchRows(ms, f) {
+  return ms.filter((m) => !f || [m.deck, m.event_title, m.opp_colors, ...(m.opp_cards || [])].join(" ").toLowerCase().includes(f)).slice(0, 300).map((m) => {
+    const res = m.won == null ? '<span class="sub">unfinished</span>' : m.won ? '<b class="won">Won</b>' : '<b class="lost">Lost</b>';
+    const games = (m.games || []).map((g) => `<span class="tag">${g.on_play == null ? "?" : g.on_play ? "play" : "draw"}${g.mulligans ? ", mull " + esc(g.mulligans) : ""}, T${esc(g.turns)}${g.won == null ? "" : g.won ? " ✓" : " ✗"}</span>`).join("");
+    return `<tr><td class="sub">${when(m.start)}</td><td>${esc(m.event_title)}</td><td>${esc(m.deck || "?")} ${colorSpan(m.my_colors)}</td>
+      <td title="${esc((m.opp_cards || []).join(", "))}">${colorSpan(m.opp_colors, '<span class="sub">?</span>')} <span class="sub">${esc((m.opp_cards || []).slice(0, 4).join(", "))}${(m.opp_cards || []).length > 4 ? "…" : ""}</span></td>
+      <td>${res}${m.reason === "Concede" ? ' <span class="sub">(concede)</span>' : ""}</td><td>${games}</td></tr>`;
+  }).join("");
+}
+
+// ── decks ────────────────────────────────────────────────────────────────
+function curveChart(c) {
+  const W = 300, H = 90, max = Math.max(1, ...c.curve);
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="mana curve">` + c.curve.map((n, i) => {
+    const h = (H - 34) * n / max, x = i * (W / 8) + 6;
+    return `<rect x="${x}" y="${H - 16 - h}" width="${W / 8 - 12}" height="${h}" rx="3" fill="var(--accent)"><title>${n} at ${i}${i === 7 ? "+" : ""}</title></rect>
+      <text x="${x + (W / 8 - 12) / 2}" y="${H - 3}" text-anchor="middle">${i}${i === 7 ? "+" : ""}</text>${n ? `<text x="${x + (W / 8 - 12) / 2}" y="${H - 20 - h}" text-anchor="middle">${n}</text>` : ""}`;
+  }).join("") + `</svg>`;
+}
+function renderDecksPage() {
+  const L = (cache.decks || {}).decks || [];
+  const d = cache.deck;
+  const filt = (window._deckFilter || "").toLowerCase();
+  const showPrecon = !!window._showPrecon;
+  const rows = L.filter((x) => (showPrecon || !x.precon || x.n) && (!filt || x.name.toLowerCase().includes(filt) || (x.format || "").toLowerCase().includes(filt)));
+  let h = `<div class="grid-deck"><div><section><h2>Your decks (${esc(L.length)})</h2>
+    <input type="search" id="dfilter" placeholder="Filter decks…" value="${esc(window._deckFilter || "")}" style="width:100%;margin-bottom:6px">
+    <label class="tog sub"><input type="checkbox" id="dprecon" ${showPrecon ? "checked" : ""}> show unplayed precons</label>
+    <div class="scroll" style="max-height:640px"><table>${rows.map((x) => `<tr class="deckrow ${x.id === selDeck ? "sel" : ""}" data-id="${esc(x.id)}">
+      <td>${esc(x.name)}<div class="t sub">${esc(x.format || "")} ${colorSpan(x.colors)}</div></td><td class="num">${x.n ? `${esc(x.w)}-${esc(x.l)}` : '<span class="sub">—</span>'}</td></tr>`).join("")}</table></div></section>
+    <section><h2>Deck ideas from your collection</h2><div class="sub">Ask the AI for the best deck you can build mostly from cards you own.</div>
+      <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">${["Standard", "Historic", "Alchemy", "Explorer", "Timeless"].map((f) => `<button data-ideas="${f}">${f}</button>`).join("")}</div>
+      <div id="ideas"></div></section></div><div>`;
+  if (d && !d.error) {
+    const c = d.curve || {};
+    h += `<section><h2>${esc(d.name)} · ${esc(d.format || "")} ${colorSpan(d.colors)}</h2>
+      <div class="tiles"><div class="tile"><div class="k">Record</div><div class="v">${d.record.n ? `${esc(d.record.w)}-${esc(d.record.l)}` : "—"}</div><div class="s">${d.record.n ? esc(d.record.wr) + "%" : "not played yet"}</div></div>
+      <div class="tile"><div class="k">On the play</div><div class="v">${esc(d.on_play.wr ?? "—")}${d.on_play.n ? "%" : ""}</div><div class="s">${esc(d.on_play.n)} games</div></div>
+      <div class="tile"><div class="k">On the draw</div><div class="v">${esc(d.on_draw.wr ?? "—")}${d.on_draw.n ? "%" : ""}</div><div class="s">${esc(d.on_draw.n)} games</div></div>
+      <div class="tile"><div class="k">Lands / avg MV</div><div class="v">${esc(c.lands)} / ${esc(c.avg_mv)}</div><div class="s">${esc(c.total)} cards</div></div></div>
+      <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="primary" id="review">Ask AI to review this deck</button>
+        <button id="tobuilder">Edit a copy in the deck builder</button><button id="dexport">Copy for Arena import</button><span class="sub">review uses your record, card stats and collection</span></div>
+      ${reportBox(d.report)}</section>`;
+    if ((d.illegal || []).length) h += `<section><h2>Not legal in ${esc(d.format)}</h2><div class="missing">${esc(d.illegal.join(", "))}</div></section>`;
+    if (d.missing && d.missing.cards.length) h += `<section><h2>Missing cards</h2><div class="missing">${d.missing.cards.map((m) => `${esc(m.need)}× ${cn(m.name)} (${esc(m.rarity)})`).join(", ")}</div>
+      <div class="sub">Wildcards needed: ${esc(Object.entries(d.missing.wildcards).map(([k, v]) => `${v} ${k}`).join(", "))}</div></section>`;
+    const ids = d.ids || {};
+    const sideList = (d.side || []).map(([n, k]) => ({ name: n, n: k, id: ids[n] }));
+    const short = (x) => x.owned != null && x.owned < Math.min(4, x.n) && !/Basic/.test(x.type);
+    if (imgsOn) {
+      const groups = {};
+      for (const x of d.cards || []) { const k = /Land/.test(x.type) && !/Creature/.test(x.type) ? "Lands" : /Creature/.test(x.type) ? "Creatures" : /Planeswalker/.test(x.type) ? "Planeswalkers" : "Spells"; (groups[k] = groups[k] || []).push(x); }
+      const cnt = (xs) => xs.reduce((a, x) => a + x.n, 0);
+      h += `<section><h2>Decklist</h2>${(d.command || []).length ? `<div class="zone"><div class="sub">Commander</div><div class="crow">${d.command.map((n) => cardImg({ name: n, id: ids[n] }, { w: 130 })).join("")}</div></div>` : ""}` +
+        ["Creatures", "Planeswalkers", "Spells", "Lands"].filter((k) => groups[k]).map((k) => `<div class="zone"><div class="sub">${k} (${cnt(groups[k])})</div><div class="crow">${groups[k].map((x) =>
+          cardImg(x, { w: 112, badge: x.n + "×", cls: short(x) ? "dim" : "", badge2: short(x) ? `own ${x.owned}` : "", badge2Cls: "warn" })).join("")}</div></div>`).join("") +
+        (sideList.length ? `<div class="zone"><div class="sub">Sideboard (${cnt(sideList)})</div><div class="crow">${sideList.map((x) => cardImg(x, { w: 90, badge: x.n + "×" })).join("")}</div></div>` : "") + `</section>`;
+      h += `<div class="grid2"><section><h2>Curve</h2>${curveChart(c)}<div class="sub">${esc(Object.entries(c.types || {}).map(([k, v]) => `${v} ${k}`).join(" · "))}</div>
+        <div class="sub">Pips: ${Object.entries(c.pips || {}).map(([k, v]) => `<span class="c-${esc(k)}">${esc(k)}</span> ${esc(v)}`).join(" · ")}</div></section>
+        <section>${(d.opponents || []).length ? `<h2>Against</h2>${groupTable(d.opponents, "Opponent colors", 8)}` : '<h2>Against</h2><div class="empty">Not played yet.</div>'}</section></div>`;
+    } else {
+      h += `<div class="grid2"><section><h2>Decklist</h2>${(d.cards || []).map((x) => `<div class="card">${esc(x.n)}× ${cn(x.name, x.id)} <span class="cost">${esc(x.cost)}</span>${short(x) ? ` <span class="tag missing">own ${esc(x.owned)}</span>` : ""}</div>`).join("")}
+        ${sideList.length ? `<div class="sub" style="margin-top:8px">Sideboard: ${sideList.map((x) => `${esc(x.n)}× ${cn(x.name, x.id)}`).join(", ")}</div>` : ""}
+        ${(d.command || []).length ? `<div class="sub" style="margin-top:8px">Command zone: ${cnList(d.command)}</div>` : ""}</section>
+        <section><h2>Curve</h2>${curveChart(c)}<div class="sub">${esc(Object.entries(c.types || {}).map(([k, v]) => `${v} ${k}`).join(" · "))}</div>
+        <div class="sub">Pips: ${Object.entries(c.pips || {}).map(([k, v]) => `<span class="c-${esc(k)}">${esc(k)}</span> ${esc(v)}`).join(" · ")}</div>
+        ${(d.opponents || []).length ? `<h2 style="margin-top:14px">Against</h2>${groupTable(d.opponents, "Opponent colors", 8)}` : ""}</section></div>`;
+    }
+    if ((d.perf || []).length) h += `<section><h2>Card performance</h2><div class="sub">Win rate in games where you drew the card vs games you didn't. Cards seen mostly in long games look worse; small gaps are noise.</div>
+      <table><tr><th>Card</th><th class="num">Seen</th><th class="num">Win % seen</th><th class="num">Not seen</th><th class="num">Win % not seen</th><th class="num">Gap</th></tr>${d.perf.map((r) => `<tr><td>${cn(r.name, ids[r.name])}</td><td class="num">${esc(r.seen)}</td><td class="num">${esc(r.wr_seen ?? "—")}</td><td class="num">${esc(r.not_seen)}</td><td class="num">${esc(r.wr_not_seen ?? "—")}</td><td class="num ${r.delta > 3 ? "won" : r.delta < -3 ? "lost" : ""}">${r.delta == null ? "—" : (r.delta > 0 ? "+" : "") + esc(r.delta)}</td></tr>`).join("")}</table></section>`;
+    if ((d.common_opp_cards || []).length) h += `<section><h2>Cards you face most with this deck</h2>${imgsOn ? `<div class="crow">${d.common_opp_cards.slice(0, 20).map((n) => cardImg({ name: n }, { w: 84 })).join("")}</div>` : `<div class="chips">${d.common_opp_cards.map((c) => `<span>${cn(c)}</span>`).join("")}</div>`}</section>`;
+  } else {
+    h += `<section><div class="empty">Pick a deck.</div></section>`;
+  }
+  h += `</div></div>`;
+  $("p-decks").innerHTML = h;
+  for (const tr of document.querySelectorAll(".deckrow")) tr.onclick = async () => { selDeck = tr.dataset.id; cache.deck = await getJSON("/api/deck?id=" + encodeURIComponent(selDeck)); renderDecksPage(); };
+  $("dfilter").oninput = (e) => { window._deckFilter = e.target.value; renderDecksPage(); const f = $("dfilter"); f.focus(); f.setSelectionRange(f.value.length, f.value.length); };
+  $("dprecon").onchange = (e) => { window._showPrecon = e.target.checked; renderDecksPage(); };
+  if ($("review")) $("review").onclick = () => post("/api/report", { kind: "deck", arg: selDeck });
+  if ($("tobuilder")) $("tobuilder").onclick = async () => { const b = await getJSON("/api/build/from_deck?id=" + enc(selDeck)); if (!b.error) { bSet(b); location.hash = "builder"; } };
+  if ($("dexport")) $("dexport").onclick = async () => { const b = await getJSON("/api/build/from_deck?id=" + enc(selDeck)); if (!b.error) copyText((await (await post("/api/build/export", b)).json()).text, "Decklist copied. In Arena: Decks → Import."); };
+  for (const b of document.querySelectorAll("[data-ideas]")) b.onclick = async () => {
+    const r = await (await post("/api/report", { kind: "ideas", arg: b.dataset.ideas })).json();
+    if (!r.ok) $("ideas").innerHTML = '<div class="sub">Needs your collection (Scry 2 snapshot) and the format list (log in to Arena once).</div>';
+    window._ideas = r.key;
+  };
+  const ik = window._ideas;
+  if (ik && S.reports[ik]) $("ideas").innerHTML = reportBox(S.reports[ik]);
+}
+
+// ── card browser (deck builder and collection) ───────────────────────────
+const CI = {};  // card info by grpId, filled from searches and analyses
+const KINDS = ["Creature", "Planeswalker", "Battle", "Instant", "Sorcery", "Enchantment", "Artifact", "Land"];
+async function metaSets() { if (!cache.sets) cache.sets = await getJSON("/api/sets"); return cache.sets; }
+function browserBar(id, st, meta, pick) {
+  const opt = (v, l, cur) => `<option value="${esc(v)}"${String(cur) === String(v) ? " selected" : ""}>${esc(l)}</option>`;
+  return `<div class="filters" id="${id}-f">
+    <input type="search" data-f="q" placeholder="Name, type or rules text…" value="${esc(st.q)}">
+    ${[..."WUBRGC"].map((c) => `<button class="cbtn ${st.colors.includes(c) ? "on" : ""} c-${c}" data-col="${c}" title="${{ W: "White", U: "Blue", B: "Black", R: "Red", G: "Green", C: "Colorless" }[c]}">${c}</button>`).join("")}
+    <select data-f="mode">${opt("within", "within these colors", st.mode)}${opt("any", "has any of them", st.mode)}${opt("exact", "exactly these", st.mode)}</select>
+    <select data-f="type">${opt("", "any type", st.type)}${KINDS.map((k) => opt(k, k, st.type)).join("")}</select>
+    <select data-f="cmc">${opt("", "any MV", st.cmc)}${[0, 1, 2, 3, 4, 5, 6].map((k) => opt(k, "MV " + k, st.cmc)).join("")}${opt(7, "MV 7+", st.cmc)}</select>
+    <select data-f="rarity">${opt("", "any rarity", st.rarity)}${["C", "U", "R", "M"].map((k) => opt(k, RAR[k], st.rarity)).join("")}${opt("RM", "Rare or mythic", st.rarity)}</select>
+    <select data-f="set">${opt("", "any set", st.set)}${(meta.sets || []).map((k) => opt(k, k, st.set)).join("")}</select>
+    <select data-f="fmt">${opt("", "any format", st.fmt)}${(meta.formats || []).map((f) => opt(f.key, "legal in " + f.label, st.fmt)).join("")}</select>
+    <select data-f="owned">${opt("1", "cards I own", st.owned)}${opt("", "all cards", st.owned)}${opt("0", "cards I don't own", st.owned)}</select>
+    <select data-f="sort">${opt("cmc", "sort: mana value", st.sort)}${opt("name", "sort: name", st.sort)}${opt("rarity", "sort: rarity", st.sort)}${opt("owned", "sort: copies owned", st.sort)}</select>
+  </div><div class="sub" id="${id}-n"></div><div class="crow ${pick ? "pick" : ""}" id="${id}-r" style="margin-top:8px"></div>
+  <div style="margin-top:10px"><button id="${id}-more" style="display:none">Show more</button></div>`;
+}
+function bindBrowser(id, st, pick) {
+  const f = $(id + "-f");
+  if (!f) return;
+  let t = null;
+  const go = () => { clearTimeout(t); t = setTimeout(() => runBrowser(id, st, pick, false), 220); };
+  for (const el of f.querySelectorAll("[data-f]")) el[el.tagName === "INPUT" ? "oninput" : "onchange"] = () => { st[el.dataset.f] = el.value; go(); };
+  for (const b of f.querySelectorAll("[data-col]")) b.onclick = () => {
+    const c = b.dataset.col;
+    st.colors = st.colors.includes(c) ? st.colors.replace(c, "") : st.colors + c;
+    b.classList.toggle("on"); go();
+  };
+  $(id + "-more").onclick = () => runBrowser(id, st, pick, true);
+  if (pick) {
+    const r = $(id + "-r");
+    r.onclick = (e) => { const el = e.target.closest(".cc"); if (!el) return; const g = +el.dataset.grp; bAdd(g, e.shiftKey ? "side" : "main", 1, CI[g]); toast(`${CI[g] ? CI[g].name : "Card"} → ${e.shiftKey ? "sideboard" : "deck"}`); };
+    r.oncontextmenu = (e) => { const el = e.target.closest(".cc"); if (!el) return; e.preventDefault(); inspect(el.dataset.grp); };
+  }
+  runBrowser(id, st, pick, false);
+}
+async function runBrowser(id, st, pick, more) {
+  const q = new URLSearchParams({ ...st, offset: more ? (st._shown || 0) : 0, limit: 60 });
+  delete st._err;
+  const r = await getJSON("/api/search?" + q);
+  const box = $(id + "-r");
+  if (!box) return;
+  if (r.error) { box.innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
+  for (const c of r.cards) CI[c.id] = c;
+  st._shown = (more ? st._shown || 0 : 0) + r.cards.length;
+  const inDeck = {};
+  if (pick && B) for (const z of ["main", "side", "command"]) for (const [g, n] of B[z]) inDeck[g] = (inDeck[g] || 0) + n;
+  const html = r.cards.map((c) => cardImg(c, { w: pick ? 128 : 136,
+    badge: c.owned == null ? "" : c.owned >= 99 ? "∞" : c.owned + "/4", badgeCls: c.owned === 0 ? "warn" : c.owned >= 4 ? "good" : "",
+    badge2: inDeck[c.id] ? "in deck " + inDeck[c.id] : "", cls: c.owned === 0 ? "dim" : "" })).join("");
+  if (more) box.insertAdjacentHTML("beforeend", html); else box.innerHTML = html || '<div class="empty">No cards match.</div>';
+  $(id + "-n").textContent = `${r.total.toLocaleString()} cards${r.collection ? "" : " (collection not loaded, so ownership is unknown)"}` +
+    (pick ? " · click adds to the deck · shift-click adds to the sideboard · right-click inspects" : " · click a card to inspect it");
+  $(id + "-more").style.display = st._shown < r.total ? "" : "none";
+}
+
+// ── deck builder ─────────────────────────────────────────────────────────
+let B = null, BA = null, bDirty = false, bTimer = null, bSaved = [];
+const BS = { q: "", colors: "", mode: "within", type: "", cmc: "", rarity: "", set: "", fmt: "Standard", owned: "1", sort: "cmc" };
+const blankDeck = () => ({ id: null, name: "New deck", format: "Standard", main: [], side: [], command: [], notes: "" });
+function bInit() {
+  try { const x = JSON.parse(localStorage.getItem("build") || "null"); if (x && x.main) { B = x.deck; bDirty = !!x.dirty; } } catch (e) {}
+  if (!B || !B.main) B = blankDeck();
+}
+function bPersist() { try { localStorage.setItem("build", JSON.stringify({ deck: B, dirty: bDirty, main: 1 })); } catch (e) {} }
+function bSet(b, clean) { B = { ...blankDeck(), ...b }; bDirty = !clean; BA = null; bPersist(); bAnalyze(); }
+function bChanged() { bDirty = true; bPersist(); bAnalyze(); }
+function bAdd(g, zone, n = 1, info) {
+  g = +g;
+  if (info) CI[g] = { ...(CI[g] || {}), ...info };
+  if (!B) bInit();
+  const L = B[zone] || (B[zone] = []);
+  const e = L.find((x) => x[0] === g);
+  if (e) e[1] += n; else if (n > 0) L.push([g, n]);
+  B[zone] = L.filter((x) => x[1] > 0);
+  bChanged();
+}
+function bMove(g, from, to) { const e = B[from].find((x) => x[0] === g); if (!e) return; bAdd(g, from, -1); bAdd(g, to, 1); }
+function bAnalyze() {
+  renderDeckPanel();
+  clearTimeout(bTimer);
+  bTimer = setTimeout(async () => {
+    BA = await (await post("/api/build/analyze", B)).json();
+    for (const [g, c] of Object.entries(BA.cards || {})) CI[g] = { ...(CI[g] || {}), ...c, id: +g };
+    renderDeckPanel();
+  }, 250);
+}
+async function renderBuilderPage() {
+  if (!B) bInit();
+  const meta = await metaSets();
+  bSaved = (await getJSON("/api/builds")).builds || [];
+  if (!$("bdeck")) {
+    $("p-builder").innerHTML = `<div class="grid-build"><section><h2>Find cards</h2>${browserBar("bb", BS, meta, true)}</section>
+      <div><section id="bdeck"></section></div></div>`;
+    bindBrowser("bb", BS, true);
+  }
+  renderDeckPanel();
+  if (B.id) { const r = await getJSON("/api/build?id=" + enc(B.id)); if (r.report) { S.reports["build:" + B.id] = r.report; renderDeckPanel(); } }
+}
+function renderDeckPanel() {
+  const el = $("bdeck");
+  if (!el || !B) return;
+  const meta = cache.sets || { formats: [] };
+  const a = BA || {}, c = a.curve || {};
+  const count = (z) => (B[z] || []).reduce((s, x) => s + x[1], 0);
+  const info = (g) => CI[g] || { name: "…", type: "", cost: "", cmc: 0 };
+  const kindOf = (t) => /Land/.test(t) && !/Creature/.test(t) ? "Lands" : /Creature/.test(t) ? "Creatures" : /Planeswalker/.test(t) ? "Planeswalkers" : /Instant|Sorcery/.test(t) ? "Instants and sorceries" : "Other spells";
+  const brawl = /Brawl/.test(B.format);
+  const row = (g, n, zone) => {
+    const i = info(g), own = i.owned;
+    const short = own != null && own < Math.min(4, n) && i.rarity !== "L" && !/Basic/.test(i.type);
+    return `<div class="row"><button data-op="dec" data-g="${g}" data-z="${zone}" title="remove one">−</button><b style="min-width:18px;text-align:center">${esc(n)}</b>` +
+      `<button data-op="inc" data-g="${g}" data-z="${zone}" title="add one">+</button><span class="nm">${cn(i.name, g)}</span><span>${mana(esc(i.cost || ""))}</span>` +
+      (short ? `<span class="tag missing" title="you own ${own}">own ${esc(own)}</span>` : "") +
+      (zone === "main" ? `<button data-op="toside" data-g="${g}" title="move one to the sideboard">→SB</button>` : zone === "side" ? `<button data-op="tomain" data-g="${g}" title="move one to the deck">→MD</button>` : "") +
+      (brawl && zone === "main" ? `<button data-op="tocmd" data-g="${g}" title="make commander">★</button>` : "") + `</div>`;
+  };
+  const groups = {};
+  for (const [g, n] of B.main) { const k = kindOf(info(g).type); (groups[k] = groups[k] || []).push([g, n]); }
+  const order = ["Creatures", "Planeswalkers", "Instants and sorceries", "Other spells", "Lands"];
+  const sortG = (xs) => xs.sort((x, y) => (info(x[0]).cmc - info(y[0]).cmc) || info(x[0]).name.localeCompare(info(y[0]).name));
+  const warn = [];
+  if (a.size && count("main") + count("command") !== a.size && !(a.size === 60 && count("main") > 60)) warn.push(`${count("main") + count("command")} cards; ${B.format} decks need ${a.size}${a.size === 60 ? " or more" : ""}.`);
+  if ((a.illegal || []).length) warn.push(`Not legal in ${B.format}: ${a.illegal.map((n) => cn(n)).join(", ")}`);
+  if ((a.too_many || []).length) warn.push(`Too many copies: ${a.too_many.map((n) => cn(n)).join(", ")}`);
+  const miss = a.missing;
+  const acct = (S.state || {}).account || {}, wc = acct.wc || [];
+  const wcHave = { common: wc[0], uncommon: wc[1], rare: wc[2], mythic: wc[3] };
+  const rep = B.id ? S.reports["build:" + B.id] : null;
+  el.innerHTML = `<h2>Deck${bDirty ? ' <span class="missing" style="text-transform:none">· unsaved</span>' : ""}</h2>
+    <div style="display:flex;gap:6px;flex-wrap:wrap"><input type="text" id="bname" value="${esc(B.name)}" style="flex:1;min-width:140px">
+      <select id="bfmt">${meta.formats.map((f) => `<option value="${esc(f.key)}"${f.key === B.format ? " selected" : ""}>${esc(f.label)}</option>`).join("")}</select></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+      <button id="bnew">New</button><button class="primary" id="bsave">Save</button>
+      <select id="bopen"><option value="">Open saved deck… (${bSaved.length})</option>${bSaved.map((d) => `<option value="${esc(d.id)}">${esc(d.name)} · ${esc(d.format)} · ${esc(d.cards)}</option>`).join("")}</select>
+      <button id="bimport">Import</button><button id="bexport">Export to Arena</button>${B.id ? '<button id="bdel">Delete</button>' : ""}</div>
+    <div class="tiles" style="margin-top:10px;grid-template-columns:repeat(4,1fr)">
+      <div class="tile"><div class="k">Cards</div><div class="v">${count("main") + count("command")}</div><div class="s">of ${esc(a.size || 60)}</div></div>
+      <div class="tile"><div class="k">Lands</div><div class="v">${esc(c.lands ?? "—")}</div></div>
+      <div class="tile"><div class="k">Avg MV</div><div class="v">${esc(c.avg_mv ?? "—")}</div></div>
+      <div class="tile"><div class="k">Sideboard</div><div class="v">${count("side")}</div></div></div>
+    ${c.curve ? `<div style="margin-top:8px">${curveChart(c)}</div><div class="sub">Pips: ${Object.entries(c.pips || {}).map(([k, v]) => `<span class="c-${esc(k)}">${esc(k)}</span> ${esc(v)}`).join(" · ") || "—"}</div>` : ""}
+    ${warn.map((w) => `<div class="ins warn" style="margin-top:8px">${w}</div>`).join("")}
+    ${miss && miss.cards.length ? `<div class="ins" style="margin-top:8px"><b>To craft: ${Object.entries(miss.wildcards).map(([k, v]) => `<span class="${wcHave[k] != null && wcHave[k] < v ? "lost" : ""}">${v} ${k}</span>${wcHave[k] != null ? ` <span class="sub">(have ${wcHave[k]})</span>` : ""}`).join(", ")}</b>${miss.cards.map((m) => `${esc(m.need)}× ${cn(m.name)}`).join(", ")}</div>` : miss && count("main") ? `<div class="sub won" style="margin-top:8px">You own every card in this deck.</div>` : ""}
+    <div class="dl" style="margin-top:6px">
+      ${(B.command || []).length ? `<h4>Commander</h4>${B.command.map(([g, n]) => row(g, n, "command")).join("")}` : ""}
+      ${order.filter((k) => groups[k]).map((k) => `<h4>${k} (${groups[k].reduce((s, x) => s + x[1], 0)})</h4>${sortG(groups[k]).map(([g, n]) => row(g, n, "main")).join("")}`).join("")}
+      ${!B.main.length ? '<div class="empty" style="margin-top:8px">Click cards on the left to add them, or import a list.</div>' : ""}
+      ${(B.side || []).length ? `<h4>Sideboard (${count("side")})</h4>${sortG([...B.side]).map(([g, n]) => row(g, n, "side")).join("")}` : ""}
+    </div>
+    <div style="margin-top:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="primary" id="breview">Ask AI to review</button><span class="sub">saves first; suggestions are checked against your collection</span></div>
+    ${reportBox(rep)}`;
+  $("bname").onchange = (e) => { B.name = e.target.value || "New deck"; bChanged(); };
+  $("bfmt").onchange = (e) => { B.format = e.target.value; BS.fmt = e.target.value; const s = document.querySelector('#bb-f [data-f="fmt"]'); if (s) { s.value = BS.fmt; runBrowser("bb", BS, true, false); } bChanged(); };
+  $("bnew").onclick = () => { if (!bDirty || confirm("Discard unsaved changes?")) bSet(blankDeck(), true); };
+  $("bsave").onclick = () => bSave().then(() => toast("Saved"));
+  $("bopen").onchange = async (e) => { if (!e.target.value) return; if (bDirty && !confirm("Discard unsaved changes?")) { e.target.value = ""; return; } const d = await getJSON("/api/build?id=" + enc(e.target.value)); if (d.report) S.reports["build:" + d.id] = d.report; bSet(d, true); };
+  $("bimport").onclick = importDialog;
+  $("bexport").onclick = async () => { const r = await (await post("/api/build/export", B)).json(); exportDialog(r.text); };
+  if ($("bdel")) $("bdel").onclick = async () => { if (!confirm(`Delete “${B.name}”?`)) return; await post("/api/build/delete", { id: B.id }); bSaved = (await getJSON("/api/builds")).builds || []; bSet(blankDeck(), true); };
+  $("breview").onclick = async () => { await bSave(); await post("/api/report", { kind: "build", arg: B.id }); };
+  for (const b of el.querySelectorAll("[data-op]")) b.onclick = () => {
+    const g = +b.dataset.g, op = b.dataset.op;
+    if (op === "inc") bAdd(g, b.dataset.z, 1); else if (op === "dec") bAdd(g, b.dataset.z, -1);
+    else if (op === "toside") bMove(g, "main", "side"); else if (op === "tomain") bMove(g, "side", "main");
+    else if (op === "tocmd") { for (const [c] of B.command) bAdd(c, "main", 1); B.command = []; bMove(g, "main", "command"); }
+  };
+}
+async function bSave() {
+  const r = await (await post("/api/build/save", B)).json();
+  if (r && r.id) { B.id = r.id; bDirty = false; bPersist(); bSaved = (await getJSON("/api/builds")).builds || []; renderDeckPanel(); }
+}
+function modalBox(html) { $("modal").innerHTML = `<div class="box" style="grid-template-columns:1fr;max-width:640px">${html}</div>`; $("modal").classList.add("on"); }
+function importDialog() {
+  modalBox(`<h3>Import a decklist</h3><div class="sub">Paste a list in Arena's format (Arena: Decks → a deck → Export), or one card per line like “4 Card Name”.</div>
+    <textarea id="itext" rows="16" style="margin-top:8px" placeholder="Deck&#10;4 Card Name (SET) 123&#10;...&#10;&#10;Sideboard&#10;2 Other Card"></textarea>
+    <div style="display:flex;gap:8px;margin-top:8px"><button class="primary" id="igo">Import as a new deck</button><button id="iclose">Cancel</button><span class="sub" id="imsg"></span></div>`);
+  $("iclose").onclick = () => $("modal").classList.remove("on");
+  $("igo").onclick = async () => {
+    const r = await (await post("/api/build/parse", { text: $("itext").value })).json();
+    if (r.error || (!r.main.length && !r.side.length)) { $("imsg").textContent = "No cards recognised."; return; }
+    bSet({ name: r.name || "Imported deck", format: B.format, main: r.main, side: r.side, command: r.command });
+    if (r.unknown.length) $("imsg").innerHTML = `<span class="missing">Skipped ${r.unknown.length} line(s): ${esc(r.unknown.slice(0, 5).join("; "))}</span>`;
+    else $("modal").classList.remove("on");
+    if (page !== "builder") location.hash = "builder";
+  };
+}
+function exportDialog(text) {
+  modalBox(`<h3>Export to Arena</h3><div class="sub">Copied to the clipboard. In Arena open Decks and press Import.</div>
+    <textarea id="etext" rows="18" style="margin-top:8px" readonly>${esc(text)}</textarea>
+    <div style="display:flex;gap:8px;margin-top:8px"><button class="primary" id="ecopy">Copy again</button><a id="edl" download="${esc((B.name || "deck").replace(/[^\w .-]/g, "_"))}.txt" style="color:var(--accent);align-self:center">Download .txt</a><span class="spacer"></span><button id="eclose">Close</button></div>`);
+  $("edl").href = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
+  $("eclose").onclick = () => $("modal").classList.remove("on");
+  $("ecopy").onclick = () => copyText(text, "Copied");
+  copyText(text, "Decklist copied", true);
+}
+function copyText(text, msg, quiet) {
+  const fallback = () => { if (quiet) { const t = $("etext"); if (t) { t.select(); try { document.execCommand("copy"); toast(msg); } catch (e) {} } } else exportDialog(text); };
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(() => toast(msg), fallback);
+  else fallback();
+}
+
+// ── meta decks ───────────────────────────────────────────────────────────
+const MF = { fmt: "Standard", colors: "", mode: "within", craft: "", owned: "", q: "", sort: "rec" };
+let metaSel = null;
+const WCN = { common: "C", uncommon: "U", rare: "R", mythic: "M" };
+const wcChips = (wc, short) => Object.entries(wc || {}).filter(([, v]) => v).sort((a, b) => "MRUC".indexOf(WCN[a[0]]) - "MRUC".indexOf(WCN[b[0]]))
+  .map(([k, v]) => `<span class="wc wc-${WCN[k]}${short && short[k] ? " short" : ""}" title="${esc(v)} ${esc(k)} wildcard${v > 1 ? "s" : ""}${short && short[k] ? `, ${short[k]} more than you have` : ""}">${esc(v)}${WCN[k]}</span>`).join("") || '<span class="won">none needed</span>';
+function metaScore(d) {
+  const sh = d.short_main || {}, own = (d.owned_pct ?? 0) / 100;
+  return (d.meta || 0) * (0.3 + 0.7 * own) / (1 + (sh.rare || 0) + 2 * (sh.mythic || 0) + 0.25 * (sh.uncommon || 0));
+}
+function metaFilter(decks) {
+  const cols = MF.colors;
+  let out = decks.filter((d) => {
+    const dc = d.colors || "";
+    if (cols) {
+      if (MF.mode === "within" && ![...dc].every((c) => cols.includes(c))) return false;
+      if (MF.mode === "has" && ![...cols].every((c) => dc.includes(c))) return false;
+      if (MF.mode === "exact" && [...dc].sort().join("") !== [...cols].sort().join("")) return false;
+    }
+    if (MF.q && !(d.name + " " + (d.key_cards || []).join(" ")).toLowerCase().includes(MF.q.toLowerCase())) return false;
+    if (MF.craft === "now" && !d.craftable) return false;
+    if (MF.craft === "all" && !d.craftable_all) return false;
+    if (/^\d+$/.test(MF.craft) && (d.wc_rm == null || d.wc_rm > +MF.craft)) return false;
+    if (MF.owned && (d.owned_pct ?? 0) < +MF.owned) return false;
+    return true;
+  });
+  const by = { rec: (d) => -metaScore(d), meta: (d) => -(d.meta || 0), wc: (d) => d.wc_rm ?? 999, owned: (d) => -(d.owned_pct ?? -1),
+    record: (d) => d.faced ? -(d.faced.w / d.faced.n) : 1 }[MF.sort] || ((d) => 0);
+  return out.sort((a, b) => by(a) - by(b));
+}
+async function loadMeta(quiet) {
+  const d = await getJSON("/api/meta?fmt=" + enc(MF.fmt));
+  cache.meta = d;
+  renderMetaPage();
+}
+function renderMetaPage() {
+  const v = cache.meta || {}, el = $("p-meta");
+  const opt = (val, l, cur) => `<option value="${esc(val)}"${String(cur) === String(val) ? " selected" : ""}>${esc(l)}</option>`;
+  const wc = v.wildcards || {};
+  const decks = metaFilter(v.decks || []);
+  const status = v.busy ? `<span class="spin"></span> Updating from MTGGoldfish: ${esc(v.busy)}…` : v.error ? `<span class="lost">Update failed: ${esc(v.error)}</span>` : v.at ? `Updated ${when(v.at)}` : "";
+  let h = `<section><h2>Meta decks · ${esc(v.format || MF.fmt)}</h2>
+    <div class="filters" id="mf">
+      <select data-m="fmt">${(v.formats || ["Standard"]).map((f) => opt(f, f, MF.fmt)).join("")}</select>
+      <input type="search" data-m="q" placeholder="Deck or card name…" value="${esc(MF.q)}">
+      ${[..."WUBRG"].map((c) => `<button class="cbtn ${MF.colors.includes(c) ? "on" : ""} c-${c}" data-mcol="${c}">${c}</button>`).join("")}
+      <select data-m="mode">${opt("within", "only these colors", MF.mode)}${opt("has", "includes these colors", MF.mode)}${opt("exact", "exactly these colors", MF.mode)}</select>
+      <select data-m="craft">${opt("", "any cost", MF.craft)}${opt("now", "craftable now", MF.craft)}${opt("all", "craftable with sideboard", MF.craft)}${[0, 4, 8, 12, 20].map((n) => opt(n, `≤ ${n} rare+mythic wildcards`, MF.craft)).join("")}</select>
+      <select data-m="owned">${opt("", "any owned %", MF.owned)}${[50, 75, 90].map((n) => opt(n, `own ${n}%+`, MF.owned)).join("")}</select>
+      <select data-m="sort">${opt("rec", "sort: best for you", MF.sort)}${opt("meta", "sort: meta share", MF.sort)}${opt("wc", "sort: fewest wildcards", MF.sort)}${opt("owned", "sort: most owned", MF.sort)}${opt("record", "sort: your record vs it", MF.sort)}</select>
+      <button id="mrefresh" title="Re-read MTGGoldfish now">Refresh</button>
+    </div>
+    <div class="sub">${status} · ${esc(decks.length)} of ${esc((v.decks || []).length)} archetypes · your wildcards <span class="wc wc-C">${esc(wc.common ?? "?")}C</span><span class="wc wc-U">${esc(wc.uncommon ?? "?")}U</span><span class="wc wc-R">${esc(wc.rare ?? "?")}R</span><span class="wc wc-M">${esc(wc.mythic ?? "?")}M</span>
+      · data: <a href="${esc(v.source || "https://www.mtggoldfish.com")}" target="_blank" rel="noopener" style="color:var(--accent)">MTGGoldfish metagame</a> (tournament results; sample list per archetype)</div>
+    <div style="margin-top:8px;display:flex;gap:8px;align-items:center"><button class="primary" id="mask">Ask AI which deck to build</button><span class="sub">uses your collection, wildcards and record</span></div>
+    ${reportBox(v.report)}</section>`;
+  const sel = metaSel && (v.decks || []).find((d) => d.id === metaSel);
+  if (sel) h += metaDetail(sel, wc);
+  h += `<div class="mgrid">${decks.map((d) => `<div class="mtile${d.id === metaSel ? " sel" : ""}" data-mid="${esc(d.id)}">
+      <div class="mart" ${d.key_grp ? `style="background-image:url('/img/${esc(d.key_grp)}')"` : ""}></div>
+      <div class="mbody"><div style="display:flex;gap:6px;align-items:baseline"><b style="flex:1">${esc(d.name)}</b>${colorSpan(d.colors)}</div>
+        <div class="bar" style="margin:6px 0 2px" title="${esc(d.meta)}% of the metagame"><div style="width:${Math.min(100, (d.meta || 0) * 5)}%"></div></div>
+        <div class="sub">${esc(d.meta)}% of the meta${d.owned_pct != null ? ` · you own ${esc(d.owned_pct)}%` : ""}</div>
+        <div style="margin-top:6px">${d.cards == null ? '<span class="sub">no list yet</span>' : wcChips(d.wc_main, d.short_main)}
+          ${d.craftable ? '<span class="tag won">craftable now</span>' : ""}${(d.unknown || []).length ? `<span class="tag lost" title="${esc(d.unknown.join("; "))}">${esc(d.unknown.length)} not on Arena</span>` : ""}${(d.illegal || []).length ? `<span class="tag lost" title="${esc(d.illegal.join(", "))}">${esc(d.illegal.length)} not legal</span>` : ""}</div>
+        ${d.faced ? `<div class="sub" style="margin-top:4px">You vs it: ${esc(d.faced.w)}-${esc(d.faced.l)}</div>` : ""}
+        <div class="sub" style="margin-top:4px">${cnList(d.key_cards)}</div></div></div>`).join("") || (v.busy ? "" : '<div class="empty">No decks match these filters.</div>')}</div>`;
+  el.innerHTML = h;
+  const f = $("mf");
+  for (const s of f.querySelectorAll("[data-m]")) s[s.tagName === "INPUT" ? "oninput" : "onchange"] = () => {
+    MF[s.dataset.m] = s.value;
+    if (s.dataset.m === "fmt") { metaSel = null; loadMeta(); } else { renderMetaPage(); if (s.tagName === "INPUT") { const i = document.querySelector('#mf [data-m="q"]'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
+  };
+  for (const b of f.querySelectorAll("[data-mcol]")) b.onclick = () => { const c = b.dataset.mcol; MF.colors = MF.colors.includes(c) ? MF.colors.replace(c, "") : MF.colors + c; renderMetaPage(); };
+  $("mrefresh").onclick = async () => { await post("/api/meta/refresh", { fmt: MF.fmt }); loadMeta(); };
+  $("mask").onclick = () => post("/api/report", { kind: "meta", arg: MF.fmt });
+  for (const t of el.querySelectorAll(".mtile")) t.onclick = (e) => { if (e.target.closest(".cn")) return; metaSel = metaSel === t.dataset.mid ? null : t.dataset.mid; renderMetaPage(); if (metaSel) $("mdetail").scrollIntoView({ behavior: "smooth", block: "start" }); };
+  if (sel) {
+    const toBuilder = async () => getJSON(`/api/meta/deck?fmt=${enc(MF.fmt)}&id=${enc(sel.id)}`);
+    $("mbuild").onclick = async () => { const b = await toBuilder(); if (!b.error) { bSet(b); location.hash = "builder"; } };
+    $("mcopy").onclick = async () => { const b = await toBuilder(); if (!b.error) copyText((await (await post("/api/build/export", b)).json()).text, "Decklist copied. In Arena: Decks → Import."); };
+    $("mclose2").onclick = () => { metaSel = null; renderMetaPage(); };
+  }
+}
+function metaDetail(d, wc) {
+  const missing = Object.fromEntries((d.missing || []).map((m) => [m.name, m.need]));
+  const groups = {};
+  for (const r of d.main || []) { const k = /Land/.test(r.type) && !/Creature/.test(r.type) ? "Lands" : /Creature/.test(r.type) ? "Creatures" : "Spells"; (groups[k] = groups[k] || []).push(r); }
+  const tile = (r, w) => cardImg(r, { w, badge: r.n + "×", cls: missing[r.name] ? "dim" : "", badge2: missing[r.name] ? `need ${missing[r.name]}` : "", badge2Cls: "warn" });
+  const sortR = (xs) => xs.sort((a, b) => a.cmc - b.cmc || a.name.localeCompare(b.name));
+  return `<section id="mdetail"><h2>${esc(d.name)} ${colorSpan(d.colors)} · ${esc(d.meta)}% of the meta</h2>
+    <div class="tiles">
+      <div class="tile"><div class="k">Main deck wildcards</div><div class="v" style="font-size:18px">${wcChips(d.wc_main, d.short_main)}</div><div class="s">${d.craftable ? "you can craft it now" : Object.keys(d.short_main || {}).length ? "short: " + esc(Object.entries(d.short_main).map(([k, v]) => `${v} ${k}`).join(", ")) : ""}</div></div>
+      <div class="tile"><div class="k">With sideboard</div><div class="v" style="font-size:18px">${wcChips(d.wc_all, d.short_all)}</div></div>
+      <div class="tile"><div class="k">You own</div><div class="v">${esc(d.owned_pct ?? "?")}%</div><div class="s">of the main deck</div></div>
+      ${d.faced ? `<div class="tile"><div class="k">You vs it</div><div class="v">${esc(d.faced.w)}-${esc(d.faced.l)}</div><div class="s">games vs decks showing 3+ of its cards</div></div>` : ""}</div>
+    ${(d.unknown || []).length ? `<div class="ins warn" style="margin-top:8px"><b>Not found on Arena</b>${esc(d.unknown.join("; "))}</div>` : ""}
+    ${(d.illegal || []).length ? `<div class="ins warn" style="margin-top:8px"><b>Not legal on Arena in this format</b>${cnList(d.illegal)}</div>` : ""}
+    <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="primary" id="mbuild">Open in deck builder</button><button id="mcopy">Copy for Arena import</button>
+      <a href="${esc(d.url)}" target="_blank" rel="noopener" style="color:var(--accent);align-self:center">MTGGoldfish ↗</a><span class="spacer"></span><button id="mclose2">Close</button></div>
+    ${["Creatures", "Spells", "Lands"].filter((k) => groups[k]).map((k) => `<div class="zone"><div class="sub">${k} (${groups[k].reduce((s, r) => s + r.n, 0)})</div><div class="crow">${sortR(groups[k]).map((r) => tile(r, 104)).join("")}</div></div>`).join("")}
+    ${(d.side || []).length ? `<div class="zone"><div class="sub">Sideboard (${d.side.reduce((s, r) => s + r.n, 0)})</div><div class="crow">${sortR([...d.side]).map((r) => tile(r, 84)).join("")}</div></div>` : ""}
+  </section>`;
+}
+
+// ── economy ──────────────────────────────────────────────────────────────
+function goldChart(series) {
+  if (!series || series.length < 2) return "";
+  const W = 1300, H = 90;
+  const t0 = new Date(series[0].ts).getTime(), t1 = new Date(series[series.length - 1].ts).getTime() || t0 + 1;
+  const max = Math.max(...series.map((p) => p.gold)), min = Math.min(...series.map((p) => p.gold));
+  const X = (t) => (new Date(t).getTime() - t0) / Math.max(1, t1 - t0) * (W - 10) + 5;
+  const Y = (g) => H - 14 - (g - min) / Math.max(1, max - min) * (H - 28);
+  const pts = series.map((p) => `${X(p.ts).toFixed(1)},${Y(p.gold).toFixed(1)}`).join(" ");
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="gold over the last week"><polyline points="${pts}" fill="none" stroke="#f2c94c" stroke-width="2"/>
+    <text x="5" y="12">${num(max)}</text><text x="5" y="${H - 2}">${num(min)}</text><text x="${W - 5}" y="${H - 2}" text-anchor="end">now</text></svg>`;
+}
+function renderEconomyPage() {
+  const e = cache.economy || {};
+  if (e.error) { $("p-economy").innerHTML = `<div class="empty">${esc(e.error)}</div>`; return; }
+  const inv = e.inventory || {}, per = e.periodic || {}, q = e.quests || {}, plan = e.plan || {}, tr = e.trend || {};
+  const tok = Object.entries(inv.tokens || {}).filter(([k, v]) => v && (/Token/.test(k) || (/Orb/.test(k) && !e.mastery)));
+  const packs = (inv.boosters || []).map((b) => `${b.count ?? "1+"} ${b.set}`).join(", ");
+  let h = `<section><h2>Wallet</h2><div class="tiles">
+    <div class="tile"><div class="k">Gold</div><div class="v gold">${num(inv.gold)}</div><div class="s">+${num(tr.gold_earned)} / −${num(tr.gold_spent)} in 7 days</div></div>
+    <div class="tile"><div class="k">Gems</div><div class="v gems">${num(inv.gems)}</div><div class="s">+${num(tr.gems_earned)} / −${num(tr.gems_spent)} in 7 days</div></div>
+    <div class="tile"><div class="k">Wildcards C / U</div><div class="v">${esc(inv.wc_c ?? "—")} / ${esc(inv.wc_u ?? "—")}</div></div>
+    <div class="tile"><div class="k">Wildcards R / M</div><div class="v">${esc(inv.wc_r ?? "—")} / ${esc(inv.wc_m ?? "—")}</div></div>
+    <div class="tile"><div class="k">Vault</div><div class="v">${inv.vault != null ? esc(inv.vault.toFixed(1)) + "%" : "—"}</div><div class="bar"><div style="width:${inv.vault || 0}%"></div></div></div>
+    <div class="tile"><div class="k">Unopened packs</div><div class="v">${esc(packs || "0")}</div><div class="s">wildcard track ${esc(inv.wc_track ?? "—")}/30</div></div>
+    ${tok.map(([k, v]) => `<div class="tile"><div class="k">${esc(k.replace(/_/g, " "))}</div><div class="v missing">${esc(v)}</div></div>`).join("")}
+    ${e.mastery ? (() => { const m = e.mastery, pct = m.xp != null && m.xp_needed ? Math.round(100 * m.xp / m.xp_needed) : null;
+      return `<div class="tile" title="${esc(m.source)}${m.as_of ? ", as of " + esc(when(m.as_of)) : ""}"><div class="k">Mastery ${esc(m.set)}${m.premium ? " · premium" : m.premium === false ? " · free track" : ""}</div>
+        <div class="v">Level ${esc(m.level)}${m.max_level ? `<span class="sub" style="font-size:13px"> / ${esc(m.max_level)}</span>` : ""}</div>
+        ${pct != null ? `<div class="bar" title="${esc(m.xp)}/${esc(m.xp_needed)} XP"><div style="width:${pct}%"></div></div>` : ""}
+        <div class="s">${m.xp != null ? `${esc(m.xp)}/${esc(m.xp_needed)} XP` : "XP read while Arena runs"}${m.orbs ? ` · <span class="missing">${esc(m.orbs)} orb${m.orbs > 1 ? "s" : ""} to spend</span>` : ""}${m.ends_in ? ` · ends in ${esc(m.ends_in)}` : ""}</div></div>`; })() : ""}
+  </div><div style="margin-top:10px">${goldChart(tr.series)}</div><div class="sub">As of ${when(inv.ts)}.</div></section>`;
+  const chips = (k) => ((per[k] || {}).items || []).map((i) => `<span class="${i.done ? "done" : i.gold ? "gold" : ""}" title="win ${i.n}">${i.gold ? i.gold + "g" : i.card ? "card" : "xp"}</span>`).join("");
+  h += `<div class="grid2"><section><h2>Free rewards</h2>
+    ${per.daily ? `<div><b>${esc(per.daily.left)}</b> of ${esc(per.daily.total)} daily win rewards left, <span class="gold">${esc(per.daily.gold_left)} gold</span> · resets in ${esc(per.daily_reset_in || "?")}</div><div class="chips">${chips("daily")}</div>` : '<div class="empty">Log in to Arena to load the daily rewards.</div>'}
+    ${per.weekly ? `<div style="margin-top:8px"><b>${esc(per.weekly.left)}</b> of ${esc(per.weekly.total)} weekly win rewards left · resets in ${esc(per.weekly_reset_in || "?")}</div><div class="chips">${chips("weekly")}</div>` : ""}
+    <h2 style="margin-top:14px">Quests</h2>${(q.quests || []).length ? q.quests.map((x) => `<div class="card">${esc(x.text || x.title)} <span class="tag">${esc(x.progress)}/${esc(x.goal)}</span> <span class="gold">${esc(x.gold || x.reward)} gold</span>${x.gold === 500 && q.can_swap ? ' <span class="tag missing">reroll for a chance at 750</span>' : ""}<div class="bar" style="margin-top:4px"><div style="width:${Math.min(100, 100 * (x.progress || 0) / (x.goal || 1))}%"></div></div></div>`).join("") : '<div class="empty">No open quests (as of ' + when(q.as_of) + ").</div>"}
+    ${e.season ? `<h2 style="margin-top:14px">Season</h2><div>Season ${esc(e.season.ordinal)} ends in <b>${esc(e.season.ends_in)}</b>.${e.rank ? ` Constructed ${esc(e.rank.c_class)} ${esc(e.rank.c_level)}, Limited ${esc(e.rank.l_class)} ${esc(e.rank.l_level)}.` : ""}</div>` : ""}
+    </section>
+    <section><h2>Best use of your gold and gems</h2>${(plan.tips || []).map((t) => `<div class="ins">${esc(t)}</div>`).join("")}
+      <button class="primary" id="econask" style="margin-top:6px">Ask AI for a full plan</button>${reportBox(e.report)}</section></div>`;
+  h += `<section><h2>Event value at ${esc(plan.win_rate_source || "")}</h2><table><tr><th>Event</th><th class="num">Entry</th><th class="num">Avg wins</th><th class="num">Gems back</th><th class="num">Packs back</th><th class="num">% of gem entry</th><th>Notes</th></tr>
+    ${(plan.events || []).map((x) => `<tr><td>${esc(x.event)}</td><td class="num"><span class="gold">${num(x.entry_gold)}</span> / <span class="gems">${num(x.entry_gems)}</span></td><td class="num">${esc(x.avg_wins)}</td><td class="num">${num(x.ev_gems)}</td><td class="num">${esc(x.ev_packs)}</td><td class="num">${esc(x.gem_return_pct)}%</td><td class="sub">${esc(x.note)}</td></tr>`).join("")}</table>
+    <div class="sub" style="margin-top:6px">Prize tables are Arena's published payouts (they change now and then; check the event page). You also keep every card you draft or open.</div></section>`;
+  const roi = e.roi || {};
+  h += `<section><h2>Your events</h2><div class="sub">Spent ${num(roi.spent_gems)} gems and ${num(roi.spent_gold)} gold; won back ${num(roi.won_gems)} gems, ${num(roi.won_gold)} gold and ${num(roi.packs)} packs.</div>
+    <table><tr><th>When</th><th>Event</th><th class="num">Record</th><th class="num">Entry</th><th class="num">Prize</th><th>Status</th></tr>${(e.courses || []).map((c) => `<tr><td class="sub">${when(c.joined)}</td><td>${esc(c.title)}</td><td class="num">${esc(c.wins)}-${esc(c.losses)}</td><td class="num">${c.entry_fee ? esc(num(c.entry_fee) + " " + c.entry_currency) : "—"}</td><td class="num">${c.prize_gems ? num(c.prize_gems) + " gems" : ""}${c.prize_gold ? " " + num(c.prize_gold) + " gold" : ""}${(c.prize_boosters || []).length ? " + " + esc(c.prize_boosters.map((b) => `${b.count} ${b.set}`).join(", ")) : ""}</td><td class="sub">${esc(c.module)}</td></tr>`).join("") || '<tr><td colspan="6" class="empty">No paid events yet.</td></tr>'}</table></section>`;
+  if ((e.goals || []).length) h += `<section><h2>Wildcards to finish your decks</h2>${e.goals.map((g) => `<div class="card">${esc(g.deck)}: <span class="missing">${esc(Object.entries(g.wildcards).map(([k, v]) => `${v} ${k}`).join(", "))}</span><div class="t">${esc(g.cards.join(", "))}</div></div>`).join("")}</section>`;
+  $("p-economy").innerHTML = h;
+  $("econask").onclick = () => post("/api/report", { kind: "economy" });
+}
+
+// ── collection ───────────────────────────────────────────────────────────
+const CB = { q: "", colors: "", mode: "within", type: "", cmc: "", rarity: "", set: "", fmt: "", owned: "1", sort: "cmc" };
+async function collectionBrowser(available) {
+  const meta = await metaSets();
+  if (!available && CB.owned) CB.owned = "";
+  return `<section id="cbrowse"><h2>Browse cards</h2>${browserBar("cb", CB, meta, false)}</section>`;
+}
+async function renderCollectionPage() {
+  const c = cache.collection || {};
+  if (!c.available) {
+    $("p-collection").innerHTML = `<section><h2>Collection</h2><div class="empty">Arena doesn't write your collection to the log. MTGAI reads it from Arena's memory while the game runs (or from Scry 2's snapshot); nothing read yet. Decks and history still work.</div>${c.note ? `<div class="sub">${esc(c.note)}</div>` : ""}</section>` + await collectionBrowser(false);
+    bindBrowser("cb", CB, false);
+    return;
+  }
+  const m = c.meta || {}, wc = c.wildcards || {};
+  let h = `<section><h2>Collection</h2><div class="tiles">
+    <div class="tile"><div class="k">Unique cards</div><div class="v">${num(m.unique)}</div><div class="s">${num(m.copies)} copies</div></div>
+    <div class="tile"><div class="k">Wildcards</div><div class="v">${esc(wc.common)}/${esc(wc.uncommon)}/${esc(wc.rare)}/${esc(wc.mythic)}</div><div class="s">C / U / R / M</div></div>
+    <div class="tile"><div class="k">Snapshot</div><div class="v" style="font-size:16px">${when(m.ts)}</div><div class="s">${esc(c.source)}</div></div></div>${c.note ? `<div class="sub" style="margin-top:6px">${esc(c.note)}</div>` : ""}</section>`;
+  h += `<section><h2>Standard set completion (playsets)</h2><table><tr><th>Set</th>${["C", "U", "R", "M"].map((r) => `<th>${r === "C" ? "Common" : r === "U" ? "Uncommon" : r === "R" ? "Rare" : "Mythic"}</th>`).join("")}</tr>` +
+    (c.sets || []).map((s) => `<tr><td><a href="#collection" data-browse-set="${esc(s.set)}" style="color:var(--accent)" title="show this set's cards">${esc(s.set)}</a></td>${["C", "U", "R", "M"].map((r) => { const x = s.by_rarity[r]; if (!x) return "<td></td>"; const p = Math.round(100 * x.have / x.total);
+      return `<td><div class="bar" title="${esc(x.have)}/${esc(x.total)} copies, ${esc(x.owned_any)}/${esc(x.unique)} cards owned"><div style="width:${p}%"></div></div><span class="sub">${p}% · ${esc(x.owned_any)}/${esc(x.unique)}</span></td>`; }).join("")}</tr>`).join("") + `</table></section>`;
+  if ((c.goals || []).length) h += `<section><h2>Wildcards to finish your decks</h2>${c.goals.map((g) => `<div class="card">${esc(g.deck)}: <span class="missing">${esc(Object.entries(g.wildcards).map(([k, v]) => `${v} ${k}`).join(", "))}</span><div class="t">${esc(g.cards.join(", "))}</div></div>`).join("")}</section>`;
+  const reps = Object.entries(c.reports || {}).filter(([, r]) => r);
+  if (reps.length) h += `<section><h2>Deck ideas</h2>${reps.map(([, r]) => reportBox(r)).join("")}</section>`;
+  h += await collectionBrowser(true);
+  $("p-collection").innerHTML = h;
+  bindBrowser("cb", CB, false);
+  for (const a of document.querySelectorAll("[data-browse-set]")) a.onclick = (e) => {
+    e.preventDefault(); CB.set = a.dataset.browseSet; CB.owned = ""; CB.sort = "rarity";
+    renderCollectionPage().then(() => $("cbrowse").scrollIntoView({ behavior: "smooth" }));
+  };
+}
+
+// ── settings ─────────────────────────────────────────────────────────────
+const TRIG = { mulligan: "Mulligan and play/draw", main: "Your main phases", attack: "Attacks", block: "Blocks", targets: "Targets",
+  choices: "Scry, surveil and other choices", response: "Responses to opponent spells/attacks", draft: "Draft picks", deck: "Deck build after a draft",
+  sealed: "Sealed deck build", sideboard: "Bo3 sideboarding", review: "Post-game review" };
+function renderSettings() {
+  const st = S.status || {}, t = st.triggers || {};
+  $("p-settings").innerHTML = `<div class="grid2"><section><h2>Ask automatically at</h2>${Object.entries(TRIG).map(([k, label]) =>
+    `<label class="tog" style="padding:4px 0"><input type="checkbox" data-trig="${k}" ${t[k] ? "checked" : ""}> ${esc(label)}</label>`).join("")}
+    <div class="sub" style="margin-top:8px">The newest decision replaces an unfinished answer. Reports (deck review, gold plan, deck ideas) run separately.</div></section>
+    <section><h2>About</h2><div class="sub">Reads MTGA's Player.log (read-only) and asks the AI you're signed in to (${esc(st.provider_label || st.provider || "")}).
+    History, decks, gold and rewards are kept in ~/.local/share/mtgai/mtgai.db. Your collection is read from Arena's memory while it runs (read-only), or from Scry 2's snapshot when that's newer.
+    Advice only: it never clicks for you. Don't use it in events that ban outside help (qualifiers, championships).</div>
+    <div class="sub" style="margin-top:8px">Log: ${esc(st.log || "not found")}</div></section></div>`;
+  for (const cb of document.querySelectorAll("[data-trig]")) cb.onchange = (e) => post("/api/trigger", { name: cb.dataset.trig, on: e.target.checked });
+}
+
+// ── live updates ─────────────────────────────────────────────────────────
+let dataTimer = null;
+function connect() {
+  const es = new EventSource("/events");
+  es.onmessage = (ev) => {
+    const m = JSON.parse(ev.data);
+    if (m.kind === "full") { S = m.data; S.reports = S.reports || {}; renderStatus(); renderContext(); renderAdvice(); renderHistory(); }
+    else if (m.kind === "state") { S.state = m.data; renderContext(); }
+    else if (m.kind === "status") { S.status = m.data; renderStatus(); }
+    else if (m.kind === "advice") { S.advice = m.data.advice; S.history = m.data.history; renderAdvice(); renderHistory(); renderContext(); }
+    else if (m.kind === "report") {
+      S.reports[m.data.key] = m.data.report;
+      if (page === "decks" && cache.deck && m.data.key === "deck:" + selDeck) { cache.deck.report = m.data.report; renderDecksPage(); }
+      else if (page === "decks" && m.data.key === window._ideas) renderDecksPage();
+      else if (page === "builder" && B && m.data.key === "build:" + B.id) renderDeckPanel();
+      else if (page === "meta" && cache.meta && m.data.key === "meta:" + cache.meta.format) { cache.meta.report = m.data.report; renderMetaPage(); }
+      else if (page === "economy" && m.data.key === "economy" && cache.economy) { cache.economy.report = m.data.report; renderEconomyPage(); }
+      else if (page === "collection" && m.data.status !== "thinking") load("collection", true);
+    }
+    else if (m.kind === "data" && (m.data.areas || []).includes("meta")) { if (page === "meta") loadMeta(true); }
+    else if (m.kind === "data") {
+      clearTimeout(dataTimer);  // refetch the open tab, at most every few seconds
+      dataTimer = setTimeout(() => { if (page !== "live" && page !== "settings") load(page, true); }, 2500);
+    }
+  };
+  es.onerror = () => { $("dot").className = "dot"; $("note").textContent = "disconnected, retrying…"; };
+  es.onopen = () => renderStatus();
+}
+if (/[?&]static\b/.test(location.search)) {  // one-shot render without live updates (screenshots)
+  getJSON("/api/state").then((d) => { S = d; S.reports = S.reports || {}; renderStatus(); renderContext(); renderAdvice(); renderHistory(); });
+} else connect();
+bInit();
+const QP = new URLSearchParams(location.search);  // deep links: ?card=<id or name>, ?build=<saved deck id>, ?meta=<archetype id>&fmt=
+if (QP.get("meta")) { metaSel = QP.get("meta"); if (QP.get("fmt")) MF.fmt = QP.get("fmt"); }
+if (QP.get("build")) getJSON("/api/build?id=" + enc(QP.get("build"))).then((d) => { if (!d.error) { bSet(d, true); renderDeckPanel(); } });
+show(location.hash.slice(1) || "live");
+if (QP.get("card")) setTimeout(() => /^\d+$/.test(QP.get("card")) ? inspect(QP.get("card")) : inspect("", QP.get("card")), 300);
+</script>
+</body>
+</html>

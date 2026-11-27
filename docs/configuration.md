@@ -1,0 +1,65 @@
+# Configuration
+
+## config.json
+
+`~/.config/mtgai/config.json` (or `$XDG_CONFIG_HOME/mtgai/config.json`). It's optional; changing the
+provider, auto advice or triggers in the panel writes it. Any key you leave out uses the default.
+
+```json
+{
+  "provider": "codex",
+  "codex": {"model": null, "effort": "low"},
+  "claude": {"model": "sonnet"},
+  "host": "127.0.0.1",
+  "port": 47380,
+  "auto": true,
+  "triggers": {"mulligan": true, "main": true, "attack": true, "block": true, "targets": true,
+               "choices": true, "response": true, "draft": true, "deck": true, "sideboard": true,
+               "review": true, "sealed": true},
+  "read_memory": true,
+  "scry_import": true,
+  "screenshot_output": null,
+  "auto_screen_draft": true,
+  "db_path": null,
+  "timeout": 90
+}
+```
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `provider` | `"codex"` | `codex`, `claude` or `none` (no AI calls). |
+| `codex.model` / `codex.effort` | `null` / `"low"` | Model and reasoning effort passed to `codex exec`. `null` = the CLI's default model. |
+| `claude.model` | `"sonnet"` | Model passed to `claude -p`. |
+| `host` / `port` | `127.0.0.1` / `47380` | Where the panel listens. Keep `127.0.0.1` unless you know why: the panel has no login. |
+| `auto` | `true` | Ask the AI automatically at the triggers below. Off = only when you press **Ask now**. |
+| `triggers.*` | all `true` | `mulligan` (and play/draw), `main` (your main phases), `attack`, `block`, `targets`, `choices` (scry, surveil, etc.), `response` (opponent spells/attacks), `draft` (each pick), `deck` (deck build after a draft), `sealed`, `sideboard` (Bo3), `review` (after each game). |
+| `read_memory` | `true` | Read the collection and set mastery from Arena's memory while it runs. |
+| `scry_import` | `true` | Import history from Scry 2's archive at startup if it's installed. |
+| `screenshot_output` | `null` | `grim` output name of the monitor Arena is on (e.g. `"DP-2"`). `null` = capture all outputs. |
+| `auto_screen_draft` | `true` | In human drafts, screenshot automatically when a new pick starts. |
+| `db_path` | `null` | History database path. `null` = `~/.local/share/mtgai/mtgai.db`. |
+| `timeout` | `90` | Seconds before an AI answer is abandoned (reports get at least 180). |
+
+## Environment variables
+
+| Variable | Meaning |
+| --- | --- |
+| `MTGA_PLAYER_LOG` | Path to Arena's `Player.log`, if auto-detection doesn't find it. |
+| `MTGA_CARD_DB` | Path to `Raw_CardDatabase_*.mtga`, if auto-detection doesn't find it. |
+| `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME` | Standard base directories (see below). |
+
+Auto-detection looks in every Steam library listed in `steamapps/libraryfolders.vdf` under
+`~/.local/share/Steam`, `~/.steam/steam`, `~/.steam/root` or the Flatpak Steam directory (Proton prefix of
+app 2141910), and in Wine prefixes under `~/Games/*/`.
+
+## Files
+
+| Path | What |
+| --- | --- |
+| `~/.config/mtgai/config.json` | Settings. |
+| `~/.local/share/mtgai/mtgai.db` | History database (SQLite): matches, games, decks, events, inventory, saved builder decks, cached meta decks, reports. |
+| `~/.local/state/mtgai/advice.jsonl` | Every AI prompt and answer, for review. |
+| `~/.local/state/mtgai/screens/` | The last draft screenshot. |
+| `~/.cache/mtgai/images/` | Card images and their Scryfall lookup index. Safe to delete. |
+| `~/.cache/mtga-draft/` | 17lands ratings per set. Safe to delete. |
+| `knowledge/*.md` (in the checkout) | Your personal context for the AI (see [install](install.md)). |

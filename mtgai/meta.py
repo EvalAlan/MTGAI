@@ -1,0 +1,217 @@
+"""Meta decks: the current top archetypes per Arena format from MTGGoldfish's public metagame pages
+(their robots.txt allows reading for reference), with each sample list priced in *your* wildcards.
+
+Fetched at most once a day per format, one page every ~1.5 s, and cached in the history database.
+Only page URLs are requested; nothing about you is sent."""
+from __future__ import annotations
+
+import html
+import logging
+import re
+import threading
+import time
+import urllib.request
+
+from .cards import norm
+from .collection import BASIC_NAMES, legal
+from .store import Store, now_iso
+
+log = logging.getLogger("mtgai.meta")
+SITE = "https://www.mtggoldfish.com"
+UA = "Mozilla/5.0 (X11; Linux x86_64) MTGAI/1.0 (personal deck helper)"
+FORMATS = {"Standard": ("standard", "Standard"), "Historic": ("historic", "Historic"),
+           "Explorer": ("explorer", "Explorer"), "Alchemy": ("alchemy", "Alchemy"),
+           "Timeless": ("timeless", "Timeless")}
+TOP_N = 30
+MAX_AGE = 24 * 3600
+COLOR_WORDS = {"white": "W", "blue": "U", "black": "B", "red": "R", "green": "G"}
+
+
+def _get(url: str) -> str:
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "text/html"})
+    with urllib.request.urlopen(req, timeout=25) as r:
+        return r.read().decode("utf-8", "replace")
+
+
+def parse_metagame(page: str) -> list[dict]:
+    """Archetype tiles on /metagame/<fmt>/full: name, page, colors, meta share, sample size, key cards."""
+    out = []
+    for chunk in page.split("<div class='archetype-tile' id='")[1:]:
+        m = re.search(r"href=\"(/archetype/[^\"#]+)#online\">([^<]+)</a>", chunk)
+        if not m:
+            continue
+        cols = re.search(r"aria-label='colors: ([^']*)'", chunk)
+        pct = re.search(r"META%\s*</div>\s*<div class='archetype-tile-statistic-value'>\s*([\d.]+)%\s*"
+                        r"<span[^>]*>\s*\((\d+)\)", chunk)
+        keys = re.findall(r"<li>([^<]+)</li>", chunk.split("archetype-tile-statistics")[0])
+        out.append({"id": m.group(1).rsplit("/", 1)[-1], "url": SITE + m.group(1), "name": html.unescape(m.group(2)).strip(),
+                    "colors": "".join(COLOR_WORDS.get(w, "") for w in (cols.group(1).split() if cols else [])),
+                    "meta": float(pct.group(1)) if pct else None, "count": int(pct.group(2)) if pct else None,
+                    "key_cards": [html.unescape(k).strip() for k in keys][:4]})
+    return out
+
+
+def parse_archetype(page: str) -> str | None:
+    """The sample decklist embedded in an archetype page (MTGGoldfish's own "text" export)."""
+    m = re.search(r'id="deck_input_deck" value="([^"]*)"', page)
+    if not m:
+        return None
+    text = html.unescape(m.group(1))
+    return re.sub(r"(?im)^sideboard\s*$", "\nSideboard", text)
+
+
+class Meta:
+    def __init__(self, store: Store, lib, coll, stats=None, on_update=None):
+        self.s, self.lib, self.coll, self.stats = store, lib, coll, stats
+        self.on_update = on_update
+        self._busy: dict[str, str] = {}  # format -> progress text
+        self._errors: dict[str, str] = {}
+        self._lock = threading.Lock()
+
+    # ── fetching ─────────────────────────────────────────────────────────────
+    def refresh(self, fmt: str, force: bool = False) -> bool:
+        """Start a background refresh when the cache is stale (or forced). True if one started."""
+        if fmt not in FORMATS:
+            return False
+        cached = self.s.get(f"meta:{fmt}")
+        if not force and cached and time.time() - cached.get("fetched", 0) < MAX_AGE:
+            return False
+        with self._lock:
+            if fmt in self._busy:
+                return False
+            self._busy[fmt] = "starting"
+        threading.Thread(target=self._fetch, args=(fmt,), daemon=True, name=f"meta-{fmt}").start()
+        return True
+
+    def _fetch(self, fmt: str) -> None:
+        slug = FORMATS[fmt][0]
+        try:
+            self._busy[fmt] = "reading the metagame page"
+            arch = [a for a in parse_metagame(_get(f"{SITE}/metagame/{slug}/full")) if a["meta"] is not None][:TOP_N]
+            if not arch:
+                raise RuntimeError("no archetypes found (the page layout may have changed)")
+            old = {d["id"]: d for d in (self.s.get(f"meta:{fmt}") or {}).get("decks", [])}
+            for i, a in enumerate(arch):
+                self._busy[fmt] = f"reading deck {i + 1} of {len(arch)}"
+                time.sleep(1.5)
+                try:
+                    a["list"] = parse_archetype(_get(a["url"]))
+                except OSError as e:
+                    log.info("meta %s %s: %s", fmt, a["id"], e)
+                    a["list"] = None
+                if not a["list"] and a["id"] in old:
+                    a["list"] = old[a["id"]].get("list")
+            self.s.put(f"meta:{fmt}", {"fetched": time.time(), "at": now_iso(), "decks": arch})
+            self._errors.pop(fmt, None)
+            log.info("meta %s: %d archetypes", fmt, len(arch))
+        except Exception as e:
+            log.warning("meta %s failed: %s", fmt, e)
+            self._errors[fmt] = str(e)
+        finally:
+            self._busy.pop(fmt, None)
+            if self.on_update:
+                self.on_update(fmt)
+
+    # ── views ────────────────────────────────────────────────────────────────
+    def _faced(self) -> list:
+        return self.stats.opp_index() if self.stats else []
+
+    def view(self, fmt: str) -> dict:
+        fmt = fmt if fmt in FORMATS else "Standard"
+        self.refresh(fmt)
+        data = self.s.get(f"meta:{fmt}") or {}
+        self.coll.refresh()
+        inv = self.s.one("select wc_c, wc_u, wc_r, wc_m from inventory order by ts desc limit 1")
+        have = dict(zip(("common", "uncommon", "rare", "mythic"), inv)) if inv else {}
+        fm = self.lib.fmt(FORMATS[fmt][1])
+        faced = self._faced()
+        decks = []
+        for a in data.get("decks", []):
+            d = {k: a[k] for k in ("id", "url", "name", "colors", "meta", "count", "key_cards")}
+            if a.get("list"):
+                d.update(self.price(a["list"], have, fm))
+            d["faced"] = self._faced_record(a, faced)
+            decks.append(d)
+        return {"format": fmt, "formats": list(FORMATS), "at": data.get("at"), "busy": self._busy.get(fmt),
+                "error": self._errors.get(fmt), "wildcards": have, "collection": self.coll.available,
+                "source": f"{SITE}/metagame/{FORMATS[fmt][0]}", "decks": decks}
+
+    def price(self, text: str, have: dict, fm: dict | None) -> dict:
+        """Owned share, wildcards needed (main deck and with sideboard), craftability and Arena availability."""
+        p = self.lib.parse(text)
+        expand = lambda xs: [g for g, n in xs for _ in range(n)]
+        main, side = expand(p["main"]), expand(p["side"])
+        avail = self.coll.available
+        miss_main = self.coll.missing(main) if avail else None
+        miss_all = self.coll.missing(main + side) if avail else None
+        nonbasic = [g for g in main if norm(self.lib.db.card(g)["name"]) not in BASIC_NAMES]
+        owned = 0
+        if avail:
+            cnt: dict[str, int] = {}
+            for g in nonbasic:
+                n = self.lib.db.card(g)["name"]
+                cnt[n] = cnt.get(n, 0) + 1
+            owned = sum(min(k, self.coll.owned(n)) for n, k in cnt.items())
+
+        def short(miss):
+            if not miss:
+                return {}
+            return {k: max(0, v - (have.get(k) or 0)) for k, v in miss["wildcards"].items() if v > (have.get(k) or 0)}
+        row = lambda g, n: {"id": g, "n": n, "name": self.lib.db.card(g)["name"], "type": self.lib.db.card(g)["type"],
+                            "rarity": self.lib.db.card(g)["rarity"], "cmc": self.lib.db.card(g)["cmc"],
+                            "owned": self.coll.owned(self.lib.db.card(g)["name"]) if avail else None}
+        out = {"main": [row(g, n) for g, n in p["main"]], "side": [row(g, n) for g, n in p["side"]],
+               "unknown": p["unknown"], "cards": len(main),
+               "owned_pct": round(100 * owned / len(nonbasic)) if avail and nonbasic else None,
+               "wc_main": miss_main["wildcards"] if miss_main else None,
+               "wc_all": miss_all["wildcards"] if miss_all else None,
+               "missing": miss_main["cards"] if miss_main else None,
+               "short_main": short(miss_main), "short_all": short(miss_all),
+               "illegal": legal(self.lib.db, main + side, fm) if fm else []}
+        out["craftable"] = avail and not out["short_main"] and not p["unknown"]
+        out["craftable_all"] = avail and not out["short_all"] and not p["unknown"]
+        need = out["wc_main"] or {}
+        out["wc_rm"] = (need.get("rare") or 0) + (need.get("mythic") or 0)
+        out["key_grp"] = self._showcase(p)
+        return out
+
+    def _showcase(self, p: dict) -> int | None:
+        """The deck's showcase card: its most-played rare/mythic non-land."""
+        best = None
+        for g, n in p["main"]:
+            c = self.lib.db.card(g)
+            if "Land" in c["type"]:
+                continue
+            score = (c["rarity"] in "RM", n, c["cmc"])
+            if best is None or score > best[0]:
+                best = (score, g)
+        return best[1] if best else None
+
+    def _faced_record(self, a: dict, faced: list) -> dict | None:
+        """Your record in past games against decks that showed 2+ of this archetype's key cards."""
+        if not a.get("list") or not faced:
+            return None
+        keys = set()
+        for line in a["list"].splitlines():
+            m = re.match(r"\s*\d+\s+(.+)", line)
+            if m and norm(m.group(1)) not in BASIC_NAMES:
+                keys.add(m.group(1).strip())
+            if line.strip().lower() == "sideboard":
+                break
+        w = l = 0
+        for (f, _ev), names, won in faced:
+            if f == "Limited" or won is None:
+                continue
+            if len(keys & names) >= 3:
+                w += won
+                l += not won
+        return {"w": w, "l": l, "n": w + l} if w + l else None
+
+    def deck(self, fmt: str, deck_id: str) -> dict | None:
+        data = self.s.get(f"meta:{fmt}") or {}
+        a = next((d for d in data.get("decks", []) if d["id"] == deck_id), None)
+        if not a or not a.get("list"):
+            return None
+        p = self.lib.parse(a["list"])
+        return {"id": None, "name": a["name"], "format": FORMATS.get(fmt, ("", "Standard"))[1], "main": p["main"],
+                "side": p["side"], "command": [], "notes": f"From {a['url']}", "source": "meta"}

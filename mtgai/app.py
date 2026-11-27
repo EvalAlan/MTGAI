@@ -1,0 +1,948 @@
+"""The running helper: follows Player.log, keeps draft and game state, decides when a decision
+deserves advice, asks the AI in the background (newest decision wins), and publishes everything
+to the web panel."""
+from __future__ import annotations
+
+import copy
+import json
+import logging
+import shutil
+import subprocess
+import threading
+import time
+from collections import deque
+from pathlib import Path
+
+from . import analysis, llm, prompts
+from .cards import CardDB
+from .collection import Collection
+from .images import Images
+from .library import Library
+from .meta import Meta
+from .decks import Decks
+from .drafts import DraftTracker, is_limited, set_from_event
+from .economy import Economy
+from .games import GameTracker, Snapshotter
+from .importer import import_log, import_scry
+from .loc import ClientLoc
+from .logtail import Tailer, unwrap
+from .paths import CONFIG, STATE, find_card_db, find_log
+from .ratings import Ratings, rate
+from .recorder import Recorder
+from .stats import Stats
+from .store import Store
+
+log = logging.getLogger("mtgai")
+ROOT = Path(__file__).resolve().parent.parent
+
+DEFAULTS = {
+    "provider": "codex",               # codex | claude | none
+    "codex": {"model": None, "effort": "low"},
+    "claude": {"model": "sonnet"},
+    "host": "127.0.0.1",
+    "port": 47380,
+    "auto": True,                      # ask the AI automatically at key decisions
+    "triggers": {"mulligan": True, "main": True, "attack": True, "block": True, "targets": True,
+                 "choices": True, "response": True, "draft": True, "deck": True, "sideboard": True,
+                 "review": True, "sealed": True},
+    "scry_import": True,               # backfill history from Scry 2's archive when it's installed
+    "read_memory": True,               # read the collection from Arena's memory (read-only)
+    "db_path": None,                   # default ~/.local/share/mtgai/mtgai.db
+    "screenshot_output": None,         # grim output Arena is on, e.g. "DP-2" (None = all outputs)
+    "auto_screen_draft": True,
+    "knowledge_dir": str(ROOT / "knowledge"),
+    "timeout": 90,
+}
+
+
+def load_config(path: Path | None = None) -> dict:
+    cfg = copy.deepcopy(DEFAULTS)
+    p = path or CONFIG
+    if p.is_file():
+        user = json.loads(p.read_text())
+        for k, v in user.items():
+            if isinstance(v, dict) and isinstance(cfg.get(k), dict):
+                cfg[k].update(v)
+            else:
+                cfg[k] = v
+    return cfg
+
+
+def save_config(cfg: dict, path: Path | None = None) -> None:
+    p = path or CONFIG
+    p.parent.mkdir(parents=True, exist_ok=True)
+    keep = {k: cfg[k] for k in ("provider", "codex", "claude", "auto", "triggers", "screenshot_output",
+                                "auto_screen_draft", "port")}
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(keep, indent=2))
+    tmp.replace(p)
+
+
+class Hub:
+    """Fan-out of panel updates to every connected browser (Server-Sent Events)."""
+
+    def __init__(self):
+        self.clients: list[deque] = []
+        self.cv = threading.Condition()
+
+    def subscribe(self) -> deque:
+        q: deque = deque(maxlen=50)
+        with self.cv:
+            self.clients.append(q)
+        return q
+
+    def unsubscribe(self, q) -> None:
+        with self.cv:
+            if q in self.clients:
+                self.clients.remove(q)
+
+    def publish(self, kind: str, data) -> None:
+        msg = json.dumps({"kind": kind, "data": data}, default=str)
+        with self.cv:
+            for q in self.clients:
+                q.append(msg)
+            self.cv.notify_all()
+
+    def wait(self, q, timeout: float) -> list[str]:
+        with self.cv:
+            if not q:
+                self.cv.wait(timeout)
+            out = list(q)
+            q.clear()
+        return out
+
+
+class Job:
+    def __init__(self, key, kind: str, label: str, prompt: str = "", image: str | None = None, context=None):
+        self.key, self.kind, self.label, self.prompt, self.image = key, kind, label, prompt, image
+        self.context = context or {}
+        self.cancel = threading.Event()
+        self.report = None  # side-lane reports: the reports{} key the answer is stored under
+
+
+class App:
+    def __init__(self, cfg: dict, log_path: Path | None = None, config_path: Path | None = None):
+        self.cfg = cfg
+        self.config_path = config_path
+        self.log_path = Path(log_path) if log_path else find_log()
+        dbp = find_card_db()
+        if dbp is None:
+            raise SystemExit("MTGA card database not found (set MTGA_CARD_DB).")
+        self.db = CardDB(dbp)
+        self.snap = Snapshotter(self.db)
+        self.ratings = Ratings()
+        self.ratings.on_ready = lambda s: self.refresh(force=True)
+        self.drafts = DraftTracker()
+        self.games = GameTracker()
+        self.store = Store(cfg.get("db_path"))
+        self.recorder = Recorder(self.store)
+        self.loc = ClientLoc()
+        self.stats = Stats(self.store, self.db, self.loc)
+        self.econ = Economy(self.store, self.loc)
+        self.coll = Collection(self.db, store=self.store)
+        self.coll_note = None
+        self.decks = Decks(self.store, self.db, self.loc, self.stats, self.coll)
+        self.images = Images(self.db)
+        self.lib = Library(self.store, self.db, self.coll, self.stats)
+        self.meta = Meta(self.store, self.lib, self.coll, self.stats,
+                         on_update=lambda f: self.hub.publish("data", {"areas": ["meta"], "format": f}))
+        self.reports: dict = {}
+        self.side_q: deque = deque()
+        self.side_cv = threading.Condition()
+        self.backfill_note = None
+        self._data_ver = -1
+        self.hub = Hub()
+        self.provider = llm.make(cfg)
+        self.lock = threading.RLock()
+        self.live = False
+        self.view = "idle"
+        self.state: dict = {}
+        self.advice: dict | None = None
+        self.history: deque = deque(maxlen=12)
+        self.done_keys: set = set()
+        self.current: Job | None = None
+        self.next_job: Job | None = None
+        self.job_cv = threading.Condition()
+        self.last_ctx = None  # what the panel is about: ("game", match, game) or ("draft", key)
+        self.screen_busy = False
+        self.stop = threading.Event()
+        STATE.mkdir(parents=True, exist_ok=True)
+        self.advice_log = STATE / "advice.jsonl"
+        self._last_pub = 0.0
+
+    # ── log watching ────────────────────────────────────────────────────────
+    def watch(self) -> None:
+        while not self.stop.is_set():
+            if self.log_path is None or not self.log_path.exists():
+                self.log_path = self.log_path if self.log_path and self.log_path.exists() else find_log()
+                self.publish_status(note="Waiting for MTGA's Player.log (is Arena installed and Detailed Logs on?)")
+                self.stop.wait(3)
+                continue
+            break
+        tail = Tailer(self.log_path, on_reset=self._on_reset)
+        log.info("following %s", self.log_path)
+        while not self.stop.is_set():
+            entries = tail.read()
+            for head, obj in entries:
+                try:
+                    self.games.feed(head, obj)
+                    self.drafts.feed(head, unwrap(obj))
+                except Exception:
+                    log.exception("bad entry: %s", head[:80])
+                try:
+                    self.recorder.feed(head, obj)
+                except Exception:
+                    log.exception("history: bad entry: %s", head[:80])
+            if not self.live and tail.at_end():
+                self.live = True
+                self.recorder.live = True
+                log.info("caught up with the log; live")
+                d = self.drafts.draft
+                if d is not None and d.complete:
+                    self.done_keys.add(("deck", d.key))  # don't re-advise a draft finished before startup
+                g = self.games.game
+                if g is not None and g.match_id:
+                    snap = self.snap.snapshot(self.games)
+                    if snap and snap.get("over"):
+                        self.done_keys.add((g.match_id, g.game_no, "review"))  # nor review an old game
+                self.refresh(force=True)
+            elif entries and self.live:
+                self.refresh()
+            if not entries:
+                self.stop.wait(0.15)
+
+    def _on_reset(self) -> None:
+        log.info("Player.log restarted (MTGA relaunched)")
+        with self.lock:
+            self.games = GameTracker()
+            self.drafts = DraftTracker()
+            self.live = False
+            self.recorder.live = False
+
+    # ── state → panel and triggers ──────────────────────────────────────────
+    def refresh(self, force: bool = False) -> None:
+        with self.lock:
+            gch, dch = self.games.changed, self.drafts.changed
+            self.games.changed = self.drafts.changed = False
+            if not (gch or dch or force):
+                return
+            g = self.games.game
+            d = self.drafts.draft
+            game_live = g is not None and not self.games.match_over and g.final is None and g.players
+            draft_live = d is not None and not d.complete
+            if gch and game_live:
+                self.view = "game"
+            elif dch and d is not None:
+                self.view = "draft"
+            elif self.view == "idle":
+                self.view = "game" if game_live else "draft" if draft_live else "game" if g is not None \
+                    else "draft" if d else "idle"
+            state = {"view": self.view, "game": None, "draft": None}
+            if g is not None:
+                s = self.snap.snapshot(self.games)
+                if s:
+                    set_code = self.game_set()
+                    limited = s.get("format") == "Limited" or is_limited(s.get("event"))
+                    s["analysis"] = analysis.game_analysis(self.db, s, self.ratings.get(set_code) if limited else None,
+                                                           limited, set_code)
+                    try:
+                        pr = self.stats.predict_opponent((s.get("opp_seen") or []) + (s.get("opp_seen_match") or []),
+                                                         "Limited" if limited else "Constructed", s.get("event"))
+                        if pr["similar"] >= 2:
+                            s["analysis"]["predict"] = pr
+                    except Exception:
+                        log.exception("opponent prediction failed")
+                    state["game"] = s
+            if d is not None:
+                state["draft"] = self.draft_view(d)
+            sb = self.games.sideboard
+            if sb and sb.get("match_id") == (g.match_id if g else None):
+                state["sideboard"] = self.sideboard_view(sb)
+            sealed = self.drafts.sealed
+            if sealed:
+                state["sealed"] = {"event": sealed["event"], "set": sealed["set"], "course": sealed["course"],
+                                   "pool": [self.db.card(x)["name"] for x in sealed["pool"]]}
+            state["account"] = self.account()
+            self.state = state
+            if self.live and self.cfg.get("auto"):
+                if state.get("sideboard"):
+                    self.maybe_advise_sideboard(state["sideboard"])
+                elif self.view == "game" and state["game"]:
+                    self.maybe_advise_game(state["game"])
+                elif self.view == "draft" and state["draft"]:
+                    self.maybe_advise_draft(d, state["draft"])
+                if sealed and self.cfg["triggers"].get("sealed"):
+                    self.maybe_advise_sealed(sealed)
+            self.publish_state()
+            self.publish_data()
+
+    def game_set(self) -> str | None:
+        ev = self.games.event_id
+        s = set_from_event(ev) if ev and is_limited(ev) else None
+        if not s and self.drafts.draft and is_limited(ev):
+            s = self.drafts.draft.set
+        return s
+
+    def draft_view(self, d) -> dict:
+        ratings = self.ratings.get(d.set)
+        pool = d.pool()
+        if not pool and d.event in self.drafts.course_pools:
+            pool = self.drafts.course_pools[d.event]
+        live = d.live_pack()
+        out = {"event": d.event, "set": d.set, "kind": "Quick Draft (bots)" if d.kind == "bot" else "human pod",
+               "complete": d.complete, "pool": [self.db.card(x)["name"] for x in pool],
+               "pool_summary": analysis.pool_summary(self.db, pool, ratings),
+               "ratings_status": self.ratings.status(d.set), "next": d.next_pick(), "pack": None, "pick": None,
+               "source": None, "analysis": None, "key": d.key}
+        if live:
+            pk, pi, cards, src = live
+            out.update(pack=pk, pick=pi, source=src,
+                       analysis=analysis.draft_pick(self.db, cards, pool, (pk, pi), ratings, d.seen))
+        return out
+
+    def maybe_advise_game(self, s: dict) -> None:
+        if s.get("over") and s.get("result") and self.cfg["triggers"].get("review"):
+            key = (s["match_id"], s["game_no"], "review")
+            if key not in self.done_keys:
+                self.done_keys.add(key)
+                self.submit(Job(key, "review", f"Review of game {s['game_no']}", prompts.review_prompt(s, s["analysis"]),
+                                context={"turn": s["turn"], "decision": "review"}))
+            return
+        key, label = self.game_trigger(s)
+        if key is None or key in self.done_keys:
+            return
+        self.done_keys.add(key)
+        self.submit(Job(key, "game", label, prompts.game_prompt(s, s["analysis"]),
+                        context={"turn": s["turn"], "decision": label}))
+
+    def sideboard_view(self, sb: dict) -> dict:
+        names = lambda ids: [self.db.card(x)["name"] for x in ids]
+        opp = [self.db.card(x)["name"] for x in self.games.match_seen if "Land" not in self.db.card(x)["type"]]
+        g = self.games.game
+        won = lost = 0
+        if g is not None and g.match_id:
+            r = self.store.one("select games_won, games_lost from matches where match_id=?", (g.match_id,))
+            if r:
+                won, lost = r[0] or 0, r[1] or 0
+        from collections import Counter as _C
+        group = lambda ids: [f"{n}x {c}" for c, n in sorted(_C(names(ids)).items())]
+        return {"match_id": sb["match_id"], "next_game": sb["next_game"], "deck": group(sb["deck"]),
+                "side": group(sb["side"]), "opp_cards": opp, "record": f"{won}-{lost}", "event": self.games.event_id}
+
+    def maybe_advise_sideboard(self, v: dict) -> None:
+        if not self.cfg["triggers"].get("sideboard"):
+            return
+        key = ("sideboard", v["match_id"], v["next_game"])
+        if key in self.done_keys:
+            return
+        self.done_keys.add(key)
+        pr = self.stats.predict_opponent(v["opp_cards"], "Constructed", v["event"]) if v["opp_cards"] else None
+        self.submit(Job(key, "sideboard", f"Sideboarding for game {v['next_game']}",
+                        prompts.sideboard_prompt(v["event"] or "Bo3", v["deck"], v["side"], v["opp_cards"], v["record"],
+                                                 pr if pr and pr["similar"] >= 2 else None)))
+
+    def maybe_advise_sealed(self, sealed: dict) -> None:
+        key = ("sealed", sealed["course"])
+        if key in self.done_keys:
+            return
+        self.done_keys.add(key)
+        ratings = self.ratings.get(sealed["set"])
+        lines = []
+        for gid in sealed["pool"]:
+            c = self.db.card(gid)
+            r = rate(c, ratings)
+            lines.append(f"{c['name']} {c['cost']} [{c['rarity']}] {c['type']} {c['pt']}"
+                         + (f" GIH {r['gih_wr']}" if r.get("gih_wr") else "") + f" :: {c['text'][:160]}")
+        self.submit(Job(key, "deck", "Sealed deck build",
+                        prompts.deck_prompt(sealed["event"], lines, self.ratings.status(sealed["set"]))
+                        .replace("The draft is over.", "Sealed pool (6 packs).")))
+
+    def game_trigger(self, s: dict):
+        p = s.get("pending")
+        if not p or s.get("over"):
+            return None, None
+        tr = self.cfg["triggers"]
+        base = (s["match_id"], s["game_no"])
+        t, turn = p["type"], s["turn"]
+        if t == "MulliganReq" and tr["mulligan"]:
+            return base + ("mull", p.get("mulligan_count"), p.get("msg_id")), "Mulligan"
+        if t == "ChooseStartingPlayerReq" and tr["mulligan"]:
+            return base + ("playdraw",), "Play or draw"
+        if t == "DeclareAttackersReq" and tr["attack"] and p.get("attackers"):
+            return base + ("atk", turn), f"Attacks, turn {turn}"
+        if t == "DeclareBlockersReq" and tr["block"] and any(b.get("attackers") for b in p.get("blocks", [])):
+            return base + ("blk", turn), f"Blocks, turn {turn}"
+        if t == "SelectTargetsReq" and tr["targets"] and len(p.get("options", [])) > 1:
+            src = (p.get("source") or "spell").split(" (", 1)[0]
+            return base + ("tgt", turn, p.get("source_id")), f"Target for {src}"
+        if t in ("GroupReq", "SelectNReq") and tr["choices"] and p.get("options"):
+            src = (p.get("source") or "").split(" (", 1)[0]
+            ctx = p.get("context") or "Choice"
+            nice = ctx if ctx in ("Scry", "Surveil") else "Choose"
+            return base + ("choice", p.get("msg_id")), f"{nice} for {src}" if src else nice
+        if t == "ActionsAvailableReq":
+            opts = [o for o in p.get("options", []) if o.get("affordable", True)]
+            casts = [o for o in opts if o["action"] in ("Cast", "CastAdventure", "CastMDFC", "Activate", "PlayMDFC")]
+            plays = [o for o in opts if o["action"] in ("Play", "PlayMDFC")]
+            if s["active"] == "me" and s["phase"] in ("Main1", "Main2") and tr["main"] and not s["stack"]:
+                if casts or (plays and s["phase"] == "Main1"):
+                    return base + ("main", turn, s["phase"]), f"{'Precombat' if s['phase'] == 'Main1' else 'Postcombat'} main, turn {turn}"
+            if s["active"] == "opp" and tr["response"] and casts:
+                opp_stack = [x for x in s["stack"] if x["who"] == "opp" and "id" in x]  # spells, not abilities
+                attacking = [o for o in s["opp"]["permanents"] if o.get("attacking")]
+                if opp_stack:
+                    return base + ("resp", turn, opp_stack[0].get("id") or opp_stack[0]["name"]), \
+                        f"Respond to {opp_stack[0]['name']}"
+                if attacking and s["step"] in ("DeclareBlock", "DeclareAttack"):
+                    return base + ("resp-combat", turn), "Opponent attacking: use an instant?"
+        return None, None
+
+    def maybe_advise_draft(self, d, view: dict) -> None:
+        tr = self.cfg["triggers"]
+        if view["analysis"] and tr["draft"]:
+            key = ("pick", d.key, view["pack"], view["pick"])
+            if key not in self.done_keys:
+                self.done_keys.add(key)
+                self.submit(Job(key, "pick", f"Pick P{view['pack']}p{view['pick']}", prompts.draft_prompt(view),
+                                context={"pack": view["pack"], "pick": view["pick"]}))
+        elif d.complete and tr["deck"] and view["pool"]:
+            key = ("deck", d.key)
+            if key not in self.done_keys:
+                self.done_keys.add(key)
+                ratings = self.ratings.get(d.set)
+                lines = []
+                for gid in d.pool():
+                    c = self.db.card(gid)
+                    r = rate(c, ratings)
+                    lines.append(f"{c['name']} {c['cost']} [{c['rarity']}] {c['type']} {c['pt']}"
+                                 + (f" GIH {r['gih_wr']}" if r.get("gih_wr") else "") + f" :: {c['text'][:160]}")
+                self.submit(Job(key, "deck", "Deck build", prompts.deck_prompt(d.event, lines, view["ratings_status"])))
+        elif not d.complete and d.kind == "human" and not view["analysis"] and self.cfg.get("auto_screen_draft"):
+            key = ("screen", d.key, *view["next"])
+            if key not in self.done_keys:
+                self.done_keys.add(key)
+                self.submit(Job(key, "screen", f"Reading pack P{view['next'][0]}p{view['next'][1]} from screen",
+                                context={"next": view["next"], "draft": d.key}))
+
+    # ── AI worker ───────────────────────────────────────────────────────────
+    def submit(self, job: Job) -> None:
+        with self.job_cv:
+            if self.current is not None and self.current.kind != "screen":
+                self.current.cancel.set()  # the newest decision wins
+            self.next_job = job
+            self.job_cv.notify()
+        log.info("queued: %s", job.label)
+
+    def ask_again(self) -> None:
+        """Panel button: advise on whatever is on screen now, even if already advised."""
+        with self.lock:
+            st = self.state
+            if self.view == "game" and st.get("game"):
+                s = st["game"]
+                self.submit(Job(("manual", time.time()), "game", f"Asked: turn {s['turn']} {s['phase']}",
+                                prompts.game_prompt(s, s["analysis"]), context={"turn": s["turn"]}))
+            elif self.view == "draft" and st.get("draft"):
+                dv = st["draft"]
+                if dv.get("analysis"):
+                    self.submit(Job(("manual", time.time()), "pick", f"Asked: P{dv['pack']}p{dv['pick']}",
+                                    prompts.draft_prompt(dv)))
+                elif not dv["complete"]:
+                    self.read_screen()
+
+    def read_screen(self) -> None:
+        d = self.drafts.draft
+        if d is None:
+            return
+        nxt = d.next_pick()
+        self.submit(Job(("screen-manual", time.time()), "screen", f"Reading pack P{nxt[0]}p{nxt[1]} from screen",
+                        context={"next": nxt, "draft": d.key}))
+
+    def worker(self) -> None:
+        while not self.stop.is_set():
+            with self.job_cv:
+                while self.next_job is None and not self.stop.is_set():
+                    self.job_cv.wait(0.5)
+                if self.stop.is_set():
+                    return
+                job, self.next_job = self.next_job, None
+                self.current = job
+            try:
+                self.run_job(job)
+            except Exception:
+                log.exception("job failed")
+            finally:
+                with self.job_cv:
+                    self.current = None
+
+    def run_job(self, job: Job) -> None:
+        t0 = time.time()
+        adv = {"label": job.label, "kind": job.kind, "status": "thinking", "started": t0, "provider":
+               self.provider.label(), "context": job.context}
+        self.set_advice(adv)
+        system = prompts.SYSTEM + prompts.knowledge(Path(self.cfg["knowledge_dir"]))
+        try:
+            if job.kind == "screen":
+                self.screen_job(job, adv)
+                return
+            text = self.provider.ask(system, job.prompt, image=job.image, cancel=job.cancel,
+                                     timeout=self.cfg.get("timeout", 90))
+            adv.update(status="done", answer=prompts.parse_answer(text), seconds=round(time.time() - t0, 1))
+        except llm.Cancelled:
+            adv.update(status="superseded", seconds=round(time.time() - t0, 1))
+        except Exception as e:
+            adv.update(status="error", error=str(e), seconds=round(time.time() - t0, 1))
+        self.set_advice(adv, final=True)
+        self._log_advice(job, adv)
+
+    def screen_job(self, job: Job, adv: dict) -> None:
+        """Human drafts: screenshot Arena, have the AI read the card names, then rank and advise."""
+        t0 = time.time()
+        img = self.screenshot()
+        if not img:
+            adv.update(status="error", error="Screenshot failed (is grim installed and screenshot_output right?)")
+            self.set_advice(adv, final=True)
+            return
+        text = self.provider.ask("You read card names from MTG Arena screenshots.", prompts.PACK_OCR, image=img,
+                                 cancel=job.cancel, timeout=self.cfg.get("timeout", 90))
+        names = [ln.strip(" -•*\t") for ln in text.splitlines() if ln.strip(" -•*\t")]
+        with self.lock:
+            d = self.drafts.draft
+            if d is None or d.key != job.context.get("draft"):
+                return
+            if not names or names[0].upper() == "NONE":
+                adv.update(status="error", error="No draft pack visible on screen.", seconds=round(time.time() - t0, 1))
+                self.set_advice(adv, final=True)
+                return
+            found = [c for _, c in self.db.search(names, d.set) if c]
+            nxt = tuple(job.context["next"])
+            d.screen_pack = (nxt[0], nxt[1], [c["id"] for c in found])
+            missed = [n for n, c in self.db.search(names, d.set) if not c]
+            log.info("screen pack %s: %d cards, missed %s", nxt, len(found), missed)
+            self.drafts.changed = True
+        adv.update(status="done", answer={"do": f"Read {len(found)} cards from the screen"
+                                               + (f" (couldn't match: {', '.join(missed)})" if missed else ""),
+                                          "raw": text}, seconds=round(time.time() - t0, 1))
+        self.set_advice(adv, final=True)
+        self.refresh(force=True)  # ranks the pack and queues the pick advice
+
+    def screenshot(self) -> str | None:
+        if not shutil.which("grim"):
+            return None
+        out = STATE / "screens"
+        out.mkdir(parents=True, exist_ok=True)
+        path = out / "pack.png"
+        cmd = ["grim", "-l", "1"]
+        if self.cfg.get("screenshot_output"):
+            cmd += ["-o", self.cfg["screenshot_output"]]
+        r = subprocess.run(cmd + [str(path)], capture_output=True, timeout=15)
+        if r.returncode != 0 and self.cfg.get("screenshot_output"):
+            r = subprocess.run(["grim", "-l", "1", str(path)], capture_output=True, timeout=15)
+        return str(path) if r.returncode == 0 else None
+
+    def set_advice(self, adv: dict, final: bool = False) -> None:
+        with self.lock:
+            self.advice = dict(adv)
+            if final and adv["status"] in ("done", "error"):
+                self.history.appendleft(dict(adv))
+        self.hub.publish("advice", {"advice": self.advice, "history": list(self.history)})
+
+    def _log_advice(self, job: Job, adv: dict) -> None:
+        try:
+            with open(self.advice_log, "a") as fh:
+                fh.write(json.dumps({"t": time.strftime("%Y-%m-%d %H:%M:%S"), "label": job.label, "prompt": job.prompt,
+                                     "status": adv["status"], "answer": (adv.get("answer") or {}).get("raw"),
+                                     "error": adv.get("error"), "seconds": adv.get("seconds"),
+                                     "provider": adv["provider"]}) + "\n")
+        except OSError:
+            pass
+
+    # ── side lane: reports you ask for (deck review, economy plan, deck ideas) ─
+    def submit_side(self, job: Job) -> None:
+        with self.side_cv:
+            if any(j.report == job.report for j in self.side_q):
+                return
+            self.side_q.append(job)
+            self.side_cv.notify()
+        self.reports[job.report] = {"label": job.label, "status": "queued", "started": time.time()}
+        self.hub.publish("report", {"key": job.report, "report": self.reports[job.report]})
+
+    def side_worker(self) -> None:
+        while not self.stop.is_set():
+            with self.side_cv:
+                while not self.side_q and not self.stop.is_set():
+                    self.side_cv.wait(0.5)
+                if self.stop.is_set():
+                    return
+                job = self.side_q.popleft()
+            t0 = time.time()
+            rep = {"label": job.label, "status": "thinking", "started": t0, "provider": self.provider.label()}
+            self.reports[job.report] = rep
+            self.hub.publish("report", {"key": job.report, "report": rep})
+            system = prompts.SYSTEM + prompts.knowledge(Path(self.cfg["knowledge_dir"]))
+            try:
+                text = self.provider.ask(system, job.prompt, cancel=job.cancel, timeout=max(self.cfg.get("timeout", 90), 180))
+                rep.update(status="done", answer=prompts.parse_answer(text), seconds=round(time.time() - t0, 1),
+                           at=time.strftime("%Y-%m-%d %H:%M"))
+            except llm.Cancelled:
+                rep.update(status="superseded")
+            except Exception as e:
+                rep.update(status="error", error=str(e))
+            if rep.get("status") == "done" and job.report.startswith(("deck:", "ideas:")):
+                try:
+                    rep["checks"] = self.check_cards(rep["answer"].get("raw") or "", job.report)
+                except Exception:
+                    log.exception("card check failed")
+            self.reports[job.report] = rep
+            self.store.put(f"report:{job.report}", rep)
+            self.hub.publish("report", {"key": job.report, "report": rep})
+            self._log_advice(job, rep)
+
+    def check_cards(self, text: str, key: str) -> list[dict]:
+        """Cards the AI suggests adding: do they exist, do you own them, are they legal in the format?"""
+        import re
+        names = []
+        for m in re.finditer(r"\+\s?(\d+)x?\s+([A-Z][^,;.()\n]+?)(?=\s*(?:[,;.()\n]|$|\s-\d|\s\+\d))", text):
+            names.append((int(m.group(1)), m.group(2).strip()))
+        if key.startswith("ideas:"):
+            for m in re.finditer(r"(?:^|[,:]\s*)(\d)x?\s+([A-Z][^,;()\n]+?)(?=\s*(?:\(craft\))?\s*(?:,|;|$|\n))", text):
+                names.append((int(m.group(1)), m.group(2).strip()))
+        if not names:
+            return []
+        fmt_name = key.split(":", 1)[1] if key.startswith("ideas:") else None
+        if key.startswith("deck:"):
+            r = self.store.one("select format from decks where deck_id=?", (key[5:],))
+            fmt_name = r[0] if r else None
+        if key.startswith("build:"):
+            b = self.lib.get_build(key[6:])
+            fmt_name = b["format"] if b else None
+        fm = self.decks.fmt(fmt_name)
+        self.coll.refresh()
+        out, seen = [], set()
+        from .collection import legal
+        for n, raw in names:
+            (_, c), = self.db.search([raw])
+            if c is None:
+                out.append({"name": raw, "found": False})
+                continue
+            if c["name"] in seen or "Basic" in c["type"]:
+                continue
+            seen.add(c["name"])
+            owned = self.coll.owned(c["name"]) if self.coll.available else None
+            out.append({"name": c["name"], "found": True, "want": n, "owned": owned, "rarity": c["rarity"],
+                        "legal": (not legal(self.db, [c["id"]], fm)) if fm else None})
+        return out
+
+    def report(self, key: str) -> dict | None:
+        return self.reports.get(key) or self.store.get(f"report:{key}")
+
+    def ask_report(self, kind: str, arg: str | None = None) -> str | None:
+        if kind == "deck" and arg:
+            ctx = self.decks.review_context(arg)
+            if not ctx:
+                return None
+            key = f"deck:{arg}"
+            self.submit_side(self._side_job(key, f"Deck review: {ctx['name']}", prompts.deck_review_prompt(ctx)))
+            return key
+        if kind == "build" and arg:
+            b = self.lib.get_build(arg)
+            if not b:
+                return None
+            ctx = self.build_review_context(b)
+            key = f"build:{arg}"
+            self.submit_side(self._side_job(key, f"Deck review: {b['name']}", prompts.deck_review_prompt(ctx)))
+            return key
+        if kind == "meta":
+            fmt = arg or "Standard"
+            v = self.meta.view(fmt)
+            if not v["decks"]:
+                return None
+            sm = self.stats.summary()
+            recent = "; ".join(f"{d['key']} {d['w']}-{d['l']}" for d in sm["by_deck"][:5])
+            key = f"meta:{fmt}"
+            self.submit_side(self._side_job(key, f"Which {fmt} meta deck to build", prompts.meta_prompt(fmt, v, recent)))
+            return key
+        if kind == "economy":
+            self.submit_side(self._side_job("economy", "Gold & gems plan", prompts.economy_prompt(self.economy_context())))
+            return "economy"
+        if kind == "ideas":
+            fmt = arg or "Standard"
+            fm = (self.store.get("formats") or {}).get(fmt)
+            self.coll.refresh()
+            if not fm or not self.coll.available:
+                return None
+            owned = [f"{c['name']} x{c['owned']}" for c in self.coll.owned_in(fm["sets"], "RM")]
+            inv = self.econ.inventory() or {}
+            wc = {"rare": inv.get("wc_r"), "mythic": inv.get("wc_m"), "uncommon": inv.get("wc_u"), "common": inv.get("wc_c")}
+            sm = self.stats.summary()
+            recent = "; ".join(f"{d['key']} {d['w']}-{d['l']}" for d in sm["by_deck"][:5])
+            key = f"ideas:{fmt}"
+            self.submit_side(self._side_job(key, f"Deck ideas: {fmt}", prompts.deck_ideas_prompt(fmt, owned, wc, recent)))
+            return key
+        return None
+
+    def build_review_context(self, b: dict) -> dict:
+        """A deck-builder deck in the shape deck_review_prompt expects (no match history yet)."""
+        a = self.lib.analyze(b)
+        group = lambda xs: sorted(((self.db.card(g)["name"], n) for g, n in xs), key=lambda kv: kv[0])
+        ctx = {"name": b["name"], "format": b["format"], "record": "new deck, not played yet", "on_play": "-",
+               "on_draw": "-", "curve": a["curve"], "list": group(b["main"] + b["command"]), "side": group(b["side"]),
+               "illegal": a["illegal"]}
+        inv = self.econ.inventory() or {}
+        ctx["wildcards"] = {"common": inv.get("wc_c"), "uncommon": inv.get("wc_u"), "rare": inv.get("wc_r"),
+                            "mythic": inv.get("wc_m")}
+        fm = self.lib.fmt(b["format"])
+        if self.coll.available and fm:
+            cols = "".join(c for c in "WUBRG" if any(c in self.db.card(g)["colors"] for g, _ in b["main"]))
+            in_deck = {n for n, _ in ctx["list"]}
+            seen, opts = set(), []
+            for c in self.coll.owned_in(fm["sets"], "RM", cols or None):
+                if c["name"] not in in_deck and c["name"] not in seen and "Basic" not in c["type"]:
+                    seen.add(c["name"])
+                    opts.append(f"{c['name']} {c['cost']} x{c['owned']}")
+            ctx["owned_options"] = opts
+        if a["missing"] and a["missing"]["cards"]:
+            ctx["missing"] = [f"{m['need']}x {m['name']} ({m['rarity']})" for m in a["missing"]["cards"]]
+        ctx["size"] = f"{a['count']} cards (target {a['size']})"
+        return ctx
+
+    def _side_job(self, key, label, prompt) -> Job:
+        j = Job(("side", key, time.time()), "report", label, prompt)
+        j.report = key
+        return j
+
+    # ── account, history and economy views ──────────────────────────────────
+    def account(self) -> dict:
+        def build():
+            inv = self.econ.inventory() or {}
+            per = self.econ.periodic() or {}
+            q = self.econ.quests()
+            return {"gold": inv.get("gold"), "gems": inv.get("gems"), "wc": [inv.get("wc_c"), inv.get("wc_u"),
+                    inv.get("wc_r"), inv.get("wc_m")], "vault": inv.get("vault"),
+                    "daily_left": (per.get("daily") or {}).get("left"), "daily_gold": (per.get("daily") or {}).get("gold_left"),
+                    "weekly_left": (per.get("weekly") or {}).get("left"), "quests": len(q["quests"]),
+                    "quest_gold": q["gold_left"], "tokens": {k: v for k, v in (inv.get("tokens") or {}).items()
+                                                              if k in ("DraftToken", "SealedToken") and v}}
+        return self.stats.cached("account", build)
+
+    def economy_context(self) -> dict:
+        e = self.economy()
+        inv = e["inventory"] or {}
+        per = e["periodic"] or {}
+        sm = self.stats.summary()
+        lim = next((x for x in sm["by_format"] if x["key"] == "Limited"), None)
+        return {
+            "inventory": {k: inv.get(k) for k in ("gold", "gems", "wc_c", "wc_u", "wc_r", "wc_m", "vault", "wc_track",
+                                                  "tokens", "boosters")},
+            "free": {"daily_wins_left": (per.get("daily") or {}).get("left"),
+                     "daily_gold_left": (per.get("daily") or {}).get("gold_left"),
+                     "weekly_wins_left": (per.get("weekly") or {}).get("left"),
+                     "daily_reset_in": per.get("daily_reset_in"), "weekly_reset_in": per.get("weekly_reset_in")},
+            "quests": [f"{q['text'] or q['title']} {q['progress']}/{q['goal']} for {q['gold']} gold" for q in
+                       e["quests"]["quests"]] + (["can reroll one quest today"] if e["quests"].get("can_swap") else []),
+            "record": {"overall": sm["total"], "limited": lim, "trend_7d": e["trend"]["gold_earned"]},
+            "events": [{k: x[k] for k in ("event", "entry_gold", "entry_gems", "ev_gems", "ev_packs", "gem_return_pct")}
+                       for x in e["plan"]["events"]],
+            "history": [f"{c['title']} {c['wins']}-{c['losses']} paid {c['entry_fee']} {c['entry_currency']} won "
+                        f"{c['prize_gems'] or 0} gems" for c in e["courses"][:10]],
+            "season": e["season"], "goals": e.get("goals"), "mastery": e.get("mastery"),
+        }
+
+    def economy(self) -> dict:
+        def build():
+            inv = self.econ.inventory()
+            sm = self.stats.summary()
+            lim = next((x for x in sm["by_format"] if x["key"] == "Limited"), None)
+            self.coll.refresh()
+            return {"inventory": inv, "trend": self.econ.trend(7), "periodic": self.econ.periodic(),
+                    "quests": self.econ.quests(), "courses": self.econ.courses()[:40], "roi": self.econ.roi(),
+                    "season": self.econ.season(), "rank": self.econ.rank(),
+                    "plan": self.econ.plan(lim["wr"] if lim else None, lim["n"] if lim else 0, inv),
+                    "mastery": self.mastery(inv),
+                    "goals": self.deck_goals()}
+        return self.stats.cached("economy", build)
+
+    def mastery(self, inv: dict | None = None) -> dict | None:
+        """Set mastery: level/XP/season end from Arena's memory, premium from the log, orbs from inventory."""
+        mem = self.store.get("mastery") or {}
+        lg = self.store.get("mastery_log") or {}
+        if not mem and not lg:
+            return None
+        inv = inv if inv is not None else (self.econ.inventory() or {})
+        track = mem.get("track") or ""
+        tokens = inv.get("tokens") or {}
+        orbs = sum(v for k, v in tokens.items() if k.endswith("_Orb") and (not track or k.startswith(track)))
+        level = mem.get("level") or lg.get("level")
+        out = {"track": track, "set": track.replace("BattlePass_", ""), "level": level, "xp": mem.get("xp"),
+               "xp_needed": mem.get("xp_needed"), "max_level": mem.get("max_level"), "expires": mem.get("expires"),
+               "premium": lg.get("premium"), "orbs": orbs, "as_of": mem.get("ts") or self.store.get_ts("mastery_log"),
+               "source": "Arena memory" if mem else "log (no XP)"}
+        if out["expires"]:
+            from .economy import until
+            out["ends_in"] = until(out["expires"])
+        return out
+
+    def deck_goals(self) -> list[dict]:
+        """Wildcards needed to finish your recently played decks (when the collection is known)."""
+        if not self.coll.available:
+            return []
+        out = []
+        for d in self.decks.listing()[:15]:
+            r = self.store.one("select main, side from decks where deck_id=?", (d["id"],))
+            miss = self.coll.missing(json.loads(r[0] or "[]")) if r else None
+            if miss and miss["cards"]:
+                out.append({"deck": d["name"], "wildcards": miss["wildcards"],
+                            "cards": [f"{c['need']}x {c['name']}" for c in miss["cards"]][:10]})
+        return out
+
+    def collection_view(self) -> dict:
+        def build():
+            self.coll.refresh()
+            fm = (self.store.get("formats") or {}).get("Standard") or {}
+            sets = [x for x in fm.get("sets") or [] if self.db.set_cards(x)]
+            inv = self.econ.inventory() or {}
+            return {"available": self.coll.available, "source": self.coll.source, "meta": self.coll.meta,
+                    "note": self.coll_note,
+                    "wildcards": {"common": inv.get("wc_c"), "uncommon": inv.get("wc_u"), "rare": inv.get("wc_r"),
+                                  "mythic": inv.get("wc_m")},
+                    "sets": self.coll.set_completion(list(reversed(sets))) if self.coll.available else [],
+                    "goals": self.deck_goals()}
+        return self.stats.cached("collection", build)
+
+    def history_view(self) -> dict:
+        return {"summary": self.stats.summary(), "insights": self.stats.insights(), "drafts": self.stats.drafts(),
+                "matches": self.stats.match_rows()[:300], "note": self.backfill_note}
+
+    def publish_data(self) -> None:
+        """Tell the panel's history/deck/economy tabs to refetch when the database changed."""
+        if self.store.version != self._data_ver and self.recorder.changed:
+            self._data_ver = self.store.version
+            areas = sorted(self.recorder.changed)
+            self.recorder.changed.clear()
+            self.hub.publish("data", {"areas": areas})
+
+    def warm_images(self) -> None:
+        """Fetch pictures for the cards in your decks once, slowly, so the panel shows them instantly."""
+        self.stop.wait(20)
+        ids = set()
+        for r in self.store.q("select main, side, command from decks where deleted=0 order by last_played desc"):
+            for col in r:
+                ids.update(json.loads(col or "[]"))
+        todo = [g for g in ids if not (self.images.dir / f"{g}_0.jpg").is_file()]
+        for g in todo[:1500]:
+            if self.stop.is_set():
+                return
+            try:
+                self.images.path(int(g))
+            except Exception:
+                pass
+        if todo:
+            self.images.save()
+            log.info("card images ready for %d deck cards", len(todo))
+
+    def collection_poller(self) -> None:
+        """Every few minutes while Arena runs, read the collection from its memory (read-only)."""
+        from . import memreader
+        last_pid = None
+        while not self.stop.is_set():
+            wait = 300
+            if self.cfg.get("read_memory", True):
+                pid = memreader.find_mtga_pid()
+                if pid:
+                    if pid != last_pid:
+                        last_pid = pid
+                        self.stop.wait(60)  # give Arena time to log in and load the collection
+                    try:
+                        c = memreader.read_collection(pid)
+                        cards = {str(k): v for k, v in c["cards"].items()}
+                        if cards != (self.store.get("collection") or {}).get("cards"):
+                            self.store.put("collection", {"ts": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime()),
+                                                          "cards": cards})
+                            self.recorder.changed.add("collection")
+                        self.coll.mem_checked = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime())
+                        self.coll.loaded_at = 0
+                        for k in ("collection", "economy", "card_usage"):
+                            self.stats._cache.pop(k, None)
+                        try:
+                            ms = memreader.read_mastery(pid)
+                            ms.pop("pid", None)
+                            if {k: v for k, v in (self.store.get("mastery") or {}).items() if k != "ts"} != ms:
+                                self.store.put("mastery", {**ms, "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
+                                self.recorder.changed.add("economy")
+                        except Exception as e:
+                            log.info("couldn't read mastery from Arena: %s", e)
+                        self.coll_note = f"collection read from Arena: {len(cards)} cards"
+                        log.info(self.coll_note)
+                    except Exception as e:
+                        self.coll_note = f"couldn't read the collection from Arena: {e}"
+                        log.info(self.coll_note)
+                        wait = 120
+                else:
+                    last_pid = None
+            self.stop.wait(wait)
+
+    def backfill(self) -> None:
+        t0 = time.time()
+        rec = Recorder(self.store)
+        n = 0
+        try:
+            if self.cfg.get("scry_import"):
+                n += import_scry(rec)
+            if self.log_path:
+                prev = self.log_path.with_name("Player-prev.log")
+                n += import_log(rec, prev)
+        except Exception:
+            log.exception("history backfill failed")
+        self.backfill_note = f"history: {n} archived entries read in {time.time() - t0:.1f}s" if n else None
+        log.info("history backfill: %d entries in %.1fs", n, time.time() - t0)
+        self.recorder.changed.update({"matches", "decks", "economy"})
+        self.store.version += 1
+        self.publish_data()
+
+    # ── panel ───────────────────────────────────────────────────────────────
+    def status(self) -> dict:
+        return {"log": str(self.log_path) if self.log_path else None, "live": self.live, "provider": self.cfg["provider"],
+                "provider_label": self.provider.label(), "auto": self.cfg.get("auto"), "triggers": self.cfg["triggers"],
+                "view": self.view}
+
+    def publish_status(self, note: str | None = None) -> None:
+        st = self.status()
+        if note:
+            st["note"] = note
+        self.hub.publish("status", st)
+
+    def publish_state(self) -> None:
+        self.hub.publish("state", self.state)
+
+    def full(self) -> dict:
+        with self.lock:
+            return {"status": self.status(), "state": self.state, "advice": self.advice, "history": list(self.history),
+                    "reports": self.reports}
+
+    def set_trigger(self, name: str, on: bool) -> None:
+        with self.lock:
+            if name in self.cfg["triggers"]:
+                self.cfg["triggers"][name] = bool(on)
+                save_config(self.cfg, self.config_path)
+        self.publish_status()
+
+    def set_provider(self, name: str) -> None:
+        with self.lock:
+            self.cfg["provider"] = name
+            self.provider = llm.make(self.cfg)
+            save_config(self.cfg, self.config_path)
+        self.publish_status()
+
+    def set_auto(self, on: bool) -> None:
+        with self.lock:
+            self.cfg["auto"] = bool(on)
+            save_config(self.cfg, self.config_path)
+        self.publish_status()
+
+    def run(self) -> None:
+        threading.Thread(target=self.backfill, daemon=True, name="backfill").start()
+        threading.Thread(target=self.lib.index, daemon=True, name="card-index").start()
+        threading.Thread(target=self.warm_images, daemon=True, name="images").start()
+        threading.Thread(target=self.watch, daemon=True, name="watch").start()
+        threading.Thread(target=self.worker, daemon=True, name="worker").start()
+        threading.Thread(target=self.side_worker, daemon=True, name="side").start()
+        threading.Thread(target=self.collection_poller, daemon=True, name="collection").start()

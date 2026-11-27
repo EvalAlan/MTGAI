@@ -1,0 +1,468 @@
+"""Tests: python3 -m unittest discover -s tests -v
+
+Game replays use logs exported from Scry 2 (tools/scry_export.py) into tests/fixtures/; they hold
+player names, so they're git-ignored and those tests skip when the files are missing. Tests that need
+MTGA's card database skip when it isn't installed."""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+os.environ.setdefault("XDG_STATE_HOME", tempfile.mkdtemp(prefix="mtgai-test-state-"))
+os.environ["XDG_DATA_HOME"] = tempfile.mkdtemp(prefix="mtgai-test-data-")
+
+from mtgai import analysis, economy, prompts  # noqa: E402
+from mtgai.recorder import Recorder, api_name, head_ts, ticks_ts  # noqa: E402
+from mtgai.store import Store  # noqa: E402
+from mtgai.drafts import DraftTracker, set_from_event  # noqa: E402
+from mtgai.logtail import EntryParser, Tailer, iter_file, unwrap  # noqa: E402
+from mtgai.paths import find_card_db  # noqa: E402
+
+FIX = ROOT / "tests" / "fixtures"
+HAVE_DB = find_card_db() is not None
+
+
+def bot_status(event, pk, pi, pack, picked=()):
+    payload = {"Result": "Success", "EventName": event, "DraftStatus": "PickNext", "PackNumber": pk, "PickNumber": pi,
+               "NumCardsToPick": 1, "DraftPack": [str(x) for x in pack], "PickedCards": [str(x) for x in picked]}
+    return f"[UnityCrossThreadLogger]<== BotDraft_DraftStatus(abc)\n" + json.dumps(
+        {"CurrentModule": "BotDraft", "Payload": json.dumps(payload)}) + "\n"
+
+
+def bot_pick(event, pk, pi, card):
+    req = {"EventName": event, "PickInfo": {"EventName": event, "CardIds": [str(card)], "PackNumber": pk, "PickNumber": pi}}
+    return "[UnityCrossThreadLogger]==> BotDraft_DraftPick " + json.dumps({"id": "x", "request": json.dumps(req)}) + "\n"
+
+
+class LogTail(unittest.TestCase):
+    def test_multiline_and_inline_json(self):
+        p = EntryParser()
+        out = []
+        for line in ["[UnityCrossThreadLogger]Match to X: GreToClientEvent\n", '{ "a": 1,\n', '"b": [2] }\n',
+                     '[UnityCrossThreadLogger]==> Foo {"c": 3}\n', "[UnityCrossThreadLogger]no json here\n"]:
+            out += p.feed_line(line)
+        out += p.poll()
+        self.assertEqual([o for _, o in out], [{"a": 1, "b": [2]}, {"c": 3}])
+
+    def test_entry_emitted_without_waiting_for_next_line(self):
+        with tempfile.TemporaryDirectory() as td:
+            f = Path(td) / "Player.log"
+            f.write_text("")
+            t = Tailer(f)
+            self.assertEqual(t.read(), [])
+            with open(f, "a") as fh:
+                fh.write('[UnityCrossThreadLogger]x\n{"k": ')
+            self.assertEqual(t.read(), [])
+            with open(f, "a") as fh:
+                fh.write("1}")  # no trailing newline yet
+            self.assertEqual([o for _, o in t.read()], [{"k": 1}])
+
+    def test_restart_detected(self):
+        with tempfile.TemporaryDirectory() as td:
+            f = Path(td) / "Player.log"
+            f.write_text('[UnityCrossThreadLogger]a {"n": 1}\n' * 3)
+            resets = []
+            t = Tailer(f, on_reset=lambda: resets.append(1))
+            self.assertEqual(len(t.read()), 3)
+            f.rename(Path(td) / "Player-prev.log")
+            f.write_text('[UnityCrossThreadLogger]a {"n": 2}\n')
+            self.assertEqual([o for _, o in t.read()], [{"n": 2}])
+            self.assertEqual(resets, [1])
+
+    def test_unwrap(self):
+        self.assertEqual(unwrap({"Payload": json.dumps({"x": 1})}), {"x": 1})
+
+
+class Drafting(unittest.TestCase):
+    EV = "QuickDraft_FRA_20261027"
+
+    def test_set_from_event(self):
+        self.assertEqual(set_from_event(self.EV), "FRA")
+        self.assertEqual(set_from_event("PremierDraft_MID_20250101"), "MID")
+
+    def test_quick_draft_flow(self):
+        with tempfile.TemporaryDirectory() as td:
+            f = Path(td) / "Player.log"
+            f.write_text(bot_status(self.EV, 0, 0, range(100, 114)) + bot_pick(self.EV, 0, 0, 105)
+                         + bot_status(self.EV, 0, 1, range(200, 213), [105]))
+            dt = DraftTracker()
+            for h, o in iter_file(f):
+                dt.feed(h, unwrap(o))
+            d = dt.draft
+            self.assertEqual(d.set, "FRA")
+            self.assertEqual(d.picked, {(1, 1): [105]})
+            self.assertEqual(d.live_pack()[:2], (1, 2))
+            self.assertEqual(len(d.live_pack()[2]), 13)
+
+    def test_human_draft_needs_screen(self):
+        dt = DraftTracker()
+        dt.feed("", {"PickGrpId": 7, "CardsInPack": [7, 8, 9], "PackNumber": 0, "PickNumber": 0,
+                     "EventId": "PremierDraft_FRA_1", "DraftId": "d1"})
+        d = dt.draft
+        self.assertEqual(d.kind, "human")
+        self.assertIsNone(d.live_pack())
+        self.assertEqual(d.next_pick(), (1, 2))
+        d.screen_pack = (1, 2, [10, 11])
+        self.assertEqual(d.live_pack(), (1, 2, [10, 11], "screen"))
+
+
+class Combat(unittest.TestCase):
+    def c(self, p, t, *kw, **extra):
+        return {"name": f"{p}/{t}", "power": p, "toughness": t, "keywords": list(kw), **extra}
+
+    def test_fight(self):
+        self.assertEqual(analysis.fight(self.c(3, 3), self.c(2, 2)), (False, True))
+        self.assertEqual(analysis.fight(self.c(2, 2), self.c(2, 2)), (True, True))
+        self.assertEqual(analysis.fight(self.c(2, 2, "First strike"), self.c(2, 2)), (False, True))
+        self.assertEqual(analysis.fight(self.c(1, 5), self.c(1, 1, "Deathtouch")), (True, True))
+        self.assertEqual(analysis.fight(self.c(5, 5, "Indestructible"), self.c(6, 6)), (False, False))
+
+    def test_flying_needs_reach(self):
+        self.assertFalse(analysis.can_block(self.c(2, 2), self.c(1, 1, "Flying")))
+        self.assertTrue(analysis.can_block(self.c(2, 2, "Reach"), self.c(1, 1, "Flying")))
+        self.assertFalse(analysis.can_block(self.c(2, 2, tapped=True), self.c(1, 1)))
+
+    def test_parse_answer(self):
+        a = prompts.parse_answer("**DO:** Attack with both\nWHY: they're tapped out\nWATCH: nothing\nNEXT: cast the 4-drop")
+        self.assertEqual(a["do"], "Attack with both")
+        self.assertEqual(a["next"], "cast the 4-drop")
+
+
+@unittest.skipUnless(HAVE_DB, "MTGA card database not installed")
+class Replays(unittest.TestCase):
+    def run_fixture(self, name):
+        from mtgai.app import App, load_config
+        path = FIX / name
+        if not path.is_file():
+            self.skipTest(f"{name} missing (export it with tools/scry_export.py)")
+        cfg = load_config(Path("/nonexistent"))
+        cfg["provider"] = "none"
+        app = App(cfg, path)
+        app.live = True
+        jobs = []
+        app.submit = jobs.append
+        for h, o in iter_file(path):
+            app.games.feed(h, o)
+            app.drafts.feed(h, unwrap(o))
+            app.refresh()
+        return app, jobs
+
+    def test_limited_match(self):
+        app, jobs = self.run_fixture("match_fra_quickdraft.log")
+        labels = [j.label for j in jobs]
+        self.assertEqual(labels[0], "Mulligan")
+        self.assertTrue(any(lb.startswith("Blocks") for lb in labels))
+        self.assertTrue(any(lb.startswith("Attacks") for lb in labels))
+        self.assertTrue(app.state["game"]["result"])
+        blk = next(j for j in jobs if j.label.startswith("Blocks"))
+        self.assertIn("attacking you", blk.prompt)
+        self.assertIn("DECISION NOW: declare blockers", blk.prompt)
+        self.assertEqual(len(labels), len(set(j.key for j in jobs)))
+
+    def test_constructed_match(self):
+        app, jobs = self.run_fixture("match_play_constructed.log")
+        self.assertEqual(jobs[0].label, "Mulligan")
+        main = next(j for j in jobs if j.label.startswith("Precombat"))
+        self.assertIn("YOUR HAND:", main.prompt)
+
+    def test_bo3_sideboarding(self):
+        from mtgai.app import App, load_config
+        from mtgai.cards import CardDB
+        db = CardDB(find_card_db())
+        ids = [c["id"] for c in db.set_cards("FRA") if "Land" not in c["type"]][:8]
+        mid = "bo3-match"
+        lines = [
+            "[UnityCrossThreadLogger]x\n" + room(mid).replace('"Play"', '"Traditional_Ladder"'),
+            "[UnityCrossThreadLogger]x\n" + gre({"type": "GREMessageType_ConnectResp", "systemSeatIds": [1],
+                                                 "connectResp": {"deckMessage": {"deckCards": ids[:4], "sideboardCards": ids[4:6]}}}),
+            "[UnityCrossThreadLogger]x\n" + gre({"type": "GREMessageType_GameStateMessage", "systemSeatIds": [1], "gameStateMessage": {
+                "type": "GameStateType_Full", "gameStateId": 5,
+                "gameInfo": {"matchID": mid, "gameNumber": 1, "stage": "GameStage_GameOver", "superFormat": "SuperFormat_Constructed",
+                             "results": [{"scope": "MatchScope_Game", "winningTeamId": 2}]},
+                "players": [{"systemSeatNumber": 1, "teamId": 1, "lifeTotal": 0}, {"systemSeatNumber": 2, "teamId": 2, "lifeTotal": 9}],
+                "turnInfo": {"turnNumber": 9, "activePlayer": 2},
+                "zones": [{"zoneId": 28, "type": "ZoneType_Battlefield", "objectInstanceIds": [300]}],
+                "gameObjects": [{"instanceId": 300, "grpId": ids[7], "ownerSeatId": 2, "controllerSeatId": 2, "zoneId": 28,
+                                 "type": "GameObjectType_Card", "cardTypes": ["CardType_Creature"]}]}}),
+            "[UnityCrossThreadLogger]x\n" + gre({"type": "GREMessageType_SubmitDeckReq", "systemSeatIds": [1], "msgId": 40,
+                                                 "submitDeckReq": {"deck": {"deckCards": ids[:4], "sideboardCards": ids[4:6]}}}),
+        ]
+        with tempfile.TemporaryDirectory() as td:
+            f = Path(td) / "Player.log"
+            f.write_text("\n".join(lines) + "\n")
+            cfg = load_config(Path("/nonexistent"))
+            cfg["provider"] = "none"
+            app = App(cfg, f)
+            app.live = True
+            jobs = []
+            app.submit = jobs.append
+            for h, o in iter_file(f):
+                app.games.feed(h, o)
+                app.drafts.feed(h, unwrap(o))
+                app.refresh()
+            labels = [j.label for j in jobs]
+            self.assertIn("Sideboarding for game 2", labels)
+            sb = next(j for j in jobs if j.kind == "sideboard")
+            self.assertIn(db.card(ids[7])["name"], sb.prompt)  # the card the opponent showed in game 1
+            self.assertIn("SIDEBOARD: 1x", sb.prompt)
+
+    def test_quick_draft_advice(self):
+        from mtgai.app import App, load_config
+        from mtgai.cards import CardDB
+        db = CardDB(find_card_db())
+        fra = [c["id"] for c in db.set_cards("FRA") if c["rarity"] in "CU" and "Basic" not in c["type"]]
+        if len(fra) < 30:
+            self.skipTest("FRA not in card database")
+        with tempfile.TemporaryDirectory() as td:
+            f = Path(td) / "Player.log"
+            ev = "QuickDraft_FRA_20261027"
+            f.write_text(bot_status(ev, 0, 0, fra[:14]))
+            cfg = load_config(Path("/nonexistent"))
+            cfg["provider"] = "none"
+            app = App(cfg, f)
+            app.live = True
+            jobs = []
+            app.submit = jobs.append
+            for h, o in iter_file(f):
+                app.drafts.feed(h, unwrap(o))
+            app.refresh()
+            self.assertEqual(app.view, "draft")
+            self.assertEqual([j.label for j in jobs], ["Pick P1p1"])
+            self.assertIn("PACK (ranked", jobs[0].prompt)
+            self.assertEqual(len(app.state["draft"]["analysis"]["rows"]), 14)
+
+
+def gre(*msgs, ts=1795763280809):
+    return json.dumps({"timestamp": str(ts), "greToClientEvent": {"greToClientMessages": list(msgs)}})
+
+
+def room(mid, final=None, ts=1795763280809):
+    info = {"gameRoomConfig": {"matchId": mid, "reservedPlayers": [
+        {"systemSeatId": 1, "teamId": 1, "playerName": "Me", "eventId": "Play"},
+        {"systemSeatId": 2, "teamId": 2, "playerName": "Them", "eventId": "Play"}]}}
+    if final:
+        info["finalMatchResult"] = {"resultList": final}
+    return json.dumps({"timestamp": str(ts), "matchGameRoomStateChangedEvent": {"gameRoomInfo": info}})
+
+
+class History(unittest.TestCase):
+    def setUp(self):
+        self.td = tempfile.TemporaryDirectory()
+        self.store = Store(Path(self.td.name) / "h.db")
+        self.rec = Recorder(self.store)
+
+    def tearDown(self):
+        self.td.cleanup()
+
+    def feed(self, head, obj):
+        self.rec.feed(head, json.loads(obj) if isinstance(obj, str) else obj)
+
+    def test_names_and_times(self):
+        self.assertEqual(api_name("11/27/2026 8:29:19 AM\n<== StartHook(abc)"), "StartHook")
+        self.assertEqual(api_name("==> DeckUpsertDeckV3 {"), "DeckUpsertDeck")
+        self.assertEqual(head_ts("11/27/2026 8:29:19 PM\n<== X"), "2026-11-27T20:29:19Z")
+        self.assertEqual(ticks_ts("1795763280809"), "2026-11-27T07:08:00Z")  # Unix ms
+        self.assertEqual(ticks_ts("639313644505833236"), "2026-11-27T08:20:50Z")  # .NET ticks
+
+    def test_match_record(self):
+        mid = "m-1"
+        self.feed("x", gre({"type": "GREMessageType_ConnectResp", "systemSeatIds": [1],
+                            "connectResp": {"deckMessage": {"deckCards": [1, 1, 2], "sideboardCards": []}}}))
+        self.feed("x", room(mid))
+        self.feed("x", gre({"type": "GREMessageType_MulliganReq", "systemSeatIds": [1], "msgId": 5}))
+        self.feed("x", gre({"type": "GREMessageType_MulliganReq", "systemSeatIds": [1], "msgId": 6}))
+        self.feed("x", gre({"type": "GREMessageType_GameStateMessage", "systemSeatIds": [1], "gameStateMessage": {
+            "gameInfo": {"matchID": mid, "gameNumber": 1, "superFormat": "SuperFormat_Constructed"},
+            "players": [{"systemSeatNumber": 1, "teamId": 1}, {"systemSeatNumber": 2, "teamId": 2}],
+            "turnInfo": {"turnNumber": 2, "activePlayer": 2},
+            "zones": [{"zoneId": 28, "type": "ZoneType_Battlefield"}],
+            "gameObjects": [{"instanceId": 300, "grpId": 77, "ownerSeatId": 2, "zoneId": 28, "type": "GameObjectType_Card"}]}}))
+        res = [{"scope": "MatchScope_Game", "winningTeamId": 1}, {"scope": "MatchScope_Match", "winningTeamId": 1,
+                                                                   "reason": "ResultReason_Concede"}]
+        self.feed("x", room(mid, res))
+        m = self.store.one("select * from matches where match_id=?", (mid,))
+        g = self.store.one("select * from games where match_id=?", (mid,))
+        self.assertEqual((m["won"], m["games_won"], m["opp_name"], m["format"], m["reason"]), (1, 1, "Them", "Constructed", "Concede"))
+        self.assertEqual(m["start"], "2026-11-27T07:08:00Z")
+        self.assertEqual((g["on_play"], g["mulligans"], g["turns"], g["opp_cards"]), (1, 1, 2, "[77]"))
+
+    def test_inventory_courses_and_rewards(self):
+        inv = {"Gold": 6775, "Gems": 410, "WildCardCommons": 1, "WildCardUnCommons": 2, "WildCardRares": 3,
+               "WildCardMythics": 4, "TotalVaultProgress": 722, "WcTrackPosition": 7, "Boosters": [], "CustomTokens": {}}
+        self.feed("11/27/2026 8:00:00 AM\n<== StartHook(a)", {"InventoryInfo": inv, "DeckSummaries": [
+            {"DeckId": "d1", "Name": "Auras", "Attributes": [{"name": "Format", "value": "Standard"}]}],
+            "DecksInternal": {"d1": {"MainDeck": [{"cardId": 5, "quantity": 4}], "Sideboard": []}}})
+        self.feed("11/27/2026 8:01:00 AM\n<== StartHook(b)", {"InventoryInfo": inv})  # unchanged: no new row
+        self.assertEqual(self.store.one("select count(*) from inventory")[0], 1)
+        self.assertEqual(self.store.one("select main from decks where deck_id='d1'")[0], "[5,5,5,5]")
+        self.feed("11/27/2026 9:00:00 AM\n==> EventJoin {", {"id": "1", "request": json.dumps(
+            {"EventName": "QuickDraft_FRA_1", "EntryCurrencyType": "Gems", "EntryCurrencyPaid": 750})})
+        self.feed("11/27/2026 9:00:01 AM\n<== EventJoin(c)", {"Course": {"CourseId": "c1", "InternalEventName":
+                  "QuickDraft_FRA_1", "CurrentModule": "BotDraft"}, "InventoryInfo": {**inv, "Gems": 0, "Changes": [
+                      {"Source": "EventPayEntry", "SourceId": "c1", "InventoryGems": -750}]}})
+        self.feed("11/27/2026 11:00:00 AM\n<== EventClaimPrize(d)", {"Course": {"CourseId": "c1", "InternalEventName":
+                  "QuickDraft_FRA_1", "CurrentModule": "Complete", "CurrentWins": 4, "CurrentLosses": 3},
+                  "InventoryInfo": {**inv, "Gems": 450, "Changes": [{"Source": "EventReward", "SourceId": "c1",
+                                                                       "InventoryGems": 450}]}})
+        c = self.store.one("select * from courses where course_id='c1'")
+        self.assertEqual((c["entry_currency"], c["entry_fee"], c["wins"], c["prize_gems"]), ("Gems", 750, 4, 450))
+
+    def test_event_math(self):
+        d = economy.bo1_distribution(0.5)
+        self.assertAlmostEqual(sum(d.values()), 1.0, places=6)
+        self.assertAlmostEqual(sum(economy.bo3_distribution(0.6).values()), 1.0, places=6)
+        hi, lo = economy.event_ev("Premier Draft", 0.65), economy.event_ev("Premier Draft", 0.45)
+        self.assertGreater(hi["ev_gems"], lo["ev_gems"])
+        self.assertGreater(hi["avg_wins"], lo["avg_wins"])
+
+
+@unittest.skipUnless(HAVE_DB, "MTGA card database not installed")
+class Advice(unittest.TestCase):
+    def test_sideboard_and_review_prompts(self):
+        p = prompts.sideboard_prompt("Traditional_Ladder", ["4x Bear"], ["2x Wall"], ["Shock"], "0-1", None)
+        self.assertIn("SIDEBOARD: 2x Wall", p)
+        self.assertIn("Score so far: 0-1", p)
+
+    def test_opponent_prediction(self):
+        from mtgai.cards import CardDB
+        from mtgai.loc import ClientLoc
+        from mtgai.stats import Stats
+        db = CardDB(find_card_db())
+        ids = [c["id"] for c in db.set_cards("FRA") if "Land" not in c["type"]][:6]
+        with tempfile.TemporaryDirectory() as td:
+            st = Store(Path(td) / "p.db")
+            for i in range(3):
+                st.x("insert into matches(match_id, format, event) values(?, 'Constructed', 'Play')", (f"m{i}",))
+                st.x("insert into games(match_id, game_no, opp_cards, won) values(?, 1, ?, 1)",
+                     (f"m{i}", json.dumps(ids[:4] if i < 2 else ids[2:6])))
+            s = Stats(st, db, ClientLoc())
+            n = [db.card(x)["name"] for x in ids]
+            pr = s.predict_opponent(n[:2], "Constructed", "Play")
+            self.assertEqual(pr["similar"], 2)
+            self.assertEqual({c["name"] for c in pr["cards"]}, set(n[2:4]))
+
+
+class MemReader(unittest.TestCase):
+    def test_root_domain_export_on_arenas_mono(self):
+        """The reader finds mono_get_root_domain and its mov/ret prologue in Arena's own Mono DLL."""
+        import glob
+        import struct
+        from mtgai import memreader
+        from mtgai.paths import steam_libraries
+        dlls = [p for lib in steam_libraries() for p in glob.glob(
+            str(lib / "steamapps/common/MTGA/MonoBleedingEdge/EmbedRuntime/mono-2.0-bdwgc.dll"))]
+        if not dlls:
+            self.skipTest("MTGA not installed")
+        data = Path(dlls[0]).read_bytes()
+        pe = struct.unpack_from("<i", data, 0x3C)[0]
+        nsec, optsz = struct.unpack_from("<H", data, pe + 6)[0], struct.unpack_from("<H", data, pe + 20)[0]
+        img = bytearray(struct.unpack_from("<I", data, pe + 24 + 56)[0])
+        img[:0x1000] = data[:0x1000]
+        for i in range(nsec):  # map the sections the way the loader does
+            vsz, va, rsz, rp = struct.unpack_from("<IIII", data, pe + 24 + optsz + 40 * i + 8)
+            img[va:va + min(rsz, vsz)] = data[rp:rp + min(rsz, vsz)]
+        base = 0x10000000
+
+        class FakeMem(memreader.Mem):
+            def __init__(self):
+                pass
+
+            def read(self, addr, n):
+                return bytes(img[addr - base:addr - base + n])
+
+        m = FakeMem()
+        rva = memreader.export_rva(m, base, "mono_get_root_domain")
+        self.assertIsNotNone(rva)
+        body = m.read(base + rva, 8)
+        self.assertEqual((body[:3], body[7]), (b"\x48\x8b\x05", 0xC3))
+
+
+class MetaPages(unittest.TestCase):
+    TILE = """<div class='archetype-tile' id='1'><div aria-label='colors: blue red' class='x'></div>
+<span class='deck-price-online'><a href="/archetype/standard-izzet-x-woe#online">Izzet &amp; Things</a></span>
+<ul><li>Card A</li><li>Card B</li></ul><div class='archetype-tile-statistics'>
+<div class='archetype-tile-statistic-name'>
+META%
+</div>
+<div class='archetype-tile-statistic-value'>
+5.4%
+<span class='archetype-tile-statistic-value-extra-data'>
+(176)
+</span></div></div></div>"""
+
+    def test_metagame_and_archetype(self):
+        from mtgai.meta import parse_archetype, parse_metagame
+        a = parse_metagame("<html>" + self.TILE + "</html>")
+        self.assertEqual(a, [{"id": "standard-izzet-x-woe", "url": "https://www.mtggoldfish.com/archetype/standard-izzet-x-woe",
+                              "name": "Izzet & Things", "colors": "UR", "meta": 5.4, "count": 176,
+                              "key_cards": ["Card A", "Card B"]}])
+        page = '<input type="hidden" name="deck_input[deck]" id="deck_input_deck" value="4 Opt\n20 Island\nsideboard\n2 Negate\n" />'
+        self.assertEqual(parse_archetype(page), "4 Opt\n20 Island\n\nSideboard\n2 Negate\n")
+
+
+class Mastery(unittest.TestCase):
+    def test_graph_state_from_log(self):
+        st = Store(Path(tempfile.mkdtemp()) / "m.db")
+        rec = Recorder(st)
+        nodes = {f"LevelTrack_Level_{i}": {"Status": "Completed" if i <= 15 else "Available"} for i in range(1, 17)}
+        nodes.update({f"LevelTrack_Level_{i}_Reward": {"Status": "Completed", "TierRewardNodeState":
+                      {"CurrentTiers": ["basic", "premium"]}} for i in range(1, 16)})
+        rec.feed("<== GraphGetGraphState(abc)", {"NodeStates": nodes, "MilestoneStates": {}})
+        self.assertEqual(st.get("mastery_log"), {"level": 16, "premium": True})
+        rec.feed("<== GraphGetGraphState(def)", {"NodeStates": {"SkipNPEV2": {"Status": "Completed"}}})
+        self.assertEqual(st.get("mastery_log"), {"level": 16, "premium": True})  # other graphs are ignored
+
+
+@unittest.skipUnless(HAVE_DB, "MTGA card database not installed")
+class Builder(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from mtgai.cards import CardDB
+        from mtgai.collection import Collection
+        from mtgai.library import Library
+        cls.db = CardDB(find_card_db())
+        cls.store = Store(Path(tempfile.mkdtemp()) / "t.db")
+        coll = Collection(cls.db, path=Path("/nonexistent"), store=cls.store)
+        coll.loaded_at = 1e18  # no collection: ownership unknown
+        cls.lib = Library(cls.store, cls.db, coll)
+
+    def test_import_export_roundtrip(self):
+        text = "Deck\n4 Healer's Hawk (FDN) 142\n20 Plains\n2 Llanowar Elves\n1 Not A Real Card Qq\n\nSideboard\n2 Duress\n"
+        p = self.lib.parse(text)
+        self.assertEqual(p["unknown"], ["1 Not A Real Card Qq"])
+        names = {self.db.card(g)["name"]: n for g, n in p["main"]}
+        self.assertEqual(names, {"Healer's Hawk": 4, "Plains": 20, "Llanowar Elves": 2})
+        self.assertEqual([(self.db.card(g)["name"], n) for g, n in p["side"]], [("Duress", 2)])
+        out = self.lib.export(p)
+        self.assertIn("4 Healer's Hawk (FDN) 142", out)
+        self.assertTrue(out.startswith("Deck\n") and "\n\nSideboard\n2 Duress" in out)
+        again = self.lib.parse(out)
+        self.assertEqual(sorted(again["main"]), sorted(p["main"]))
+
+    def test_analyze_and_save(self):
+        p = self.lib.parse("6 Healer's Hawk\n10 Plains")
+        a = self.lib.analyze({"format": "Standard", **p})
+        self.assertEqual(a["count"], 16)
+        self.assertEqual(a["too_many"], ["Healer's Hawk"])  # basics are exempt
+        self.assertEqual(a["curve"]["lands"], 10)
+        b = self.lib.save_build({"name": "T", "format": "Standard", **p})
+        self.assertEqual(self.lib.get_build(b["id"])["main"], [[g, n] for g, n in p["main"]])
+        self.lib.delete_build(b["id"])
+        self.assertIsNone(self.lib.get_build(b["id"]))
+
+    def test_search(self):
+        r = self.lib.search({"q": "lifelink flying", "colors": "W", "type": "Creature", "cmc": "1", "owned": ""})
+        self.assertIn("Healer's Hawk", [c["name"] for c in r["cards"]])
+        for c in r["cards"]:
+            self.assertTrue(set(c["colors"]) <= {"W"})
+            self.assertEqual(c["cmc"], 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

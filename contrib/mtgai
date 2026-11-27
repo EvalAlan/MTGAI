@@ -1,0 +1,5 @@
+#!/bin/sh
+# Launcher for MTGAI. Copy to ~/.local/bin/mtgai, make it executable and set MTGAI_DIR to your checkout.
+MTGAI_DIR="${MTGAI_DIR:-$HOME/src/MTGAI}"
+cd "$MTGAI_DIR" || exit 1
+exec python3 -m mtgai "$@"

@@ -1,0 +1,198 @@
+"""Ask an AI through a CLI you're already logged into (no API key): Codex (ChatGPT subscription)
+or Claude Code (Claude subscription). Both run as plain chat models: read-only sandbox, tools,
+skills, MCP and user config disabled, nothing saved. Same approach as the Forever AI Companion."""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+from .paths import STATE
+
+CODEX_DISABLE = ["shell_tool", "unified_exec", "apps", "plugins", "browser_use", "computer_use", "view_image",
+                 "hooks", "image_generation", "skill_search", "tool_suggest", "goals", "multi_agent"]
+CODEX_MUST_DISABLE = {"shell_tool", "unified_exec", "apps", "plugins", "browser_use", "computer_use", "hooks"}
+
+
+class Cancelled(Exception):
+    pass
+
+
+class LLMError(Exception):
+    pass
+
+
+def _workdir() -> Path:
+    d = STATE / "sandbox"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _run(cmd: list[str], stdin: str, timeout: float, cancel: threading.Event | None, cwd: Path) -> tuple[str, str, int]:
+    p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                         cwd=cwd, start_new_session=True)
+    out: dict[str, str] = {}
+
+    def comm():
+        try:
+            out["o"], out["e"] = p.communicate(stdin)
+        except Exception as e:  # pipe closed by kill
+            out.setdefault("o", ""), out.setdefault("e", str(e))
+    th = threading.Thread(target=comm, daemon=True)
+    th.start()
+    t0 = time.time()
+    while th.is_alive():
+        th.join(0.1)
+        if cancel is not None and cancel.is_set():
+            _kill(p)
+            raise Cancelled()
+        if time.time() - t0 > timeout:
+            _kill(p)
+            raise LLMError(f"timed out after {timeout:.0f}s")
+    return out.get("o", ""), out.get("e", ""), p.returncode
+
+
+def _kill(p: subprocess.Popen) -> None:
+    try:
+        os.killpg(p.pid, 9)
+    except (ProcessLookupError, PermissionError):
+        pass
+
+
+class Codex:
+    name = "codex"
+
+    def __init__(self, cfg: dict):
+        self.bin = cfg.get("codex_bin") or shutil.which("codex") or str(Path.home() / ".local/bin/codex")
+        self.model = cfg.get("model")
+        self.effort = cfg.get("effort", "low")
+        self.disable = list(CODEX_DISABLE)
+
+    def label(self) -> str:
+        return f"Codex{' ' + self.model if self.model else ''} ({self.effort})"
+
+    def ask(self, system: str, user: str, image: str | None = None, cancel=None, timeout: float = 90) -> str:
+        wd = _workdir()
+        with tempfile.TemporaryDirectory(dir=wd) as td:
+            sysf, outf = Path(td) / "system.md", Path(td) / "answer.txt"
+            sysf.write_text(system)
+            for _attempt in range(2):
+                cmd = [self.bin, "exec", "--json", "--ephemeral", "--skip-git-repo-check", "--ignore-user-config",
+                       "--ignore-rules", "--sandbox", "read-only", "--cd", td, "--output-last-message", str(outf),
+                       "-c", f"model_instructions_file='{sysf}'", "-c", "web_search='disabled'",
+                       "-c", "project_doc_max_bytes=0", "-c", "skills.include_instructions=false",
+                       "-c", "skills.bundled.enabled=false", "-c", "personality='none'",
+                       "-c", f"model_reasoning_effort='{self.effort}'"]
+                if self.model:
+                    cmd += ["--model", self.model]
+                for f in self.disable:
+                    cmd += ["--disable", f]
+                if image:
+                    cmd += ["--image", image]
+                cmd.append("-")
+                stdout, stderr, rc = _run(cmd, user, timeout, cancel, Path(td))
+                text, err = "", None
+                for line in stdout.splitlines():
+                    if not line.startswith("{"):
+                        continue
+                    try:
+                        ev = json.loads(line)
+                    except ValueError:
+                        continue
+                    if ev.get("type") == "item.completed" and (ev.get("item") or {}).get("type") == "agent_message":
+                        text = ev["item"].get("text") or text
+                    elif ev.get("type") == "turn.failed":
+                        err = (ev.get("error") or {}).get("message", "failed")
+                    elif ev.get("type") == "error" and not str(ev.get("message", "")).startswith("Reconnecting"):
+                        err = err or ev.get("message")
+                if not text and outf.is_file():
+                    text = outf.read_text().strip()
+                blob = f"{stderr}\n{err or ''}"
+                if "unknown feature" in blob.lower():
+                    # A newer Codex dropped an optional feature name: retry without the optional ones.
+                    if self.disable != sorted(CODEX_MUST_DISABLE):
+                        self.disable = sorted(CODEX_MUST_DISABLE)
+                        continue
+                if text:
+                    return text
+                raise LLMError(_friendly(err or stderr.strip()[-300:] or f"codex exited {rc}"))
+        raise LLMError("codex failed")
+
+
+class Claude:
+    name = "claude"
+
+    def __init__(self, cfg: dict):
+        self.bin = cfg.get("claude_bin") or shutil.which("claude") or str(Path.home() / ".local/bin/claude")
+        self.model = cfg.get("model") or "sonnet"
+        self.effort = cfg.get("effort")
+
+    def label(self) -> str:
+        return f"Claude {self.model}"
+
+    def ask(self, system: str, user: str, image: str | None = None, cancel=None, timeout: float = 90) -> str:
+        wd = _workdir()
+        with tempfile.TemporaryDirectory(dir=wd) as td:
+            sysf = Path(td) / "system.md"
+            sysf.write_text(system)
+            tools = ["--tools", ""]
+            if image:
+                # Claude reads images with its Read tool; allow only that, only for this file.
+                img = Path(td) / Path(image).name
+                shutil.copy(image, img)
+                user = f"The screenshot is at {img}. Read it.\n\n" + user
+                tools = ["--tools", "Read", "--allowedTools", f"Read({img})"]
+            cmd = [self.bin, "-p", "--output-format", "json", "--system-prompt-file", str(sysf),
+                   "--no-session-persistence", *tools, "--strict-mcp-config", "--setting-sources", "",
+                   "--disable-slash-commands", "--model", self.model]
+            if self.effort:
+                cmd += ["--effort", self.effort]
+            stdout, stderr, rc = _run(cmd, user, timeout, cancel, Path(td))
+            try:
+                d = json.loads(stdout)
+            except ValueError:
+                raise LLMError(_friendly(stderr.strip()[-300:] or stdout.strip()[-300:] or f"claude exited {rc}"))
+            if d.get("is_error"):
+                raise LLMError(_friendly(str(d.get("result") or d.get("subtype"))))
+            return (d.get("result") or "").strip()
+
+
+class DryRun:
+    """No AI: returns a fixed answer. For testing the pipeline without using your subscription."""
+    name = "none"
+
+    def __init__(self, cfg: dict):
+        self.delay = float(cfg.get("dry_delay", 1.0))
+
+    def label(self) -> str:
+        return "no AI (dry run)"
+
+    def ask(self, system: str, user: str, image: str | None = None, cancel=None, timeout: float = 90) -> str:
+        t0 = time.time()
+        while time.time() - t0 < self.delay:
+            if cancel is not None and cancel.is_set():
+                raise Cancelled()
+            time.sleep(0.05)
+        first = user.strip().splitlines()[0][:120] if user.strip() else ""
+        return f"DO: (dry run, no AI) {first}\nWHY: prompt was {len(user)} characters.\nWATCH: -\nNEXT: -"
+
+
+def _friendly(msg: str) -> str:
+    m = str(msg or "")
+    low = m.lower()
+    if any(k in low for k in ("401", "unauthorized", "not logged in", "please log in", "login")):
+        return "Not signed in. Run `codex login` (or `claude` for Claude) in a terminal."
+    if any(k in low for k in ("usage limit", "rate limit", "429", "quota")):
+        return "Subscription usage limit reached; try again later or switch provider."
+    return m[:300]
+
+
+def make(cfg: dict):
+    prov = (cfg.get("provider") or "codex").lower()
+    sub = cfg.get(prov, {}) if isinstance(cfg.get(prov), dict) else {}
+    return {"codex": Codex, "claude": Claude, "none": DryRun}.get(prov, Codex)({**cfg, **sub})

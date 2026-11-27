@@ -1,0 +1,96 @@
+# MTGAI
+
+A companion app for **MTG Arena on Linux**. It runs in the background and serves a web panel (made for a
+second monitor) at **http://127.0.0.1:47380/** with:
+
+- **Live advice** at each key decision in games and drafts, from an AI you're already signed in to
+  (the Codex or Claude Code CLI; no API key), next to an instant rules-based read of the board.
+- **Match history and stats**: record by deck, event and opponent colors, play/draw, mulligans, insights.
+- **Your decks** with per-card win rates, matchups and missing cards.
+- **A deck builder** over every Arena card, with your collection, wildcard costs, and Arena import/export.
+- **Meta decks** priced in *your* wildcards, filterable by colors and "can I craft it".
+- **Gold & rewards**: what's left to earn today, event value at your win rate, and a spending plan.
+- **Your collection** and set mastery, read from the running game (read-only).
+- **Card images everywhere**, with hover previews and a card inspector.
+
+It only reads: Arena's log file, Arena's local card database, and (optionally) Arena's memory. It never
+clicks, types or changes anything in the game.
+
+> MTGAI is unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards.
+> Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.
+
+## Quick start
+
+```sh
+git clone https://github.com/EvalAlan/MTGAI.git
+cd MTGAI
+python3 -m mtgai --open        # panel at http://127.0.0.1:47380/
+```
+
+You need:
+
+1. **Linux** with MTG Arena installed through Steam (Proton) or a Wine prefix under `~/Games`.
+2. **Python 3.12+** (standard library only; 3.14 adds the optional Scry 2 history import).
+3. In Arena: **Options → Account → Detailed Logs (Plugin Support)** turned on.
+4. For AI advice, one of these CLIs installed and logged in:
+   - [Codex CLI](https://github.com/openai/codex) (`codex login`, uses a ChatGPT subscription), the default;
+   - [Claude Code](https://docs.anthropic.com/en/docs/claude-code) (`claude`, uses a Claude subscription).
+
+   Without either, run with `--provider none`: everything except the AI answers still works.
+
+Optional: `grim` (Wayland screenshots) so the AI can read the pack in Premier/Traditional drafts, where Arena
+doesn't log the pack before you pick.
+
+See **[docs/install.md](docs/install.md)** for autostart with systemd, the personal context file and
+troubleshooting.
+
+## What each tab does
+
+| Tab | What you get |
+| --- | --- |
+| **Live** | The current game (life, board, hand, stack, decision) or draft pick as card images, with castable cards in green and the card the AI suggests in gold. Advice in four lines: **DO / WHY / WATCH / NEXT**. Also opponent card predictions, Bo3 sideboarding, Sealed builds, post-game reviews, and what's left to earn today. |
+| **History** | Your record overall, last 10, on the play vs on the draw, after a mulligan, short vs long games; by deck, event and opponent colors; daily chart; insights; drafts; searchable match list. |
+| **Decks** | Each Arena deck with record, play/draw split, curve, per-card win rate (games you drew it vs didn't), matchups, cards you face most, missing cards and legality. AI deck review with every suggested card checked against your collection. |
+| **Deck builder** | Search all Arena cards by text, colors, type, mana value, rarity, set, format and ownership. Live curve, legality, copy limits and wildcards needed vs owned. Save, import Arena lists, export to Arena, Brawl commanders, AI review. |
+| **Meta decks** | Top archetypes per format (Standard, Historic, Explorer, Alchemy, Timeless) with meta share, how much you own, wildcards needed by rarity, "craftable now", and your record against each. Open any list in the builder. |
+| **Gold & rewards** | Gold, gems, wildcards, vault, packs, tokens, set mastery, a 7-day gold chart, daily/weekly win rewards and quests left, event expected value at your own win rate, your event history, and an AI spending plan. |
+| **Collection** | Set completion by rarity, wildcards needed for your decks, and a card browser. |
+| **Settings** | Turn each automatic AI trigger on or off. |
+
+Click any card image or underlined card name to open the **card inspector**: rules text, faces, copies
+owned, your win rate when you draw it, opponents' win rate when they show it, legality, 17lands rating and
+which of your decks use it.
+
+Full guide: **[docs/features.md](docs/features.md)**.
+
+## Privacy in one paragraph
+
+Everything runs on your machine and the panel only listens on `127.0.0.1`. Your history lives in
+`~/.local/share/mtgai/mtgai.db`. What leaves your machine: the current game or draft state (card names,
+life totals, your options) and your `knowledge/*.md` file go to the AI provider you picked when it answers
+a question; card names/ids go to Scryfall for images; MTGGoldfish and 17lands pages are downloaded for
+meta decks and draft ratings. No accounts, analytics or telemetry. Details:
+**[docs/data-and-privacy.md](docs/data-and-privacy.md)**.
+
+## Fair play
+
+MTGAI gives advice; it never plays for you. Helpers like this are widely used in the Play queue, ladder and
+regular events, but you are responsible for the rules of whatever you play: **don't use it in events that
+ban outside assistance** (Arena qualifiers, championships and similar). Reading
+the game's memory is read-only, like other trackers (Untapped, Scry 2), and can be turned off with
+`"read_memory": false`.
+
+## Documentation
+
+- [Install and run](docs/install.md): requirements, autostart, updating, uninstalling, troubleshooting
+- [Features](docs/features.md): every tab in detail
+- [Configuration](docs/configuration.md): `config.json`, environment variables, file locations
+- [Data and privacy](docs/data-and-privacy.md): what is read, stored and sent where
+- [Architecture](docs/architecture.md): how it works inside, modules and database
+- [HTTP API](docs/api.md): the local endpoints the panel uses
+- [Development](docs/development.md): tests, replaying logs, contributing
+
+## License
+
+MIT, see [LICENSE](LICENSE). The memory reader is a port of [Scry 2](https://github.com/ShawnMcCool/scry-2)'s
+MIT-licensed reader; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for that and for the data sources.

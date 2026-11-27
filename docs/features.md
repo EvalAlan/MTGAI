@@ -1,0 +1,179 @@
+# Features
+
+The panel has a header and eight tabs. The header shows gold, gems, wildcards (common/uncommon/rare/mythic),
+daily wins left and unused tokens, plus switches for **Card images**, **Auto advice**, the AI provider,
+**Read pack** (human drafts) and **Ask now**.
+
+Everywhere: hover a card image or an underlined card name for a large preview; click it for the
+**card inspector**.
+
+## Live
+
+### Games
+
+- Life totals, hand/library counts, open mana and colors for both players.
+- **Decision**: what Arena is waiting for (an action, attackers, blockers, targets, a choice), with the
+  options as card images. Cards you can cast or play right now have a **green** outline; cards you can't
+  afford are greyed out.
+- **Advice** in four lines:
+  - **DO**: the action;
+  - **WHY**: the key reason;
+  - **WATCH**: what the opponent is likely to do and what to play around;
+  - **NEXT**: the plan for the next turn.
+
+  The card the advice names is shown beside it and outlined in **gold** in your hand.
+- **Quick read** (instant, no AI): lethal checks, the clock, attack and block math (first strike,
+  deathtouch, flying/reach, trample), and in Limited the opponent's possible instant-speed tricks for
+  their open mana.
+- **Likely in their deck**: cards that showed up alongside the opponent's cards in your past games
+  against similar decks, with how often.
+- Board (tapped cards turned sideways), stack, hand, graveyards, command zones (Brawl), cards the opponent
+  has shown this game and earlier games of the match.
+
+AI advice is asked automatically at: mulligan and play/draw, your main phases, attacks, blocks, targets,
+scry/surveil and similar choices, responses to opponent spells or attacks, Bo3 sideboarding, and a
+**post-game review** when a game ends. Each trigger can be turned off in **Settings**. A newer decision
+replaces an unfinished answer.
+
+### Drafts
+
+- Each pick ranked by **17lands** game-in-hand win rate, adjusted for your colors so far, with average
+  pick taken (ATA), improvement when drawn (IWD), signals (what's flowing) and cards likely to wheel.
+- The pack as card images in pick order, with the full numbers table folded underneath.
+- At the end, a **deck build** suggestion from your pool.
+- Quick Draft packs are in the log. In Premier/Traditional drafts Arena only logs a pack after you pick, so
+  MTGAI screenshots the screen (`grim`) and the AI reads the card names (automatic, or press **Read pack**).
+
+### Sealed and Bo3
+
+- **Sealed**: when the pool opens, the pool as images and an AI deck build.
+- **Bo3 sideboarding**: between games, your deck and sideboard plus everything the opponent showed, and an
+  AI suggestion for swaps.
+
+### Today
+
+Daily and weekly win rewards left (and their gold), open quests and unused tokens.
+
+## History
+
+- Tiles: all matches, last 10 and current streak, win rate on the play vs on the draw, kept 7 vs after a
+  mulligan.
+- Daily wins/losses chart.
+- **Insights**: plain-language findings from your numbers (for example a big play/draw gap, mulligan
+  results, your toughest matchup).
+- Record by deck, by opponent colors and by event; short vs long games.
+- Drafts and Sealed: record, colors, deck, rares, prize.
+- Match list with a filter (deck, opponent card, colors, event); each game shows play/draw, mulligans,
+  turns and result.
+
+## Decks
+
+- All your Arena decks (filter by name or format; unplayed precons hidden by default).
+- For the selected deck:
+  - record and play/draw split;
+  - lands and average mana value;
+  - curve, card types and color pips;
+  - your record against each opponent color pair.
+- **Decklist** as card images grouped by type, with copies you don't own dimmed.
+- **Missing cards** and the wildcards to craft them; cards not legal in the deck's format.
+- **Card performance**: win rate in games where you drew each card vs games you didn't.
+- **Cards you face most** with this deck.
+- **Ask AI to review this deck**: uses the record, card stats, matchups and your collection. Every card
+  the AI suggests is checked: owned or not, legal or not, and how many wildcards it costs.
+- **Edit a copy in the deck builder** and **Copy for Arena import**.
+- **Deck ideas from your collection**: the AI's best deck per format from cards you own.
+
+## Deck builder
+
+- **Find cards** across every Arena card (one entry per card name):
+  - search name, type and rules text;
+  - colors (only these / any of these / exactly these), type, mana value, rarity, set;
+  - "legal in" a format, cards you own / all / don't own;
+  - sort by mana value, name, rarity or copies owned.
+- Each result shows how many copies you own (green at 4) and how many are already in the deck.
+- **Click** adds to the deck, **shift-click** to the sideboard, **right-click** opens the inspector.
+- **Deck panel**:
+  - name and format;
+  - card count against the format's size, lands, average mana value, sideboard size;
+  - curve and pips;
+  - warnings for deck size, cards not legal in the format, and more than 4 copies (1 in Brawl), with basic
+    lands and "any number" cards exempt;
+  - **To craft**: the wildcards needed by rarity, next to how many you have.
+- Rows have **−/+**, **→SB / →MD**, and in Brawl formats **★** to make a card the commander.
+- **Save**, **Open saved deck**, **New**, **Delete**.
+- **Import**: paste Arena's export format (or one card per line, like `4 Card Name`). Lines it can't match
+  are listed.
+- **Export to Arena**: copies an Arena-format list to the clipboard, with a .txt download. In Arena,
+  Decks → Import.
+- **Ask AI to review**, with the same card checks as the Decks tab.
+
+Unsaved work is kept in the browser, so it survives a reload.
+
+## Meta decks
+
+- Top 30 archetypes for Standard, Historic, Explorer, Alchemy or Timeless from MTGGoldfish's metagame pages
+  (tournament results; one sample list per archetype). Each format updates at most once a day, when you
+  open it; **Refresh** forces an update.
+- Each tile:
+  - card art, name and colors;
+  - meta share;
+  - how much of the main deck you own;
+  - wildcards needed by rarity, outlined in red where you're short;
+  - **craftable now**, and flags for cards not on Arena or not legal;
+  - your record against the archetype (games where the opponent showed 3+ of its cards);
+  - key cards.
+- **Filters**:
+  - colors: only these / includes these / exactly these;
+  - cost: craftable now, craftable with sideboard, or at most N rare+mythic wildcards;
+  - owned 50/75/90%+;
+  - name or card.
+- **Sorts**:
+  - **best for you**: meta share weighted by how much you own and how many rare/mythic wildcards you're
+    short;
+  - meta share, fewest wildcards, most owned, your record.
+- Click a tile for the full list as card images (missing copies marked "need N"), main deck and sideboard
+  costs, **Open in deck builder** and **Copy for Arena import**.
+- **Ask AI which deck to build**: weighs the meta, your collection, wildcards and results.
+
+## Gold & rewards
+
+- **Wallet**: gold and gems (with 7-day earned/spent), wildcards, vault progress, unopened packs and the
+  wildcard track, draft/sealed tokens.
+- **Set mastery**: level, XP in the level, premium or free track, orbs to spend, days left.
+- 7-day gold chart.
+- **Free rewards**: daily and weekly win rewards left and when they reset; quests with progress and a
+  reroll hint when a 500-gold quest could become 750.
+- Season end and your Constructed and Limited ranks.
+- **Best use of your gold and gems**: tips from your inventory, for example:
+  - unused tokens and unopened packs;
+  - whether Quick Draft is affordable;
+  - gems towards Premier;
+  - the wildcard track and the vault.
+- **Ask AI for a full plan**.
+- **Event value at your win rate**: entry, average wins, expected gems and packs back, and the % of a gem
+  entry you get back, for Quick Draft, Premier, Traditional and Sealed. Prize tables are Arena's published
+  payouts; check the event page, as they change.
+- **Your events**: entry, record and prize for each paid event, with totals.
+- **Wildcards to finish your decks**.
+
+## Collection
+
+- Unique cards and copies, wildcards, and when the collection was last read.
+- **Set completion** for the sets in Standard, by rarity (playsets and unique cards). Click a set to browse it.
+- **Wildcards to finish your decks**, and saved deck ideas.
+- **Browse cards**: the same search as the deck builder, defaulting to cards you own. Click to inspect.
+
+## Settings
+
+Turn each automatic AI trigger on or off.
+
+## Card inspector
+
+- Large image (with **Flip** for double-faced cards), rules text and every face.
+- Copies you own.
+- **You, when drawn**: your win rate in games you drew it.
+- **Opponents with it**: their win rate against you in games where they showed it.
+- 17lands rating when the set's ratings are cached.
+- Legality in Standard, Alchemy, Explorer, Historic, Timeless, Brawl and Historic Brawl.
+- Your decks that run it.
+- **+ Deck / + Sideboard** add it to the deck open in the builder; a link opens it on Scryfall.
