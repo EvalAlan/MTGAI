@@ -19,6 +19,7 @@ from .collection import Collection
 from .images import Images
 from .library import Library
 from .meta import Meta
+from .autobuild import AutoBuilder
 from .decks import Decks
 from .drafts import DraftTracker, is_limited, set_from_event
 from .economy import Economy
@@ -145,6 +146,7 @@ class App:
         self.decks = Decks(self.store, self.db, self.loc, self.stats, self.coll)
         self.images = Images(self.db)
         self.lib = Library(self.store, self.db, self.coll, self.stats)
+        self.autobuild = AutoBuilder(self.lib, self.coll, self.store)
         self.meta = Meta(self.store, self.lib, self.coll, self.stats,
                          on_update=lambda f: self.hub.publish("data", {"areas": ["meta"], "format": f}))
         self.reports: dict = {}
@@ -579,7 +581,7 @@ class App:
             rep = {"label": job.label, "status": "thinking", "started": t0, "provider": self.provider.label()}
             self.reports[job.report] = rep
             self.hub.publish("report", {"key": job.report, "report": rep})
-            system = prompts.SYSTEM + prompts.knowledge(Path(self.cfg["knowledge_dir"]))
+            system = (job.context.get("system") or prompts.SYSTEM) + prompts.knowledge(Path(self.cfg["knowledge_dir"]))
             try:
                 text = self.provider.ask(system, job.prompt, cancel=job.cancel, timeout=max(self.cfg.get("timeout", 90), 180))
                 rep.update(status="done", answer=prompts.parse_answer(text), seconds=round(time.time() - t0, 1),
@@ -588,6 +590,12 @@ class App:
                 rep.update(status="superseded")
             except Exception as e:
                 rep.update(status="error", error=str(e))
+            if rep.get("status") == "done" and job.report == "autobuild":
+                try:
+                    rep["build"] = self.autobuild.parse(rep["answer"].get("raw") or "", job.context.get("params") or {})
+                except Exception as e:
+                    log.exception("autobuild parse failed")
+                    rep["build"] = {"issues": [f"Couldn't read the deck from the answer: {e}"], "deck": None, "upgrades": []}
             if rep.get("status") == "done" and job.report.startswith(("deck:", "ideas:")):
                 try:
                     rep["checks"] = self.check_cards(rep["answer"].get("raw") or "", job.report)
@@ -652,6 +660,14 @@ class App:
             key = f"build:{arg}"
             self.submit_side(self._side_job(key, f"Deck review: {b['name']}", prompts.deck_review_prompt(ctx)))
             return key
+        if kind == "autobuild":
+            p = self.autobuild.clean(arg if isinstance(arg, dict) else {})
+            job = self._side_job("autobuild", f"AI deck build: {p['format']} {p['colors'] or 'any colors'}",
+                                 self.autobuild.prompt(p))
+            job.context = {"params": p, "system": prompts.BUILD_SYSTEM}
+            self.reports.pop("autobuild", None)
+            self.submit_side(job)
+            return "autobuild"
         if kind == "meta":
             fmt = arg or "Standard"
             v = self.meta.view(fmt)

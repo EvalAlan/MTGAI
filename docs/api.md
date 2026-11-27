@@ -16,7 +16,7 @@ bodies are JSON.
 | POST | `/api/provider` | `{"provider": "codex" \| "claude" \| "agy" \| "none"}` |
 | POST | `/api/auto` | `{"on": true}` |
 | POST | `/api/trigger` | `{"name": "attack", "on": false}` |
-| POST | `/api/report` | `{"kind": "deck" \| "economy" \| "ideas" \| "build" \| "meta", "arg": ...}`. `arg` is the deck id, format, builder deck id or meta format. Returns `{"ok", "key"}`; the answer arrives as a `report` event. |
+| POST | `/api/report` | `{"kind": "deck" \| "economy" \| "ideas" \| "build" \| "meta" \| "autobuild", "arg": ...}`. `arg` is the deck id, format, builder deck id or meta format; for `autobuild` it is `{format, colors, strategy, curve, types, focus, wildcards, sideboard}` and the report carries `build: {deck, upgrades, issues}`. Returns `{"ok", "key"}`; the answer arrives as a `report` event. |
 
 ## History, decks, economy, collection
 

@@ -880,7 +880,9 @@ function bAnalyze() {
 async function renderBuilderPage() {
   if (!B) bInit();
   const meta = await metaSets();
-  bSaved = (await getJSON("/api/builds")).builds || [];
+  const bl = await getJSON("/api/builds");
+  bSaved = bl.builds || [];
+  if (bl.autobuild && !S.reports.autobuild) S.reports.autobuild = bl.autobuild;
   if (!$("bdeck")) {
     $("p-builder").innerHTML = `<div class="grid-build"><section><h2>Find cards</h2>${browserBar("bb", BS, meta, true)}</section>
       <div><section id="bdeck"></section></div></div>`;
@@ -925,7 +927,9 @@ function renderDeckPanel() {
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
       <button id="bnew">New</button><button class="primary" id="bsave">Save</button>
       <select id="bopen"><option value="">Open saved deck… (${bSaved.length})</option>${bSaved.map((d) => `<option value="${esc(d.id)}">${esc(d.name)} · ${esc(d.format)} · ${esc(d.cards)}</option>`).join("")}</select>
-      <button id="bimport">Import</button><button id="bexport">Export to Arena</button>${B.id ? '<button id="bdel">Delete</button>' : ""}</div>
+      <button id="bimport">Import</button><button id="bexport">Export to Arena</button>${B.id ? '<button id="bdel">Delete</button>' : ""}
+      <button class="primary" id="bauto" title="Let the AI build a deck from your collection">✨ AI build</button></div>
+    ${autobuildBox()}
     <div class="tiles" style="margin-top:10px;grid-template-columns:repeat(4,1fr)">
       <div class="tile"><div class="k">Cards</div><div class="v">${count("main") + count("command")}</div><div class="s">of ${esc(a.size || 60)}</div></div>
       <div class="tile"><div class="k">Lands</div><div class="v">${esc(c.lands ?? "—")}</div></div>
@@ -948,6 +952,8 @@ function renderDeckPanel() {
   $("bsave").onclick = () => bSave().then(() => toast("Saved"));
   $("bopen").onchange = async (e) => { if (!e.target.value) return; if (bDirty && !confirm("Discard unsaved changes?")) { e.target.value = ""; return; } const d = await getJSON("/api/build?id=" + enc(e.target.value)); if (d.report) S.reports["build:" + d.id] = d.report; bSet(d, true); };
   $("bimport").onclick = importDialog;
+  $("bauto").onclick = autobuildDialog;
+  bindAutobuild(el);
   $("bexport").onclick = async () => { const r = await (await post("/api/build/export", B)).json(); exportDialog(r.text); };
   if ($("bdel")) $("bdel").onclick = async () => { if (!confirm(`Delete “${B.name}”?`)) return; await post("/api/build/delete", { id: B.id }); bSaved = (await getJSON("/api/builds")).builds || []; bSet(blankDeck(), true); };
   $("breview").onclick = async () => { await bSave(); await post("/api/report", { kind: "build", arg: B.id }); };
@@ -1097,6 +1103,78 @@ function metaDetail(d, wc) {
   </section>`;
 }
 
+// ── AI deck build ────────────────────────────────────────────────────────
+let ABP = { format: "Standard", colors: "", strategy: "any", curve: "any", types: [], focus: "", wildcards: 0, sideboard: false };
+try { ABP = { ...ABP, ...JSON.parse(localStorage.getItem("autobuild") || "{}") }; } catch (e) {}
+const ABAPPLIED = new Set();
+function autobuildDialog() {
+  const meta = cache.sets || { formats: [] };
+  ABP.format = B ? B.format : ABP.format;
+  const opt = (v, l, cur) => `<option value="${esc(v)}"${String(cur) === String(v) ? " selected" : ""}>${esc(l)}</option>`;
+  modalBox(`<h3>AI deck build</h3><div class="sub">The AI builds the best deck it can from cards you own that are legal in the format, then suggests upgrades to craft with wildcards. Takes 20-90 seconds.</div>
+    <div style="display:grid;grid-template-columns:120px 1fr;gap:10px;align-items:center;margin-top:12px">
+      <span class="sub">Format</span><select id="abfmt">${meta.formats.map((f) => opt(f.key, f.label, ABP.format)).join("")}</select>
+      <span class="sub">Colors</span><div>${[..."WUBRG"].map((c) => `<button class="cbtn ${ABP.colors.includes(c) ? "on" : ""} c-${c}" data-abcol="${c}">${c}</button>`).join(" ")} <span class="sub">none = let the AI pick</span></div>
+      <span class="sub">Strategy</span><select id="abstrat">${[["any", "Strongest available"], ["aggro", "Aggro"], ["midrange", "Midrange"], ["control", "Control"], ["tempo", "Tempo"], ["ramp", "Ramp"], ["combo", "Combo / synergy"]].map(([v, l]) => opt(v, l, ABP.strategy)).join("")}</select>
+      <span class="sub">Curve (MV)</span><select id="abcurve">${[["any", "Any"], ["low", "Low (avg ≤ 2)"], ["medium", "Medium (avg 2.5-3)"], ["high", "High (big spells welcome)"]].map(([v, l]) => opt(v, l, ABP.curve)).join("")}</select>
+      <span class="sub">Favor types</span><div>${["Creature", "Instant", "Sorcery", "Enchantment", "Artifact", "Planeswalker"].map((t) => `<label class="tog" style="display:inline-flex;margin-right:10px"><input type="checkbox" data-abtype="${t}" ${ABP.types.includes(t) ? "checked" : ""}> ${t}</label>`).join("")}</div>
+      <span class="sub">Focus</span><input type="text" id="abfocus" value="${esc(ABP.focus)}" placeholder="e.g. auras, lifegain, elves, build around Ethereal Armor">
+      <span class="sub">Wildcards</span><div><select id="abwc">${[0, 2, 4, 8, 12, 20].map((n) => opt(n, n ? `may craft up to ${n} rares/mythics` : "only cards I own", ABP.wildcards)).join("")}</select> <span class="sub">upgrades are suggested either way</span></div>
+      <span class="sub">Sideboard</span><label class="tog"><input type="checkbox" id="absb" ${ABP.sideboard ? "checked" : ""}> build a 15-card sideboard (Bo3)</label>
+    </div>
+    <div style="display:flex;gap:8px;margin-top:14px"><button class="primary" id="abgo">Build my deck</button><button id="abclose">Cancel</button></div>`);
+  for (const b of document.querySelectorAll("[data-abcol]")) b.onclick = () => b.classList.toggle("on");
+  $("abclose").onclick = () => $("modal").classList.remove("on");
+  $("abgo").onclick = async () => {
+    ABP = { format: $("abfmt").value, colors: [...document.querySelectorAll("[data-abcol].on")].map((b) => b.dataset.abcol).join(""),
+      strategy: $("abstrat").value, curve: $("abcurve").value, types: [...document.querySelectorAll("[data-abtype]:checked")].map((c) => c.dataset.abtype),
+      focus: $("abfocus").value.trim(), wildcards: +$("abwc").value, sideboard: $("absb").checked };
+    try { localStorage.setItem("autobuild", JSON.stringify(ABP)); } catch (e) {}
+    ABAPPLIED.clear();
+    S.reports.autobuild = { label: "AI deck build", status: "queued" };
+    $("modal").classList.remove("on");
+    renderDeckPanel();
+    await post("/api/report", { kind: "autobuild", arg: ABP });
+  };
+}
+function autobuildBox() {
+  const r = S.reports.autobuild;
+  if (!r) return "";
+  if (r.status === "queued" || r.status === "thinking")
+    return `<div class="report"><span class="spin"></span> <span class="sub">AI is building your deck… (20-90 s)</span></div>`;
+  if (r.status === "error") return `<div class="report"><span class="err">AI build failed: ${esc(r.error)}</span> <button data-ab="close">Dismiss</button></div>`;
+  if (r.status !== "done") return "";
+  const a = r.answer || {}, b = r.build || {}, d = b.deck;
+  const n = d ? d.main.reduce((s, x) => s + x[1], 0) + (d.command || []).reduce((s, x) => s + x[1], 0) : 0;
+  const ups = (b.upgrades || []).map((u, i) => !u.found ? `<div class="sub">${esc(u.text)} <span class="tag lost">couldn't match</span></div>` :
+    `<div class="row" style="align-items:flex-start">${cn(u.add.name, u.add.id)}<span style="flex:1;min-width:0">&nbsp;<b>+${esc(u.add.n)}</b>${(u.removes || []).length ? " for " + u.removes.map((r) => `<b>−${esc(r.n)}</b> ${cn(r.name, r.id)}`).join(", ") : ""}
+      <span class="tag ${u.craft ? "missing" : "won"}">${u.craft ? `craft ${esc(u.craft)} ${esc(u.wildcard)}` : "you own it"}</span>${u.legal === false ? '<span class="tag lost">not legal</span>' : ""}
+      ${u.why ? `<div class="sub">${esc(u.why)}</div>` : ""}</span>
+      ${d ? `<button data-ab="apply" data-i="${i}" ${ABAPPLIED.has(i) ? "disabled" : ""}>${ABAPPLIED.has(i) ? "applied" : "Apply"}</button>` : ""}</div>`).join("");
+  return `<div class="report"><div class="sub">AI deck build · ${esc(r.provider || "")} · ${esc(r.seconds ?? "")}s</div>
+    ${d ? `<div class="do">${esc(d.name)} <span class="sub" style="font-size:13px">${esc(n)} cards</span></div>` : ""}
+    ${a.do ? `<div class="row"><b>PLAN</b>${esc(a.do)}</div>` : ""}${a.why ? `<div class="row"><b>WHY</b>${esc(a.why)}</div>` : ""}
+    ${a.watch ? `<div class="row watch"><b>WATCH</b>${esc(a.watch)}</div>` : ""}${a.next ? `<div class="row next"><b>NEXT</b>${esc(a.next)}</div>` : ""}
+    ${(b.issues || []).map((x) => `<div class="sub missing">• ${esc(x)}</div>`).join("")}
+    <div style="display:flex;gap:8px;margin:8px 0;flex-wrap:wrap">${d && d.main.length ? `<button class="primary" data-ab="load">Load this deck</button>` : '<span class="err">No decklist found in the answer.</span>'}<button data-ab="again">Build another</button><button data-ab="close">Dismiss</button></div>
+    ${ups ? `<h4 style="margin:8px 0 4px;font-size:12px;color:var(--muted)">UPGRADES WITH WILDCARDS</h4><div class="dl">${ups}</div><div class="sub">Load the deck first, then Apply swaps it in the builder.</div>` : ""}</div>`;
+}
+function bindAutobuild(el) {
+  for (const btn of el.querySelectorAll("[data-ab]")) btn.onclick = () => {
+    const r = S.reports.autobuild || {}, b = r.build || {}, op = btn.dataset.ab;
+    if (op === "close") { delete S.reports.autobuild; renderDeckPanel(); }
+    else if (op === "again") autobuildDialog();
+    else if (op === "load") { if (bDirty && B.main.length && !confirm("Replace the current unsaved deck?")) return; ABAPPLIED.clear(); bSet(b.deck); toast(`Loaded “${b.deck.name}”. Save it to keep it.`); }
+    else if (op === "apply") {
+      const u = (b.upgrades || [])[+btn.dataset.i];
+      if (!u || !u.found) return;
+      bAdd(u.add.id, "main", u.add.n, { name: u.add.name });
+      for (const r of u.removes || []) bAdd(r.id, "main", -r.n);
+      ABAPPLIED.add(+btn.dataset.i); renderDeckPanel();
+    }
+  };
+}
+
 // ── economy ──────────────────────────────────────────────────────────────
 function goldChart(series) {
   if (!series || series.length < 2) return "";
@@ -1214,6 +1292,7 @@ function connect() {
       if (page === "decks" && cache.deck && m.data.key === "deck:" + selDeck) { cache.deck.report = m.data.report; renderDecksPage(); }
       else if (page === "decks" && m.data.key === window._ideas) renderDecksPage();
       else if (page === "builder" && B && m.data.key === "build:" + B.id) renderDeckPanel();
+      else if (page === "builder" && m.data.key === "autobuild") renderDeckPanel();
       else if (page === "meta" && cache.meta && m.data.key === "meta:" + cache.meta.format) { cache.meta.report = m.data.report; renderMetaPage(); }
       else if (page === "economy" && m.data.key === "economy" && cache.economy) { cache.economy.report = m.data.report; renderEconomyPage(); }
       else if (page === "collection" && m.data.status !== "thinking") load("collection", true);

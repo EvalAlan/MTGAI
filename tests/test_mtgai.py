@@ -466,6 +466,24 @@ class Builder(unittest.TestCase):
         self.lib.delete_build(b["id"])
         self.assertIsNone(self.lib.get_build(b["id"]))
 
+    def test_autobuild_parse(self):
+        from mtgai.autobuild import AutoBuilder
+        ab = AutoBuilder(self.lib, self.lib.coll, self.store)
+        p = ab.clean({"format": "Standard", "colors": "w", "strategy": "aggro", "wildcards": 99})
+        self.assertEqual((p["colors"], p["wildcards"], p["curve"]), ("W", 40, "any"))
+        text = ("NAME: Hawks\nDECK:\n4 Healer's Hawk\n4x Llanowar Elves\n1 Not A Card Qq\nUPGRADES:\n"
+                "+2 Duress (C), -1 Healer's Hawk, -1 Llanowar Elves: test\nDO: attack\nWHY: because")
+        r = ab.parse(text, p)
+        d = r["deck"]
+        self.assertEqual(d["name"], "Hawks")
+        self.assertEqual(sum(n for _, n in d["main"]), 60)  # topped up with basics
+        self.assertTrue(any("Not A Card" in x for x in r["issues"]))
+        u = r["upgrades"][0]
+        self.assertEqual((u["add"]["name"], u["add"]["n"]), ("Duress", 2))
+        self.assertEqual([x["name"] for x in u["removes"]], ["Healer's Hawk", "Llanowar Elves"])
+        loose = ab._loose_list("DO: Deck — 20 Plains; 4 each Healer's Hawk and Duress; 2 Llanowar Elves.")
+        self.assertEqual(loose, [(20, "Plains"), (4, "Healer's Hawk"), (4, "Duress"), (2, "Llanowar Elves")])
+
     def test_search(self):
         r = self.lib.search({"q": "lifelink flying", "colors": "W", "type": "Creature", "cmc": "1", "owned": ""})
         self.assertIn("Healer's Hawk", [c["name"] for c in r["cards"]])

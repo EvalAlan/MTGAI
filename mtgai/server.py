@@ -105,7 +105,7 @@ def make_handler(app):
                     elif path == "/api/sets":
                         out = {"sets": app.lib.sets(), "formats": [{"key": k, "label": l} for k, l in MAIN_FORMATS]}
                     elif path == "/api/builds":
-                        out = {"builds": app.lib.list_builds()}
+                        out = {"builds": app.lib.list_builds(), "autobuild": app.report("autobuild")}
                     elif path == "/api/build":
                         out = app.lib.get_build(qs.get("id", "")) or {"error": "no such deck"}
                         out["report"] = app.report(f"build:{qs.get('id', '')}")
@@ -214,7 +214,7 @@ def make_handler(app):
                     log.exception("build %s failed", path)
                     return self._json({"error": str(e)}, 400)
                 return self._json({"error": "unknown"}, 404)
-            elif path == "/api/report" and body.get("kind") in ("deck", "economy", "ideas", "build", "meta"):
+            elif path == "/api/report" and body.get("kind") in ("deck", "economy", "ideas", "build", "meta", "autobuild"):
                 key = app.ask_report(body["kind"], body.get("arg"))
                 return self._json({"ok": bool(key), "key": key})
             else:

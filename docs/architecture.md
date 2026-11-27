@@ -38,6 +38,7 @@ Player.log ──► logtail ──► games / drafts trackers ──► Snapsho
 | `memreader.py` | Read-only memory reader (port of Scry 2's): finds `mono-2.0-bdwgc.dll` in `/proc/<pid>/maps`, resolves `mono_get_root_domain` from its PE exports, walks assemblies → class cache → `PAPA._instance`, then follows fields by name. `read_collection()` reads the `Cards` dictionary; `read_mastery()` reads the current `ProgressionTrack`. |
 | `library.py` | One-entry-per-name index of all Arena cards, search, card inspector data, deck-builder storage, Arena-format import/export, deck analysis. |
 | `images.py` | Scryfall lookup (Arena id, then name) and local image cache. |
+| `autobuild.py` | AI deck building: ranks and caps your owned card pool for the request, writes the prompt, and parses and checks the answer (names, ownership, legality, deck size, upgrades). |
 | `meta.py` | MTGGoldfish metagame and archetype page parsing, daily cache, pricing each list in your wildcards. |
 | `prompts.py` | The system brief and the text views of a game, draft, sideboard, review, deck review, gold plan, deck ideas and meta choice. |
 | `llm.py` | Runs `codex exec` (read-only sandbox, no tools, empty working dir), `claude -p` (no tools) or `agy -p` (sandboxed, empty working dir; the brief goes at the top of the prompt because it has no system-prompt flag) as plain chat models; cancellable. |

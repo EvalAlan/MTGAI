@@ -106,6 +106,16 @@ Daily and weekly win rewards left (and their gold), open quests and unused token
 - **Export to Arena**: copies an Arena-format list to the clipboard, with a .txt download. In Arena,
   Decks → Import.
 - **Ask AI to review**, with the same card checks as the Decks tab.
+- **✨ AI build**: pick a format, colors (or let the AI choose), a strategy (aggro, midrange, control, tempo,
+  ramp, combo), a curve, card types to favor, a free-text focus ("auras", "build around Ethereal Armor") and
+  whether it may craft a few rares/mythics.
+  - The AI gets your owned, legal, on-color cards, ranked for the request (cards seen in current meta lists,
+    focus and type matches, curve fit, rarity) and capped at about 260 cards plus your lands.
+  - It also gets a list of strong cards you don't own, taken from the current meta lists.
+  - It returns a full deck plus 3-8 upgrades priced in wildcards.
+  - MTGAI checks the deck: unknown cards are dropped, copies you don't own and illegal cards are flagged, and
+    the deck is topped up or trimmed to size with basic lands.
+  - **Load this deck** puts it in the builder; **Apply** on an upgrade swaps those cards in.
 
 Unsaved work is kept in the browser, so it survives a reload.
 
