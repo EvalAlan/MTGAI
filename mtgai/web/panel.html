@@ -236,6 +236,7 @@ const num = (n) => n == null ? "—" : Number(n).toLocaleString();
 const wr = (r) => r && r.n ? `${esc(r.w)}-${esc(r.l)} <span class="sub">(${esc(r.wr)}%)</span>` : '<span class="sub">—</span>';
 const when = (ts) => { if (!ts) return ""; const d = new Date(ts); return isNaN(d) ? esc(ts) : d.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }); };
 let S = { status: {}, state: {}, advice: null, history: [], reports: {} };
+const ANON = /[?&]anon\b/.test(location.search);  // screenshot mode: hide player names
 let tick = null, page = "live", selDeck = null;
 const cache = {};
 
@@ -515,9 +516,9 @@ function renderGame(s) {
   const castable = new Set(((p || {}).options || []).filter((o) => o.grpId && o.affordable !== false && /Cast|Play/.test(o.action || "")).map((o) => o.grpId));
   let h = `<section><h2>Game · turn ${esc(s.turn)} · ${s.active === "me" ? "your turn" : "opponent's turn"} · ${esc(s.phase)} ${esc(s.step)}</h2>
     <div class="lifes">
-      <div class="life"><div class="sub">You${me.name ? " · " + esc(me.name) : ""}</div><div class="n">${esc(me.life)}</div>
+      <div class="life"><div class="sub">You${me.name && !ANON ? " · " + esc(me.name) : ""}</div><div class="n">${esc(me.life)}</div>
         <div class="sub">hand ${esc(me.hand)} · library ${esc(me.library)} · ${esc(me.open_mana)}/${esc(me.lands_total)} lands open ${colorSpan(me.open_colors)}</div></div>
-      <div class="life"><div class="sub">Opponent${opp.name ? " · " + esc(opp.name) : ""}</div><div class="n">${esc(opp.life)}</div>
+      <div class="life"><div class="sub">Opponent${opp.name && !ANON ? " · " + esc(opp.name) : ""}</div><div class="n">${esc(opp.life)}</div>
         <div class="sub">hand ${esc(opp.hand)} · library ${esc(opp.library)} · ${esc(opp.open_mana)}/${esc(opp.lands_total)} lands open ${colorSpan(opp.open_colors)}</div></div>
     </div>`;
   if (s.result) h += `<div class="do" style="margin-top:10px">${esc(s.result.join(" · "))}</div>`;

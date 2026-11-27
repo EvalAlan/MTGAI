@@ -16,6 +16,8 @@ second monitor) at **http://127.0.0.1:47380/** with:
 It only reads: Arena's log file, Arena's local card database, and (optionally) Arena's memory. It never
 clicks, types or changes anything in the game.
 
+![Live tab: advice for the current decision, castable cards outlined in green and the suggested play in gold](docs/images/live.jpg)
+
 > MTGAI is unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards.
 > Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.
 
@@ -62,6 +64,21 @@ owned, your win rate when you draw it, opponents' win rate when they show it, le
 which of your decks use it.
 
 Full guide: **[docs/features.md](docs/features.md)**.
+
+## Screenshots
+
+| | |
+| --- | --- |
+| ![Meta decks: top archetypes with meta share, cards owned and wildcards needed](docs/images/meta.jpg) | ![A meta deck in detail, missing copies dimmed](docs/images/meta-detail.jpg) |
+| **Meta decks**: archetypes priced in your wildcards | **Meta deck detail**: what you're missing |
+| ![Deck builder: card search with copies owned, deck list with curve and crafting cost](docs/images/builder.jpg) | ![Decks: record, play/draw split and the visual decklist](docs/images/decks.jpg) |
+| **Deck builder** | **Decks** |
+| ![Gold and rewards: wallet, mastery, free rewards, quests, tips and event value](docs/images/economy.jpg) | ![History: record, play/draw, mulligans, daily chart and insights](docs/images/history.jpg) |
+| **Gold & rewards** | **History** |
+| ![Card inspector: rules text, copies owned, win rates and legality](docs/images/inspector.jpg) | |
+| **Card inspector** | |
+
+Player names are hidden in these screenshots (the panel's `?anon` mode).
 
 ## Privacy in one paragraph
 
