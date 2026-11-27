@@ -406,6 +406,16 @@ META%
         self.assertEqual(parse_archetype(page), "4 Opt\n20 Island\n\nSideboard\n2 Negate\n")
 
 
+class Providers(unittest.TestCase):
+    def test_make(self):
+        from mtgai import llm
+        self.assertIsInstance(llm.make({"provider": "agy"}), llm.Antigravity)
+        a = llm.make({"provider": "agy", "agy": {"model": "claude-sonnet-4-6"}})
+        self.assertEqual(a.label(), "Antigravity claude-sonnet-4-6")
+        self.assertEqual(llm.make({"provider": "agy"}).model, "gemini-3.8-flash-low")
+        self.assertIsInstance(llm.make({"provider": "none"}), llm.DryRun)
+
+
 class Mastery(unittest.TestCase):
     def test_graph_state_from_log(self):
         st = Store(Path(tempfile.mkdtemp()) / "m.db")

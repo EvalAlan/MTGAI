@@ -10,6 +10,7 @@ provider, auto advice or triggers in the panel writes it. Any key you leave out 
   "provider": "codex",
   "codex": {"model": null, "effort": "low"},
   "claude": {"model": "sonnet"},
+  "agy": {"model": "gemini-3.8-flash-low"},
   "host": "127.0.0.1",
   "port": 47380,
   "auto": true,
@@ -27,9 +28,10 @@ provider, auto advice or triggers in the panel writes it. Any key you leave out 
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `provider` | `"codex"` | `codex`, `claude` or `none` (no AI calls). |
+| `provider` | `"codex"` | `codex`, `claude`, `agy` (Antigravity) or `none` (no AI calls). |
 | `codex.model` / `codex.effort` | `null` / `"low"` | Model and reasoning effort passed to `codex exec`. `null` = the CLI's default model. |
 | `claude.model` | `"sonnet"` | Model passed to `claude -p`. |
+| `agy.model` | `"gemini-3.8-flash-low"` | Model passed to `agy -p`; `agy models` lists them (Gemini, plus Claude and GPT-OSS models through Antigravity). The low-effort Flash model answers in about 5 s; medium and high are slower but more careful. |
 | `host` / `port` | `127.0.0.1` / `47380` | Where the panel listens. Keep `127.0.0.1` unless you know why: the panel has no login. |
 | `auto` | `true` | Ask the AI automatically at the triggers below. Off = only when you press **Ask now**. |
 | `triggers.*` | all `true` | `mulligan` (and play/draw), `main` (your main phases), `attack`, `block`, `targets`, `choices` (scry, surveil, etc.), `response` (opponent spells/attacks), `draft` (each pick), `deck` (deck build after a draft), `sealed`, `sideboard` (Bo3), `review` (after each game). |

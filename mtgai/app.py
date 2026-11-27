@@ -36,9 +36,10 @@ log = logging.getLogger("mtgai")
 ROOT = Path(__file__).resolve().parent.parent
 
 DEFAULTS = {
-    "provider": "codex",               # codex | claude | none
+    "provider": "codex",               # codex | claude | agy | none
     "codex": {"model": None, "effort": "low"},
     "claude": {"model": "sonnet"},
+    "agy": {"model": "gemini-3.8-flash-low"},  # see `agy models`
     "host": "127.0.0.1",
     "port": 47380,
     "auto": True,                      # ask the AI automatically at key decisions
@@ -71,7 +72,7 @@ def load_config(path: Path | None = None) -> dict:
 def save_config(cfg: dict, path: Path | None = None) -> None:
     p = path or CONFIG
     p.parent.mkdir(parents=True, exist_ok=True)
-    keep = {k: cfg[k] for k in ("provider", "codex", "claude", "auto", "triggers", "screenshot_output",
+    keep = {k: cfg[k] for k in ("provider", "codex", "claude", "agy", "auto", "triggers", "screenshot_output",
                                 "auto_screen_draft", "port")}
     tmp = p.with_suffix(".tmp")
     tmp.write_text(json.dumps(keep, indent=2))

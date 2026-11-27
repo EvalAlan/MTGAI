@@ -4,7 +4,7 @@ A companion app for **MTG Arena on Linux**. It runs in the background and serves
 second monitor) at **http://127.0.0.1:47380/** with:
 
 - **Live advice** at each key decision in games and drafts, from an AI you're already signed in to
-  (the Codex or Claude Code CLI; no API key), next to an instant rules-based read of the board.
+  (the Codex, Claude Code or Antigravity CLI; no API key), next to an instant rules-based read of the board.
 - **Match history and stats**: record by deck, event and opponent colors, play/draw, mulligans, insights.
 - **Your decks** with per-card win rates, matchups and missing cards.
 - **A deck builder** over every Arena card, with your collection, wildcard costs, and Arena import/export.
@@ -36,9 +36,10 @@ You need:
 3. In Arena: **Options → Account → Detailed Logs (Plugin Support)** turned on.
 4. For AI advice, one of these CLIs installed and logged in:
    - [Codex CLI](https://github.com/openai/codex) (`codex login`, uses a ChatGPT subscription), the default;
-   - [Claude Code](https://docs.anthropic.com/en/docs/claude-code) (`claude`, uses a Claude subscription).
+   - [Claude Code](https://docs.anthropic.com/en/docs/claude-code) (`claude`, uses a Claude subscription);
+   - [Google Antigravity](https://antigravity.google)'s CLI (`agy`, uses your Google account; Gemini by default).
 
-   Without either, run with `--provider none`: everything except the AI answers still works.
+   Without any of them, run with `--provider none`: everything except the AI answers still works.
 
 Optional: `grim` (Wayland screenshots) so the AI can read the pack in Premier/Traditional drafts, where Arena
 doesn't log the pack before you pick.

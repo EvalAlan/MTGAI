@@ -7,7 +7,7 @@
 | OS | Linux. Arena through Steam/Proton (app id 2141910, any Steam library) or a Wine prefix under `~/Games/*/`. Windows and macOS aren't supported (file locations and the memory reader are Linux-specific). |
 | Python | 3.12 or newer, standard library only. 3.14+ also enables the optional Scry 2 history import (needs `compression.zstd`). |
 | Arena | **Options → Account → Detailed Logs (Plugin Support)** on. Without it the log has no game or draft data. |
-| AI (optional) | `codex` (OpenAI Codex CLI, logged in with `codex login`) or `claude` (Claude Code, logged in). |
+| AI (optional) | `codex` (OpenAI Codex CLI, logged in with `codex login`), `claude` (Claude Code, logged in) or `agy` (Google Antigravity CLI, signed in). |
 | Screenshots (optional) | `grim`, for reading packs in human drafts on Wayland. |
 
 ## Run by hand
@@ -23,7 +23,7 @@ Options:
 
 | Option | Meaning |
 | --- | --- |
-| `--provider codex\|claude\|none` | Who answers (overrides the config). `none` = dry run, no AI calls. |
+| `--provider codex\|claude\|agy\|none` | Who answers (overrides the config). `none` = dry run, no AI calls. |
 | `--port N` | Panel port (default 47380). |
 | `--log FILE` | Follow a different log, e.g. a replay (see [development](development.md)). |
 | `--config FILE` | Use another config file. |
@@ -92,7 +92,7 @@ rm -rf ~/.cache/mtga-draft                                                      
 | "Waiting for MTGA's Player.log" | Arena isn't installed where MTGAI looks. Set `MTGA_PLAYER_LOG=/path/to/Player.log`. |
 | "MTGA card database not found" | Set `MTGA_CARD_DB=/path/to/Raw_CardDatabase_*.mtga` (in `MTGA_Data/Downloads/Raw`). |
 | Games or drafts never show up | Turn on **Detailed Logs** in Arena and restart Arena. |
-| AI answers are errors | Run `codex` or `claude` once in a terminal and log in. Or pick another provider in the header. |
+| AI answers are errors | Run `codex`, `claude` or `agy` once in a terminal and sign in. Or pick another provider in the header. |
 | "couldn't read the collection from Arena" | Usually Arena is still starting; it retries every 2 minutes. After an Arena update moves its internals the read fails cleanly; the rest of MTGAI keeps working. |
 | Human-draft packs aren't read | Install `grim` and set `screenshot_output` to the monitor Arena is on (`grim -l` doesn't list outputs; use `wlr-randr` or your compositor's tools). |
 | Some cards show as text, not images | They're Arena-only cards Scryfall doesn't have. |

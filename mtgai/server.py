@@ -188,7 +188,7 @@ def make_handler(app):
                 app.ask_again()
             elif path == "/api/screen":
                 app.read_screen()
-            elif path == "/api/provider" and body.get("provider") in ("codex", "claude", "none"):
+            elif path == "/api/provider" and body.get("provider") in ("codex", "claude", "agy", "none"):
                 app.set_provider(body["provider"])
             elif path == "/api/auto":
                 app.set_auto(bool(body.get("on")))

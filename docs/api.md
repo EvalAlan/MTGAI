@@ -13,7 +13,7 @@ bodies are JSON.
 | GET | `/api/state` | Status, state, advice, history and reports in one object. |
 | POST | `/api/ask` | Ask about the current spot now. |
 | POST | `/api/screen` | Screenshot Arena and read the draft pack. |
-| POST | `/api/provider` | `{"provider": "codex" \| "claude" \| "none"}` |
+| POST | `/api/provider` | `{"provider": "codex" \| "claude" \| "agy" \| "none"}` |
 | POST | `/api/auto` | `{"on": true}` |
 | POST | `/api/trigger` | `{"name": "attack", "on": false}` |
 | POST | `/api/report` | `{"kind": "deck" \| "economy" \| "ideas" \| "build" \| "meta", "arg": ...}`. `arg` is the deck id, format, builder deck id or meta format. Returns `{"ok", "key"}`; the answer arrives as a `report` event. |

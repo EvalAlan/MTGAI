@@ -1,6 +1,7 @@
-"""Ask an AI through a CLI you're already logged into (no API key): Codex (ChatGPT subscription)
-or Claude Code (Claude subscription). Both run as plain chat models: read-only sandbox, tools,
-skills, MCP and user config disabled, nothing saved. Same approach as the Forever AI Companion."""
+"""Ask an AI through a CLI you're already logged into (no API key): Codex (ChatGPT subscription),
+Claude Code (Claude subscription) or Antigravity (`agy`, Google account). They run as plain chat
+models in an empty temporary directory with sandboxing on and tools, skills and MCP disabled where
+the CLI allows it."""
 from __future__ import annotations
 
 import json
@@ -162,6 +163,40 @@ class Claude:
             return (d.get("result") or "").strip()
 
 
+class Antigravity:
+    """Google Antigravity's CLI (`agy -p`). It has no system-prompt flag, so the brief goes at the top
+    of the prompt. Runs sandboxed in an empty temp directory; images are copied in for it to read."""
+    name = "agy"
+
+    def __init__(self, cfg: dict):
+        self.bin = cfg.get("agy_bin") or shutil.which("agy") or str(Path.home() / ".local/bin/agy")
+        self.model = cfg.get("model") or "gemini-3.8-flash-low"
+
+    def label(self) -> str:
+        return f"Antigravity {self.model}"
+
+    def ask(self, system: str, user: str, image: str | None = None, cancel=None, timeout: float = 90) -> str:
+        wd = _workdir()
+        with tempfile.TemporaryDirectory(dir=wd) as td:
+            prompt = f"<instructions>\n{system}\n</instructions>\n\n"
+            if image:
+                img = Path(td) / ("screenshot" + Path(image).suffix)
+                shutil.copy(image, img)
+                prompt += f"The screenshot is the file {img.name} in the current directory. Look at it.\n\n"
+            prompt += user
+            cmd = [self.bin, f"--print={prompt}", "--output-format", "json", "--sandbox", "--disable-slash-commands",
+                   "--model", self.model, "--print-timeout", f"{int(timeout)}s"]
+            stdout, stderr, rc = _run(cmd, "", timeout + 5, cancel, Path(td))
+            try:
+                d = json.loads(stdout.strip().splitlines()[-1]) if stdout.strip() else {}
+            except ValueError:
+                d = {}
+            if d.get("status") == "SUCCESS" and d.get("response"):
+                return d["response"].strip()
+            raise LLMError(_friendly(d.get("error") or stderr.strip()[-300:] or stdout.strip()[-300:]
+                                     or f"agy exited {rc}"))
+
+
 class DryRun:
     """No AI: returns a fixed answer. For testing the pipeline without using your subscription."""
     name = "none"
@@ -186,7 +221,7 @@ def _friendly(msg: str) -> str:
     m = str(msg or "")
     low = m.lower()
     if any(k in low for k in ("401", "unauthorized", "not logged in", "please log in", "login")):
-        return "Not signed in. Run `codex login` (or `claude` for Claude) in a terminal."
+        return "Not signed in. Run `codex login`, `claude` or `agy` in a terminal and sign in."
     if any(k in low for k in ("usage limit", "rate limit", "429", "quota")):
         return "Subscription usage limit reached; try again later or switch provider."
     return m[:300]
@@ -195,4 +230,4 @@ def _friendly(msg: str) -> str:
 def make(cfg: dict):
     prov = (cfg.get("provider") or "codex").lower()
     sub = cfg.get(prov, {}) if isinstance(cfg.get(prov), dict) else {}
-    return {"codex": Codex, "claude": Claude, "none": DryRun}.get(prov, Codex)({**cfg, **sub})
+    return {"codex": Codex, "claude": Claude, "agy": Antigravity, "none": DryRun}.get(prov, Codex)({**cfg, **sub})

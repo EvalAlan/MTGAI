@@ -40,7 +40,7 @@ Player.log ──► logtail ──► games / drafts trackers ──► Snapsho
 | `images.py` | Scryfall lookup (Arena id, then name) and local image cache. |
 | `meta.py` | MTGGoldfish metagame and archetype page parsing, daily cache, pricing each list in your wildcards. |
 | `prompts.py` | The system brief and the text views of a game, draft, sideboard, review, deck review, gold plan, deck ideas and meta choice. |
-| `llm.py` | Runs `codex exec` (read-only sandbox, no tools, empty working dir) or `claude -p` (no tools) as plain chat models; cancellable. |
+| `llm.py` | Runs `codex exec` (read-only sandbox, no tools, empty working dir), `claude -p` (no tools) or `agy -p` (sandboxed, empty working dir; the brief goes at the top of the prompt because it has no system-prompt flag) as plain chat models; cancellable. |
 | `app.py` | Wires everything: the log watcher, decision triggers, a main AI lane (newest decision wins) and a side lane for reports, background threads, views for the panel. |
 | `server.py` | `ThreadingHTTPServer` on 127.0.0.1: the panel, JSON endpoints, card images, and `/events` (Server-Sent Events). |
 | `web/panel.html` | The whole UI in one file (no build step, no external scripts). |

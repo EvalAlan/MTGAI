@@ -25,7 +25,7 @@ def main() -> None:
     ap.add_argument("cmd", nargs="?", default="run", choices=["run", "state"])
     ap.add_argument("--log", help="Player.log to follow (default: auto-detect)")
     ap.add_argument("--config", help="config file (default ~/.config/mtgai/config.json)")
-    ap.add_argument("--provider", choices=["codex", "claude", "none"], help="override the AI provider")
+    ap.add_argument("--provider", choices=["codex", "claude", "agy", "none"], help="override the AI provider")
     ap.add_argument("--port", type=int)
     ap.add_argument("--open", action="store_true", help="open the panel in a browser")
     ap.add_argument("-v", "--verbose", action="store_true")
