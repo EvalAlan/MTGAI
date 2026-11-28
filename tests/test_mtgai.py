@@ -478,6 +478,16 @@ class Odds(unittest.TestCase):
         self.assertAlmostEqual(r["points"][0]["l"]["v"], 4 + 2 + 3 / 6, places=2)
 
 
+class DownloadJobs(unittest.TestCase):
+    def test_valid_jobs_and_labels(self):
+        from mtgai.downloads import Downloads
+        for j in ("meta:Historic", "ratings:TRK", "images:owned", "images:meta", "images:decks", "collection"):
+            self.assertTrue(Downloads._valid(j), j)
+            self.assertTrue(Downloads.label(j))
+        for j in ("meta:Pauper", "ratings:../x", "images:all", "rm -rf", ""):
+            self.assertFalse(Downloads._valid(j), j)
+
+
 class MetaIdentify(unittest.TestCase):
     def test_event_format(self):
         from mtgai.meta import event_format
