@@ -22,6 +22,7 @@ from .library import Library
 from .meta import Meta
 from .autobuild import AutoBuilder
 from .decks import Decks
+from .downloads import Downloads
 from .drafts import DraftSaver, DraftTracker, is_limited, set_from_event
 from .economy import Economy
 from .games import GameTracker, Snapshotter
@@ -53,6 +54,7 @@ DEFAULTS = {
     "db_path": None,                   # default ~/.local/share/mtgai/mtgai.db
     "screenshot_output": None,         # grim output Arena is on, e.g. "DP-2" (None = all outputs)
     "overlay": {"edge": "right", "width": 420, "output": None, "opacity": 0.96},  # Pop out (None output = screenshot_output); see overlay.DEFAULTS
+    "auto_update": {"meta": ["Standard"]},  # meta formats kept fresh daily in the background (Settings)
     "auto_screen_draft": True,
     "knowledge_dir": str(ROOT / "knowledge"),
     "timeout": 90,
@@ -76,7 +78,7 @@ def save_config(cfg: dict, path: Path | None = None) -> None:
     p = path or CONFIG
     p.parent.mkdir(parents=True, exist_ok=True)
     keep = {k: cfg[k] for k in ("provider", "codex", "claude", "agy", "auto", "triggers", "screenshot_output",
-                                "auto_screen_draft", "port", "overlay") if k in cfg}
+                                "auto_screen_draft", "port", "overlay", "auto_update") if k in cfg}
     tmp = p.with_suffix(".tmp")
     tmp.write_text(json.dumps(keep, indent=2))
     tmp.replace(p)
@@ -152,6 +154,7 @@ class App:
         self.meta = Meta(self.store, self.lib, self.coll, self.stats,
                          on_update=lambda f: self.hub.publish("data", {"areas": ["meta"], "format": f}))
         self.reports: dict = {}
+        self.downloads = Downloads(self)
         self.limited_pools: dict = {}  # draft key / sealed course -> (label, event, set, pool grpIds)
         self.side_q: deque = deque()
         self.side_cv = threading.Condition()
@@ -467,6 +470,11 @@ class App:
             self.next_job = job
             self.job_cv.notify()
         log.info("queued: %s", job.label)
+
+    def set_auto_update(self, meta: list) -> None:
+        from .meta import FORMATS
+        self.cfg.setdefault("auto_update", {})["meta"] = [f for f in FORMATS if f in (meta or [])]
+        save_config(self.cfg, self.config_path)
 
     def overlay(self) -> dict:
         """Pop out: open the always-on-top mini panel, or hide/show it if it's open."""
@@ -1033,6 +1041,35 @@ class App:
             self.images.save()
             log.info("card images ready for %d deck cards", len(todo))
 
+    def read_collection_now(self, pid=None) -> str:
+        """Read the collection and set mastery from Arena's memory once (read-only)."""
+        from . import memreader
+        if not self.cfg.get("read_memory", True):
+            raise RuntimeError("reading Arena's memory is turned off (read_memory: false)")
+        pid = pid or memreader.find_mtga_pid()
+        if not pid:
+            raise RuntimeError("Arena isn't running")
+        c = memreader.read_collection(pid)
+        cards = {str(k): v for k, v in c["cards"].items()}
+        if cards != (self.store.get("collection") or {}).get("cards"):
+            self.store.put("collection", {"ts": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime()), "cards": cards})
+            self.recorder.changed.add("collection")
+        self.coll.mem_checked = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime())
+        self.coll.loaded_at = 0
+        for k in ("collection", "economy", "card_usage"):
+            self.stats._cache.pop(k, None)
+        try:
+            ms = memreader.read_mastery(pid)
+            ms.pop("pid", None)
+            if {k: v for k, v in (self.store.get("mastery") or {}).items() if k != "ts"} != ms:
+                self.store.put("mastery", {**ms, "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
+                self.recorder.changed.add("economy")
+        except Exception as e:
+            log.info("couldn't read mastery from Arena: %s", e)
+        self.coll_note = f"collection read from Arena: {len(cards)} cards"
+        log.info(self.coll_note)
+        return self.coll_note
+
     def collection_poller(self) -> None:
         """Every few minutes while Arena runs, read the collection from its memory (read-only)."""
         from . import memreader
@@ -1046,26 +1083,7 @@ class App:
                         last_pid = pid
                         self.stop.wait(60)  # give Arena time to log in and load the collection
                     try:
-                        c = memreader.read_collection(pid)
-                        cards = {str(k): v for k, v in c["cards"].items()}
-                        if cards != (self.store.get("collection") or {}).get("cards"):
-                            self.store.put("collection", {"ts": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime()),
-                                                          "cards": cards})
-                            self.recorder.changed.add("collection")
-                        self.coll.mem_checked = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime())
-                        self.coll.loaded_at = 0
-                        for k in ("collection", "economy", "card_usage"):
-                            self.stats._cache.pop(k, None)
-                        try:
-                            ms = memreader.read_mastery(pid)
-                            ms.pop("pid", None)
-                            if {k: v for k, v in (self.store.get("mastery") or {}).items() if k != "ts"} != ms:
-                                self.store.put("mastery", {**ms, "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
-                                self.recorder.changed.add("economy")
-                        except Exception as e:
-                            log.info("couldn't read mastery from Arena: %s", e)
-                        self.coll_note = f"collection read from Arena: {len(cards)} cards"
-                        log.info(self.coll_note)
+                        self.read_collection_now(pid)
                     except Exception as e:
                         self.coll_note = f"couldn't read the collection from Arena: {e}"
                         log.info(self.coll_note)
@@ -1203,3 +1221,5 @@ class App:
         threading.Thread(target=self.worker, daemon=True, name="worker").start()
         threading.Thread(target=self.side_worker, daemon=True, name="side").start()
         threading.Thread(target=self.collection_poller, daemon=True, name="collection").start()
+        threading.Thread(target=self.downloads.worker, daemon=True, name="downloads").start()
+        threading.Thread(target=self.downloads.scheduler, daemon=True, name="auto-update").start()

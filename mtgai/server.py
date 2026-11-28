@@ -95,7 +95,7 @@ def make_handler(app):
                     log.exception("api %s failed", path)
                     out = {"error": str(e)}
                 self._json(out)
-            elif path in ("/api/card", "/api/search", "/api/builds", "/api/build", "/api/build/from_deck", "/api/sets", "/api/commanders"):
+            elif path in ("/api/card", "/api/search", "/api/builds", "/api/build", "/api/build/from_deck", "/api/sets", "/api/commanders", "/api/downloads"):
                 qs = {k: v[0] for k, v in parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "").items()}
                 try:
                     if path == "/api/card":
@@ -106,6 +106,8 @@ def make_handler(app):
                         out = app.lib.detail(gid) if gid else {"error": "unknown card"}
                     elif path == "/api/search":
                         out = app.lib.search(qs)
+                    elif path == "/api/downloads":
+                        out = app.downloads.view()
                     elif path == "/api/commanders":
                         out = {"commanders": app.lib.commanders(qs.get("fmt", "Brawl"))}
                     elif path == "/api/sets":
@@ -192,6 +194,14 @@ def make_handler(app):
             path = self.path.split("?", 1)[0]
             if path == "/api/ask":
                 app.ask_again()
+            elif path == "/api/downloads":
+                if body.get("stop"):
+                    app.downloads.stop_current()
+                    return self._json({"ok": True})
+                jobs = [j for j in body.get("jobs") or [] if isinstance(j, str)]
+                return self._json({"ok": True, "queued": app.downloads.submit(jobs)})
+            elif path == "/api/auto_update" and isinstance(body.get("meta"), list):
+                app.set_auto_update(body["meta"])
             elif path == "/api/overlay":
                 return self._json(app.overlay())
             elif path == "/api/screen":

@@ -25,6 +25,7 @@ Player.log ──► logtail ──► games / drafts trackers ──► Snapsho
 | `games.py` | `GameTracker` rebuilds the game from GRE messages (objects, zones, turn, players, pending decision, mulligans, opponent cards seen, Bo3 sideboarding). `Snapshotter` turns it into a plain dict: both sides, hand, stack, the decision and its options, and your library (deck list minus cards seen) with draw odds. |
 | `drafts.py` | `DraftTracker` for Quick Draft (bot) packs, human drafts (picks logged after the fact) and Sealed pools; `DraftSaver` stores each draft for replay. |
 | `analysis.py` | Instant rules-based read: pick ranking from 17lands ratings and color fit, signals and wheels; combat math, lethal and clock checks, possible opponent tricks. |
+| `downloads.py` | Settings → Data & downloads: a one-at-a-time download queue (meta decks, ratings, card images, collection read) with progress events, and the hourly check that keeps ticked meta formats fresh. |
 | `odds.py` | Hypergeometric draw odds: land drops, opening hands, mulligan keeps, recommended land counts. |
 | `ratings.py` | Downloads and caches 17lands public data per set (game-in-hand win rate, ATA, IWD). |
 | `cards.py` | Read-only access to Arena's card database: names, costs, types, text, faces, rarity. |

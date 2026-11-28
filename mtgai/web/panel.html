@@ -404,7 +404,7 @@ async function load(p, quiet) {
     else if (p === "meta") await loadMeta(quiet);
     else if (p === "economy") { cache.economy = await getJSON("/api/economy"); renderEconomyPage(); }
     else if (p === "collection") { cache.collection = await getJSON("/api/collection"); await renderCollectionPage(); }
-    else if (p === "settings") renderSettings();
+    else if (p === "settings") { renderSettings(); loadDownloads(); }
   } catch (e) { if (!quiet) $("p-" + p).innerHTML = `<div class="empty">Couldn't load: ${esc(e)}</div>`; }
 }
 
@@ -1595,7 +1595,8 @@ const TRIG = { mulligan: "Mulligan and play/draw", main: "Your main phases", att
   sealed: "Sealed deck build", sideboard: "Bo3 sideboarding", review: "Post-game review" };
 function renderSettings() {
   const st = S.status || {}, t = st.triggers || {};
-  $("p-settings").innerHTML = `<div class="grid2"><section><h2>Ask automatically at</h2>${Object.entries(TRIG).map(([k, label]) =>
+  if (!$("setmain")) $("p-settings").innerHTML = `<div id="setmain"></div><div id="dlbox"><section><h2>Data &amp; downloads</h2><div class="empty">Loading…</div></section></div>`;
+  $("setmain").innerHTML = `<div class="grid2"><section><h2>Ask automatically at</h2>${Object.entries(TRIG).map(([k, label]) =>
     `<label class="tog" style="padding:4px 0"><input type="checkbox" data-trig="${k}" ${t[k] ? "checked" : ""}> ${esc(label)}</label>`).join("")}
     <div class="sub" style="margin-top:8px">The newest decision replaces an unfinished answer. Reports (deck review, gold plan, deck ideas) run separately.</div></section>
     <section><h2>About</h2><div class="sub">Reads MTGA's Player.log (read-only) and asks the AI you're signed in to (${esc(st.provider_label || st.provider || "")}).
@@ -1604,6 +1605,62 @@ function renderSettings() {
     <div class="sub" style="margin-top:8px;overflow-wrap:anywhere">Log: ${esc(st.log || "not found")}</div></section></div>`;
   for (const cb of document.querySelectorAll("[data-trig]")) cb.onchange = (e) => post("/api/trigger", { name: cb.dataset.trig, on: e.target.checked });
 }
+
+// ── settings: data & downloads ───────────────────────────────────────────
+let dlTimer = null;
+async function loadDownloads() { try { cache.dl = await getJSON("/api/downloads"); renderDownloads(); } catch (e) {} }
+const ago = (sec) => { if (!sec) return "never"; const s = Date.now() / 1000 - sec; return s < 90 ? "just now" : s < 5400 ? Math.round(s / 60) + " min ago" : s < 129600 ? Math.round(s / 3600) + " h ago" : Math.round(s / 86400) + " days ago"; };
+function renderDownloads() {
+  const box = $("dlbox"), v = cache.dl;
+  if (!box || !v) return;
+  const cur = v.current, q = v.queue || [], last = v.last || {};
+  const busy = (job) => (cur && cur.job === job) || q.includes(job);
+  const btn = (job, label) => `<button data-dl="${esc(job)}" ${busy(job) ? "disabled" : ""}>${busy(job) ? (cur && cur.job === job ? "Updating…" : "Queued") : esc(label)}</button>`;
+  const note = (job) => last[job] ? `<span class="sub ${last[job].ok ? "" : "err"}"> ${esc(last[job].note)}</span>` : "";
+  const pct = cur && cur.total ? Math.round(100 * cur.done / cur.total) : null;
+  const all = [...v.meta.map((m) => "meta:" + m.format), ...v.ratings.filter((r) => r.cached).map((r) => "ratings:" + r.set), "images:decks", "images:meta", "collection"];
+  let h = `<section><h2>Data &amp; downloads</h2>
+    <div class="sub">Download everything ahead of time so the tabs open without waiting. One download runs at a time, politely spaced for the free sites they come from.</div>
+    <div style="display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap"><button class="primary" data-dlall='${esc(JSON.stringify(all))}'>Update everything</button>
+      ${cur ? `<span><span class="spin"></span> ${esc(cur.label)}${cur.total ? ` · ${esc(cur.done)} of ${esc(cur.total)}` : ""}${cur.note ? ` · <span class="sub">${esc(cur.note)}</span>` : ""}</span><button data-dlstop>Stop</button>` : '<span class="sub">Nothing downloading.</span>'}
+      ${q.length ? `<span class="sub">then ${esc(q.length)} more queued</span>` : ""}</div>
+    ${pct != null ? `<div class="bar" style="margin-top:6px"><div style="width:${pct}%"></div></div>` : ""}
+    <div class="grid2" style="margin-top:12px"><div>
+      <h2>Meta decks <span class="sub">(MTGGoldfish, about 1 min per format)</span></h2>
+      <table><tr><th>Format</th><th>Updated</th><th class="num">Decks</th><th>Keep fresh daily</th><th></th></tr>${v.meta.map((m) =>
+        `<tr><td>${esc(m.format)}</td><td class="sub">${m.busy ? esc(m.busy) : ago(m.fetched)}${m.error ? ` <span class="err">${esc(m.error)}</span>` : ""}</td><td class="num">${esc(m.decks || "—")}</td>
+         <td><input type="checkbox" data-auto="${esc(m.format)}" ${v.auto_meta.includes(m.format) ? "checked" : ""}></td><td>${btn("meta:" + m.format, m.fetched ? "Update" : "Download")}</td></tr>`).join("")}</table>
+      <div class="sub" style="margin-top:4px">Ticked formats update in the background once a day, so Meta decks and opponent-deck naming are always ready.</div>
+      <h2 style="margin-top:14px">17lands draft ratings</h2>
+      <table><tr><th>Set</th><th>Status</th><th>Downloaded</th><th></th></tr>${v.ratings.map((r) =>
+        `<tr><td>${esc(r.set)}</td><td class="sub">${esc(r.status)}</td><td class="sub">${r.at ? ago(r.at) : "—"}</td><td>${btn("ratings:" + r.set, r.cached ? "Update" : "Download")}${note("ratings:" + r.set)}</td></tr>`).join("")}</table>
+      <div class="sub" style="margin-top:4px">Newest Standard sets first. Ratings for new sets fill in as people draft them; MTGAI re-downloads those daily on its own.</div>
+    </div><div>
+      <h2>Card images <span class="sub">(Scryfall)</span></h2>
+      <div>${esc(v.images.cards)} cards cached · ${esc(v.images.mb)} MB</div>
+      <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px">
+        <div>${btn("images:decks", "Your decks' cards")}${note("images:decks")}</div>
+        <div>${btn("images:meta", "Cards in the meta decks")}${note("images:meta")}</div>
+        <div>${btn("images:owned", "Every card you own")} <span class="sub">thousands of cards: about 85 KB each and 10+ minutes the first time</span>${note("images:owned")}</div></div>
+      <h2 style="margin-top:14px">Collection</h2>
+      <div>${v.collection.cards ? esc(v.collection.cards) + " cards" : "not read yet"} · read ${v.collection.read_at ? when(v.collection.read_at + (v.collection.read_at.endsWith("Z") ? "" : "Z")) : "never"}</div>
+      <div class="sub">${esc(v.collection.note || "")}</div>
+      <div style="margin-top:6px">${btn("collection", "Read from Arena now")}${note("collection")} <span class="sub">Arena must be running; it's also read every 5 minutes.</span></div>
+    </div></div></section>`;
+  box.innerHTML = h;
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-dl],[data-dlall],[data-dlstop]");
+  if (!b) return;
+  if (b.dataset.dlstop !== undefined) await post("/api/downloads", { stop: true });
+  else await post("/api/downloads", { jobs: b.dataset.dl ? [b.dataset.dl] : JSON.parse(b.dataset.dlall) });
+  loadDownloads();
+});
+document.addEventListener("change", (e) => {
+  const c = e.target.closest("[data-auto]");
+  if (!c) return;
+  post("/api/auto_update", { meta: [...document.querySelectorAll("[data-auto]:checked")].map((x) => x.dataset.auto) });
+});
 
 // ── live updates ─────────────────────────────────────────────────────────
 let dataTimer = null;
@@ -1614,6 +1671,7 @@ function connect() {
     if (m.kind === "full") { S = m.data; S.reports = S.reports || {}; renderStatus(); renderContext(); renderAdvice(); renderHistory(); }
     else if (m.kind === "state") { S.state = m.data; renderContext(); }
     else if (m.kind === "status") { S.status = m.data; renderStatus(); }
+    else if (m.kind === "downloads") { if (page === "settings") { clearTimeout(dlTimer); dlTimer = setTimeout(loadDownloads, 400); } }
     else if (m.kind === "advice") { S.advice = m.data.advice; S.history = m.data.history; renderAdvice(); renderHistory(); renderContext(); }
     else if (m.kind === "report") {
       S.reports[m.data.key] = m.data.report;

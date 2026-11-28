@@ -78,6 +78,7 @@ class Meta:
         self.on_update = on_update
         self._busy: dict[str, str] = {}  # format -> progress text
         self._errors: dict[str, str] = {}
+        self._err_at: dict[str, float] = {}  # format -> last failure; automatic retries wait an hour
         self._lock = threading.Lock()
         self._idx: dict[str, tuple] = {}  # format -> (fetched, index) for identify()
 
@@ -89,6 +90,8 @@ class Meta:
         cached = self.s.get(f"meta:{fmt}")
         if not force and cached and time.time() - cached.get("fetched", 0) < MAX_AGE:
             return False
+        if not force and time.time() - self._err_at.get(fmt, 0) < 3600:
+            return False  # failed recently: don't hammer the site on every page view
         with self._lock:
             if fmt in self._busy:
                 return False
@@ -100,9 +103,12 @@ class Meta:
         slug = FORMATS[fmt][0]
         try:
             self._busy[fmt] = "reading the metagame page"
-            arch = [a for a in parse_metagame(_get(f"{SITE}/metagame/{slug}/full")) if a["meta"] is not None][:TOP_N]
+            page = _get(f"{SITE}/metagame/{slug}/full")
+            arch = [a for a in parse_metagame(page) if a["meta"] is not None][:TOP_N]
             if not arch:
-                raise RuntimeError("no archetypes found (the page layout may have changed)")
+                page_ok = "metagame-list-full" in page or "Metagame" in page
+                raise RuntimeError("MTGGoldfish lists no recent tournament decks for this format" if page_ok
+                                   else "no archetypes found (the page layout may have changed)")
             old = {d["id"]: d for d in (self.s.get(f"meta:{fmt}") or {}).get("decks", [])}
             for i, a in enumerate(arch):
                 self._busy[fmt] = f"reading deck {i + 1} of {len(arch)}"
@@ -116,10 +122,12 @@ class Meta:
                     a["list"] = old[a["id"]].get("list")
             self.s.put(f"meta:{fmt}", {"fetched": time.time(), "at": now_iso(), "decks": arch})
             self._errors.pop(fmt, None)
+            self._err_at.pop(fmt, None)
             log.info("meta %s: %d archetypes", fmt, len(arch))
         except Exception as e:
             log.warning("meta %s failed: %s", fmt, e)
             self._errors[fmt] = str(e)
+            self._err_at[fmt] = time.time()
         finally:
             self._busy.pop(fmt, None)
             if self.on_update:

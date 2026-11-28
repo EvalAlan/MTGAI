@@ -240,7 +240,15 @@ Unsaved work is kept in the browser, so it survives a reload.
 
 ## Settings
 
-Turn each automatic AI trigger on or off.
+- Turn each automatic AI trigger on or off.
+- **Data & downloads**: fetch everything ahead of time so the tabs open without waiting. One download runs at a time,
+  with progress and **Stop**; **Update everything** queues them all.
+  - **Meta decks** per format: when each was last updated, **Update**, and **Keep fresh daily** (ticked formats
+    update in the background once a day). MTGGoldfish only lists tournament results, so formats with few
+    recent paper/MTGO tournaments (often Historic, Alchemy, Timeless) can come back empty; the reason is shown.
+  - **17lands draft ratings**: the newest Standard sets and every cached set, with when they were downloaded.
+  - **Card images**: pre-download pictures for your decks' cards, the meta decks' cards, or every card you own.
+  - **Collection**: read it from Arena now instead of waiting for the 5-minute read.
 
 ## Card inspector
 

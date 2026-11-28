@@ -242,6 +242,17 @@ class Ratings:
             return f"no 17lands ratings for {s}"
         return "no ratings"
 
+    def refresh(self, set_code: str) -> bool:
+        """Download a set's ratings again now (Settings → Data & downloads). False if one is already running."""
+        s = set_code.upper()
+        with self._lock:
+            if s in self._building:
+                return False
+            self._building.add(s)
+            self._failed.pop(s, None)
+        threading.Thread(target=self._build, args=(s,), daemon=True, name=f"ratings-{s}").start()
+        return True
+
     def _build(self, s: str) -> None:
         try:
             data = build(s)
