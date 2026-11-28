@@ -13,7 +13,8 @@ from .collection import BASIC_NAMES, Collection, curve, legal
 from .store import Store, jdump, jload, now_iso
 
 MAIN_FORMATS = [("Standard", "Standard"), ("Alchemy", "Alchemy"), ("Explorer", "Explorer"), ("Historic", "Historic"),
-                ("Timeless", "Timeless"), ("Brawl", "Brawl"), ("HistoricBrawlRanked", "Historic Brawl")]
+                ("Timeless", "Timeless"), ("Brawl", "Brawl"), ("HistoricBrawlRanked", "Historic Brawl"),
+                ("Limited", "Limited (draft/sealed)")]
 TYPES = ("Creature", "Planeswalker", "Battle", "Instant", "Sorcery", "Enchantment", "Artifact", "Land")
 LINE = re.compile(r"^\s*(\d+)\s*x?\s+(.+?)(?:\s+\(([A-Za-z0-9_]+)\)(?:\s+(\S+))?)?\s*$")
 SECTIONS = {"deck": "main", "main": "main", "maindeck": "main", "sideboard": "side", "side": "side",
@@ -256,7 +257,8 @@ class Library:
         main, side, cmd = expand(d.get("main")), expand(d.get("side")), expand(d.get("command"))
         names = Counter(self.db.card(g)["name"] for g in main + side + cmd)
         brawl = "Brawl" in (d.get("format") or "")
-        limit = 1 if brawl else 4
+        limited = d.get("format") == "Limited"
+        limit = 99 if limited else (1 if brawl else 4)
         any_number = lambda n: "any number of cards named" in (self.by_name(n) or {}).get("text", "")
         too_many = [n for n, k in names.items() if k > limit and norm(n) not in BASIC_NAMES and not any_number(n)]
         cards = {}
@@ -268,7 +270,7 @@ class Library:
                 "illegal": legal(self.db, main + side + cmd, fm) if fm else [],
                 "missing": self.coll.missing(main + side + cmd) if self.coll.available else None,
                 "too_many": too_many, "cards": cards, "brawl": brawl,
-                "size": 100 if d.get("format") == "HistoricBrawlRanked" else 60}
+                "size": 40 if limited else (100 if d.get("format") == "HistoricBrawlRanked" else 60)}
 
     # ── import / export ──────────────────────────────────────────────────────
     def parse(self, text: str) -> dict:

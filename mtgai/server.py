@@ -214,7 +214,7 @@ def make_handler(app):
                     log.exception("build %s failed", path)
                     return self._json({"error": str(e)}, 400)
                 return self._json({"error": "unknown"}, 404)
-            elif path == "/api/report" and body.get("kind") in ("deck", "economy", "ideas", "build", "meta", "autobuild"):
+            elif path == "/api/report" and body.get("kind") in ("deck", "economy", "ideas", "build", "meta", "autobuild", "limited"):
                 key = app.ask_report(body["kind"], body.get("arg"))
                 return self._json({"ok": bool(key), "key": key})
             else:

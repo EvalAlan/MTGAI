@@ -41,7 +41,8 @@ class AutoBuilder:
                                                                       "Artifact", "Planeswalker", "Battle")][:6],
                "focus": str(p.get("focus") or "")[:200],
                "wildcards": max(0, min(40, int(p.get("wildcards") or 0))),
-               "sideboard": bool(p.get("sideboard"))}
+               "sideboard": bool(p.get("sideboard")),
+               "splash": bool(p.get("splash", True))}
         return out
 
     def _meta_counts(self, fmt_key: str) -> Counter:
@@ -178,6 +179,51 @@ WATCH: <weaknesses and bad matchups>
 NEXT: <what to craft first and why>""")
         return "\n".join(L)
 
+    def limited_prompt(self, p: dict, pool: list[int], ratings: dict | None, event: str, ratings_status: str) -> str:
+        """A 40-card Limited deck from a draft or sealed pool (17lands win rates included when known)."""
+        from .ratings import rate
+        cnt = Counter(pool)
+        rows = []
+        for g, n in cnt.items():
+            c = self.lib.db.card(g)
+            r = rate(c, ratings) if ratings else {}
+            t = re.sub(r"\s+", " ", c["text"])
+            t = t if len(t) <= 140 else t[:139] + "…"
+            bits = [f"{n}x {c['name']}", c["cost"] or "-", c["type"]]
+            if c["pt"]:
+                bits.append(c["pt"])
+            bits.append(c["rarity"])
+            if r.get("gih_wr"):
+                bits.append(f"GIH {r['gih_wr']}")
+            rows.append((-(r.get("gih_wr") or 0), " | ".join(bits) + (f" | {t}" if t else "")))
+        rows.sort()
+        L = [f"Build the best 40-card Limited deck for {event} from this pool (only these cards, never more copies "
+             "than listed, plus any number of basic lands).",
+             f"Colors: {p['colors'] or 'your choice: the two strongest, deepest colors'}."
+             + (" A light splash is fine if the payoff is worth it and there's fixing." if p.get("splash") else " No splash."),
+             f"Strategy: {STRATEGIES[p['strategy']]}."]
+        if CURVES[p["curve"]]:
+            L.append(f"Curve: {CURVES[p['curve']]}.")
+        if p["types"]:
+            L.append(f"Favor these card types: {', '.join(p['types'])}.")
+        if p["focus"]:
+            L.append(f"Focus: {p['focus']}")
+        L.append("Usually 17 lands (16 with a very low curve) and about 15-17 creatures. "
+                 f"Ratings: {ratings_status}. GIH = 17lands win rate when the card is in hand (higher is better).")
+        L.append("\nPOOL (count | cost | type | P/T | rarity | GIH | text):")
+        L += [r for _, r in rows]
+        L.append("""
+Answer in exactly this layout:
+NAME: <short deck name>
+DECK:
+<count> <Card Name>
+... (40 cards including basic lands, e.g. "9 Forest")
+DO: colors and game plan in one sentence
+WHY: the key cards and why these colors
+WATCH: weak spots and what beats this deck
+NEXT: the best sideboard swaps for Bo3 or bad matchups""")
+        return "\n".join(L)
+
     # ── answer ───────────────────────────────────────────────────────────────
     def _resolve(self, name: str):
         e = self.lib.by_name(name)
@@ -186,7 +232,9 @@ NEXT: <what to craft first and why>""")
             e = self.lib.by_name(c["name"]) if c else None
         return e
 
-    def parse(self, text: str, p: dict) -> dict:
+    def parse(self, text: str, p: dict, pool: list[int] | None = None) -> dict:
+        """Read the AI's deck. With `pool` (Limited), copies are checked against the pool, the size is 40 and the
+        rest of the pool becomes the sideboard."""
         sec, name = None, None
         lists = {"DECK": [], "SIDEBOARD": [], "COMMANDER": []}
         up_lines = []
@@ -230,7 +278,8 @@ NEXT: <what to craft first and why>""")
         if unknown:
             issues.append("Dropped cards that don't exist on Arena: " + ", ".join(unknown[:8]))
         # Owned and legal?
-        fm = self.lib.fmt(p["format"])
+        fm = None if pool is not None else self.lib.fmt(p["format"])
+        pool_names = Counter(norm(self.lib.db.card(g)["name"]) for g in (pool or []))
         over, illegal = [], []
         crafted = 0
         for zone in ("main", "command", "side"):
@@ -241,27 +290,48 @@ NEXT: <what to craft first and why>""")
                 e = self.lib.by_name(c["name"]) or {}
                 if e and not self.lib.is_legal(e, fm):
                     illegal.append(c["name"])
-                own = self.coll.owned(c["name"]) if self.coll.available else n
+                if pool is not None:
+                    own = pool_names.get(norm(c["name"]), 0)
+                else:
+                    own = self.coll.owned(c["name"]) if self.coll.available else n
                 if n > own and zone != "side":
                     over.append(f"{n}× {c['name']} (own {own})")
                     crafted += n - own
         if illegal:
             issues.append(f"Not legal in {p['format']}: " + ", ".join(sorted(set(illegal))))
         if over:
-            issues.append(("Uses cards you'd need to craft: " if p["wildcards"] else "Uses more copies than you own: ")
-                          + ", ".join(over[:10]))
+            lead = ("Uses cards that aren't in your pool: " if pool is not None else
+                    "Uses cards you'd need to craft: " if p["wildcards"] else "Uses more copies than you own: ")
+            issues.append(lead + ", ".join(over[:10]))
         # Deck size: top up or trim with basics.
-        size = 100 if p["format"] == "HistoricBrawlRanked" else 60
+        size = 40 if pool is not None else (100 if p["format"] == "HistoricBrawlRanked" else 60)
         total = sum(zones["main"].values()) + sum(zones["command"].values())
         if zones["main"] and total != size:
             fixed = self._fix_size(zones["main"], size - total, p["colors"])
             if fixed:
                 issues.append(fixed)
-        deck = {"id": None, "name": (name or "AI deck")[:80], "format": p["format"],
+        if pool is not None:  # the rest of the pool is the sideboard
+            left = Counter(pool)
+            for g, n in zones["main"].items():
+                nm = norm(self.lib.db.card(g)["name"])
+                for pg in [x for x in left if norm(self.lib.db.card(x)["name"]) == nm]:
+                    take = min(n, left[pg])
+                    left[pg] -= take
+                    n -= take
+            zones["side"] = Counter({g: n for g, n in left.items() if n > 0})
+        deck = {"id": None, "name": (name or "AI deck")[:80], "format": "Limited" if pool is not None else p["format"],
                 "main": [[g, n] for g, n in zones["main"].items()], "side": [[g, n] for g, n in zones["side"].items()],
                 "command": [[g, n] for g, n in zones["command"].items()], "notes": "", "source": "ai"}
-        return {"deck": deck, "issues": issues, "upgrades": self._upgrades(up_lines, fm), "params": p,
-                "crafted": crafted}
+        from .collection import curve
+        main_ids = [g for g, n in zones["main"].items() for _ in range(n)]
+        info = {}
+        for z in ("main", "side", "command"):
+            for g in zones[z]:
+                c = self.lib.db.card(g)
+                info[str(g)] = {"name": c["name"], "type": c["type"], "cmc": c["cmc"], "cost": c["cost"], "rarity": c["rarity"]}
+        return {"deck": deck, "issues": issues, "upgrades": [] if pool is not None else self._upgrades(up_lines, fm),
+                "params": p, "crafted": crafted, "curve": curve(self.lib.db, main_ids) if main_ids else None,
+                "cards": info}
 
     @staticmethod
     def _loose_list(text: str) -> list[tuple[int, str]]:

@@ -150,6 +150,7 @@ class App:
         self.meta = Meta(self.store, self.lib, self.coll, self.stats,
                          on_update=lambda f: self.hub.publish("data", {"areas": ["meta"], "format": f}))
         self.reports: dict = {}
+        self.limited_pools: dict = {}  # draft key / sealed course -> (label, event, set, pool grpIds)
         self.side_q: deque = deque()
         self.side_cv = threading.Condition()
         self.backfill_note = None
@@ -263,8 +264,11 @@ class App:
                 state["sideboard"] = self.sideboard_view(sb)
             sealed = self.drafts.sealed
             if sealed:
+                bk = f"limited:{sealed['course']}"
+                self.limited_pools[sealed["course"]] = ("Sealed deck build", sealed["event"], sealed["set"], list(sealed["pool"]))
                 state["sealed"] = {"event": sealed["event"], "set": sealed["set"], "course": sealed["course"],
-                                   "pool": [self.db.card(x)["name"] for x in sealed["pool"]]}
+                                   "pool": [self.db.card(x)["name"] for x in sealed["pool"]],
+                                   "pool_ids": list(sealed["pool"]), "build_key": bk, "build": self.report(bk)}
             state["account"] = self.account()
             self.state = state
             if self.live and self.cfg.get("auto"):
@@ -296,7 +300,10 @@ class App:
                "complete": d.complete, "pool": [self.db.card(x)["name"] for x in pool],
                "pool_summary": analysis.pool_summary(self.db, pool, ratings),
                "ratings_status": self.ratings.status(d.set), "next": d.next_pick(), "pack": None, "pick": None,
-               "source": None, "analysis": None, "key": d.key}
+               "source": None, "analysis": None, "key": d.key, "pool_ids": list(pool),
+               "build_key": f"limited:{d.key}", "build": self.report(f"limited:{d.key}") if d.complete else None}
+        if d.complete and pool:
+            self.limited_pools[d.key] = ("Deck build", d.event, d.set, list(pool))
         if live:
             pk, pi, cards, src = live
             out.update(pack=pk, pick=pi, source=src,
@@ -349,16 +356,19 @@ class App:
         if key in self.done_keys:
             return
         self.done_keys.add(key)
-        ratings = self.ratings.get(sealed["set"])
-        lines = []
-        for gid in sealed["pool"]:
-            c = self.db.card(gid)
-            r = rate(c, ratings)
-            lines.append(f"{c['name']} {c['cost']} [{c['rarity']}] {c['type']} {c['pt']}"
-                         + (f" GIH {r['gih_wr']}" if r.get("gih_wr") else "") + f" :: {c['text'][:160]}")
-        self.submit(Job(key, "deck", "Sealed deck build",
-                        prompts.deck_prompt(sealed["event"], lines, self.ratings.status(sealed["set"]))
-                        .replace("The draft is over.", "Sealed pool (6 packs).")))
+        self.limited_job(sealed["course"], "Sealed deck build", sealed["event"], sealed["set"], sealed["pool"], done_key=key)
+
+    def limited_job(self, ident: str, label: str, event: str, set_code: str | None, pool: list[int],
+                    params: dict | None = None, done_key=None) -> str:
+        """Build a 40-card deck from a draft or sealed pool (AI, checked against the pool)."""
+        p = self.autobuild.clean({**(params or {}), "format": "Limited"})
+        prompt = self.autobuild.limited_prompt(p, list(pool), self.ratings.get(set_code), event,
+                                               self.ratings.status(set_code))
+        rk = f"limited:{ident}"
+        self.limited_pools[ident] = (label, event, set_code, list(pool))
+        self.submit(Job(done_key or ("limited", ident, time.time()), "deck", label, prompt,
+                        context={"limited": True, "report": rk, "params": p, "pool": list(pool)}))
+        return rk
 
     def game_trigger(self, s: dict):
         p = s.get("pending")
@@ -412,14 +422,7 @@ class App:
             key = ("deck", d.key)
             if key not in self.done_keys:
                 self.done_keys.add(key)
-                ratings = self.ratings.get(d.set)
-                lines = []
-                for gid in d.pool():
-                    c = self.db.card(gid)
-                    r = rate(c, ratings)
-                    lines.append(f"{c['name']} {c['cost']} [{c['rarity']}] {c['type']} {c['pt']}"
-                                 + (f" GIH {r['gih_wr']}" if r.get("gih_wr") else "") + f" :: {c['text'][:160]}")
-                self.submit(Job(key, "deck", "Deck build", prompts.deck_prompt(d.event, lines, view["ratings_status"])))
+                self.limited_job(d.key, "Deck build", d.event, d.set, view["pool_ids"], done_key=key)
         elif not d.complete and d.kind == "human" and not view["analysis"] and self.cfg.get("auto_screen_draft"):
             key = ("screen", d.key, *view["next"])
             if key not in self.done_keys:
@@ -482,7 +485,10 @@ class App:
         adv = {"label": job.label, "kind": job.kind, "status": "thinking", "started": t0, "provider":
                self.provider.label(), "context": job.context}
         self.set_advice(adv)
-        system = prompts.SYSTEM + prompts.knowledge(Path(self.cfg["knowledge_dir"]))
+        limited = job.context.get("limited")
+        system = (prompts.BUILD_SYSTEM if limited else prompts.SYSTEM) + prompts.knowledge(Path(self.cfg["knowledge_dir"]))
+        if limited:
+            self._limited_report(job, {"label": job.label, "status": "thinking", "started": t0})
         try:
             if job.kind == "screen":
                 self.screen_job(job, adv)
@@ -496,6 +502,24 @@ class App:
             adv.update(status="error", error=str(e), seconds=round(time.time() - t0, 1))
         self.set_advice(adv, final=True)
         self._log_advice(job, adv)
+        if limited:
+            rep = {k: adv.get(k) for k in ("label", "status", "answer", "seconds", "provider", "error")}
+            rep["at"] = time.strftime("%Y-%m-%d %H:%M")
+            if adv.get("status") == "done":
+                try:
+                    rep["build"] = self.autobuild.parse((adv.get("answer") or {}).get("raw") or "",
+                                                        job.context.get("params") or {}, job.context.get("pool") or [])
+                except Exception as e:
+                    log.exception("limited build parse failed")
+                    rep["build"] = {"issues": [f"Couldn't read the deck from the answer: {e}"], "deck": None}
+            self._limited_report(job, rep)
+
+    def _limited_report(self, job: Job, rep: dict) -> None:
+        key = job.context["report"]
+        self.reports[key] = rep
+        if rep.get("status") != "thinking":
+            self.store.put(f"report:{key}", rep)
+        self.hub.publish("report", {"key": key, "report": rep})
 
     def screen_job(self, job: Job, adv: dict) -> None:
         """Human drafts: screenshot Arena, have the AI read the card names, then rank and advise."""
@@ -660,6 +684,13 @@ class App:
             key = f"build:{arg}"
             self.submit_side(self._side_job(key, f"Deck review: {b['name']}", prompts.deck_review_prompt(ctx)))
             return key
+        if kind == "limited":
+            a = arg if isinstance(arg, dict) else {}
+            src = self.limited_pools.get(str(a.get("ident")))
+            if not src:
+                return None
+            label, event, set_code, pool = src
+            return self.limited_job(str(a.get("ident")), label, event, set_code, pool, params=a)
         if kind == "autobuild":
             p = self.autobuild.clean(arg if isinstance(arg, dict) else {})
             job = self._side_job("autobuild", f"AI deck build: {p['format']} {p['colors'] or 'any colors'}",

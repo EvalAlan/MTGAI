@@ -606,6 +606,7 @@ function renderDraft(d) {
     h += `<div class="empty" style="margin-top:10px">This pack isn't in the log yet${d.kind === "human pod" ? " (human drafts log packs only after you pick). Press “Read pack” or wait for the auto screenshot." : "."}</div>`;
   }
   h += `</section>`;
+  if (d.complete) h += limitedBuildBox(d, d.key);
   if (d.pool.length) h += `<section><h2>Your picks</h2>${imgsOn ? `<div class="crow">${d.pool.map((n) => cardImg({ name: n }, { w: 84 })).join("")}</div>` : `<div class="sub">${cnList(d.pool)}</div>`}</section>`;
   return h;
 }
@@ -623,7 +624,7 @@ function renderSideboard(sb) {
     ${sb.opp_cards.length ? `<div class="sub" style="margin-top:10px">Opponent showed</div>${nameChips(sb.opp_cards)}` : ""}</section>`;
 }
 function renderSealed(se) {
-  return `<section><h2>Sealed pool · ${esc(se.event)}</h2><div class="sub">${esc(se.pool.length)} cards. The deck-build advice appears above.</div>
+  return limitedBuildBox(se, se.course) + `<section><h2>Sealed pool · ${esc(se.event)}</h2><div class="sub">${esc(se.pool.length)} cards.</div>
     <div style="margin-top:6px">${nameChips(se.pool)}</div></section>`;
 }
 
@@ -1175,6 +1176,69 @@ function bindAutobuild(el) {
   };
 }
 
+// ── Limited (draft / sealed) AI deck build ───────────────────────────────
+function limitedBuildBox(v, ident) {
+  const r = S.reports[v.build_key] || v.build;
+  let h = `<section><h2>AI deck build</h2>`;
+  if (!r) return h + `<div class="sub">No deck built yet.</div><div style="margin-top:8px"><button class="primary" data-lim="${esc(ident)}" data-limnow>✨ Build my deck</button></div></section>`;
+  if (r.status === "thinking" || r.status === "queued")
+    return h + `<div><span class="spin"></span> <span class="sub">Building your 40-card deck from the pool… (10-60 s; the plan appears in Advice above)</span></div></section>`;
+  if (r.status !== "done") return h + `<div class="err">${esc(r.error || r.status)}</div><div style="margin-top:8px"><button data-lim="${esc(ident)}" data-limnow>Try again</button></div></section>`;
+  const b = r.build || {}, d = b.deck, info = b.cards || {};
+  if (!d || !d.main.length) return h + `<div class="err">No decklist found in the answer.</div>${(b.issues || []).map((x) => `<div class="sub missing">• ${esc(x)}</div>`).join("")}<div style="margin-top:8px"><button data-lim="${esc(ident)}">Try again</button></div></section>`;
+  const a = r.answer || {};
+  const card = (g) => ({ id: +g, ...(info[g] || { name: "", type: "", cmc: 0 }) });
+  const groups = {};
+  for (const [g, n] of d.main) { const c = card(g); const k = /Land/.test(c.type) && !/Creature/.test(c.type) ? "Lands" : /Creature/.test(c.type) ? "Creatures" : "Spells"; (groups[k] = groups[k] || []).push({ ...c, n }); }
+  const sortC = (xs) => xs.sort((x, y) => x.cmc - y.cmc || x.name.localeCompare(y.name));
+  const cnt = (xs) => xs.reduce((s, x) => s + x.n, 0);
+  const side = sortC(d.side.map(([g, n]) => ({ ...card(g), n })));
+  h += `<div class="do" style="font-size:20px">${esc(d.name)} <span class="sub" style="font-size:13px">${esc(cnt(d.main.map(([g, n]) => ({ n }))))} cards</span></div>
+    ${a.do ? `<div class="row"><b>PLAN</b> ${esc(a.do)}</div>` : ""}${a.next ? `<div class="row next"><b>SIDEBOARD</b> ${esc(a.next)}</div>` : ""}
+    ${(b.issues || []).map((x) => `<div class="sub missing">• ${esc(x)}</div>`).join("")}
+    <div style="display:flex;gap:8px;margin:10px 0;flex-wrap:wrap"><button data-lim="${esc(ident)}">Rebuild with options…</button><button data-limload="${esc(v.build_key)}">Open in deck builder</button>
+      <span class="sub" style="align-self:center">Arena doesn't import decks into events: build it in Arena from this list.</span></div>
+    ${b.curve ? `<div style="max-width:340px">${curveChart(b.curve)}</div>` : ""}
+    ${["Creatures", "Spells", "Lands"].filter((k) => groups[k]).map((k) => `<div class="zone"><div class="sub">${k} (${cnt(groups[k])})</div>${imgsOn ? `<div class="crow">${sortC(groups[k]).map((c) => cardImg(c, { w: 104, badge: c.n > 1 ? c.n + "×" : "" })).join("")}</div>` : `<div class="chips">${sortC(groups[k]).map((c) => `<span>${c.n}× ${cn(c.name, c.id)}</span>`).join("")}</div>`}</div>`).join("")}
+    ${side.length ? `<details style="margin-top:10px"><summary>Sideboard: the rest of your pool (${cnt(side)})</summary>${imgsOn ? `<div class="crow" style="margin-top:6px">${side.map((c) => cardImg(c, { w: 80, badge: c.n > 1 ? c.n + "×" : "" })).join("")}</div>` : `<div class="chips">${side.map((c) => `<span>${c.n}× ${cn(c.name, c.id)}</span>`).join("")}</div>`}</details>` : ""}</section>`;
+  return h;
+}
+function limitedDialog(ident) {
+  const opt = (v, l, cur) => `<option value="${esc(v)}"${String(cur) === String(v) ? " selected" : ""}>${esc(l)}</option>`;
+  const P = (() => { try { return JSON.parse(localStorage.getItem("limitedbuild") || "{}"); } catch (e) { return {}; } })();
+  modalBox(`<h3>Rebuild the deck</h3><div class="sub">The AI builds a 40-card deck from your pool with these preferences.</div>
+    <div style="display:grid;grid-template-columns:120px 1fr;gap:10px;align-items:center;margin-top:12px">
+      <span class="sub">Colors</span><div>${[..."WUBRG"].map((c) => `<button class="cbtn ${(P.colors || "").includes(c) ? "on" : ""} c-${c}" data-lcol="${c}">${c}</button>`).join(" ")} <span class="sub">none = AI picks the best two</span></div>
+      <span class="sub">Splash</span><label class="tog"><input type="checkbox" id="lsplash" ${P.splash !== false ? "checked" : ""}> allow a light splash</label>
+      <span class="sub">Strategy</span><select id="lstrat">${[["any", "Strongest available"], ["aggro", "Aggro"], ["midrange", "Midrange"], ["control", "Control"], ["tempo", "Tempo"], ["ramp", "Ramp"], ["combo", "Synergy"]].map(([v, l]) => opt(v, l, P.strategy || "any")).join("")}</select>
+      <span class="sub">Curve (MV)</span><select id="lcurve">${[["any", "Any"], ["low", "Low"], ["medium", "Medium"], ["high", "High"]].map(([v, l]) => opt(v, l, P.curve || "any")).join("")}</select>
+      <span class="sub">Focus</span><input type="text" id="lfocus" value="${esc(P.focus || "")}" placeholder="e.g. play my bomb rare, more removal, fliers">
+    </div>
+    <div style="display:flex;gap:8px;margin-top:14px"><button class="primary" id="lgo">Build</button><button id="lclose">Cancel</button></div>`);
+  for (const b of document.querySelectorAll("[data-lcol]")) b.onclick = () => b.classList.toggle("on");
+  $("lclose").onclick = () => $("modal").classList.remove("on");
+  $("lgo").onclick = async () => {
+    const p = { ident, colors: [...document.querySelectorAll("[data-lcol].on")].map((b) => b.dataset.lcol).join(""), splash: $("lsplash").checked,
+      strategy: $("lstrat").value, curve: $("lcurve").value, focus: $("lfocus").value.trim() };
+    try { localStorage.setItem("limitedbuild", JSON.stringify(p)); } catch (e) {}
+    $("modal").classList.remove("on");
+    const r = await (await post("/api/report", { kind: "limited", arg: p })).json();
+    if (!r.ok) toast("That pool isn't available any more.");
+  };
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-lim],[data-limload]");
+  if (!b) return;
+  if (b.dataset.lim !== undefined) {
+    if (b.hasAttribute("data-limnow")) post("/api/report", { kind: "limited", arg: { ident: b.dataset.lim } });
+    else limitedDialog(b.dataset.lim);
+  } else {
+    const st = S.state || {}, v = (st.draft && st.draft.build_key === b.dataset.limload) ? st.draft : st.sealed;
+    const r = S.reports[b.dataset.limload] || (v && v.build);
+    if (r && r.build && r.build.deck) { bSet(r.build.deck); location.hash = "builder"; }
+  }
+});
+
 // ── economy ──────────────────────────────────────────────────────────────
 function goldChart(series) {
   if (!series || series.length < 2) return "";
@@ -1293,6 +1357,7 @@ function connect() {
       else if (page === "decks" && m.data.key === window._ideas) renderDecksPage();
       else if (page === "builder" && B && m.data.key === "build:" + B.id) renderDeckPanel();
       else if (page === "builder" && m.data.key === "autobuild") renderDeckPanel();
+      else if (page === "live" && m.data.key.startsWith("limited:")) { lastSig = ""; renderContext(); }
       else if (page === "meta" && cache.meta && m.data.key === "meta:" + cache.meta.format) { cache.meta.report = m.data.report; renderMetaPage(); }
       else if (page === "economy" && m.data.key === "economy" && cache.economy) { cache.economy.report = m.data.report; renderEconomyPage(); }
       else if (page === "collection" && m.data.status !== "thinking") load("collection", true);

@@ -484,6 +484,22 @@ class Builder(unittest.TestCase):
         loose = ab._loose_list("DO: Deck — 20 Plains; 4 each Healer's Hawk and Duress; 2 Llanowar Elves.")
         self.assertEqual(loose, [(20, "Plains"), (4, "Healer's Hawk"), (4, "Duress"), (2, "Llanowar Elves")])
 
+    def test_limited_parse(self):
+        from mtgai.autobuild import AutoBuilder
+        ab = AutoBuilder(self.lib, self.lib.coll, self.store)
+        hawk, elves, duress = (self.lib.by_name(n)["id"] for n in ("Healer's Hawk", "Llanowar Elves", "Duress"))
+        pool = [hawk, hawk, elves, duress]
+        p = ab.clean({"format": "Limited"})
+        r = ab.parse("NAME: T\nDECK:\n3 Healer's Hawk\n1 Llanowar Elves\n16 Plains\nDO: go", p, pool)
+        self.assertEqual(r["deck"]["format"], "Limited")
+        self.assertEqual(sum(n for _, n in r["deck"]["main"]), 40)  # topped up to 40 with basics
+        self.assertTrue(any("aren't in your pool" in x and "3× Healer's Hawk" in x for x in r["issues"]))
+        self.assertEqual(sorted(self.lib.db.card(g)["name"] for g, _ in r["deck"]["side"]), ["Duress"])
+        self.assertEqual(r["upgrades"], [])
+        a = self.lib.analyze({"format": "Limited", **r["deck"]})
+        self.assertEqual((a["size"], a["too_many"], a["illegal"]), (40, [], []))
+        self.assertIn("Healer's Hawk", ab.limited_prompt(p, pool, None, "QuickDraft_X", "no ratings"))
+
     def test_search(self):
         r = self.lib.search({"q": "lifelink flying", "colors": "W", "type": "Creature", "cmc": "1", "owned": ""})
         self.assertIn("Healer's Hawk", [c["name"] for c in r["cards"]])

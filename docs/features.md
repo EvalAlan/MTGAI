@@ -40,13 +40,19 @@ replaces an unfinished answer.
 - Each pick ranked by **17lands** game-in-hand win rate, adjusted for your colors so far, with average
   pick taken (ATA), improvement when drawn (IWD), signals (what's flowing) and cards likely to wheel.
 - The pack as card images in pick order, with the full numbers table folded underneath.
-- At the end, a **deck build** suggestion from your pool.
+- At the end, an **AI deck build** from your pool:
+  - 40 cards using only cards you drafted, with 17lands win rates in the card list;
+  - checked against the pool and topped up or trimmed with basic lands;
+  - shown as card images with the curve, the rest of the pool as the sideboard, and Bo3 sideboard tips.
+  - **Rebuild with options…** lets you force colors, allow or forbid a splash, pick a strategy or curve, or
+    add a focus ("play my bomb", "more removal").
+  - **Open in deck builder** shows it there in the "Limited" format.
 - Quick Draft packs are in the log. In Premier/Traditional drafts Arena only logs a pack after you pick, so
   MTGAI screenshots the screen (`grim`) and the AI reads the card names (automatic, or press **Read pack**).
 
 ### Sealed and Bo3
 
-- **Sealed**: when the pool opens, the pool as images and an AI deck build.
+- **Sealed**: when the pool opens, the same AI deck build as for drafts, with **Rebuild with options…**.
 - **Bo3 sideboarding**: between games, your deck and sideboard plus everything the opponent showed, and an
   AI suggestion for swaps.
 

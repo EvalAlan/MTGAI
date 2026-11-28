@@ -51,7 +51,7 @@ troubleshooting.
 
 | Tab | What you get |
 | --- | --- |
-| **Live** | The current game (life, board, hand, stack, decision) or draft pick as card images, with castable cards in green and the card the AI suggests in gold. Advice in four lines: **DO / WHY / WATCH / NEXT**. Also opponent card predictions, Bo3 sideboarding, Sealed builds, post-game reviews, and what's left to earn today. |
+| **Live** | The current game (life, board, hand, stack, decision) or draft pick as card images, with castable cards in green and the card the AI suggests in gold. Advice in four lines: **DO / WHY / WATCH / NEXT**. Also opponent card predictions, Bo3 sideboarding, AI-built 40-card decks from your draft or Sealed pool, post-game reviews, and what's left to earn today. |
 | **History** | Your record overall, last 10, on the play vs on the draw, after a mulligan, short vs long games; by deck, event and opponent colors; daily chart; insights; drafts; searchable match list. |
 | **Decks** | Each Arena deck with record, play/draw split, curve, per-card win rate (games you drew it vs didn't), matchups, cards you face most, missing cards and legality. AI deck review with every suggested card checked against your collection. |
 | **Deck builder** | Search all Arena cards by text, colors, type, mana value, rarity, set, format and ownership. Live curve, legality, copy limits and wildcards needed vs owned. Save, import Arena lists, export to Arena, Brawl commanders, AI review, and **✨ AI build**: the best deck from your collection for the colors, strategy, curve and card types you pick, plus upgrades priced in wildcards. |

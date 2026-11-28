@@ -203,13 +203,6 @@ def draft_prompt(d: dict) -> str:
     return "\n".join(L)
 
 
-def deck_prompt(label: str, cards: list[str], ratings_status: str) -> str:
-    return ("The draft is over. Build the best 40-card deck (usually 23 spells + 17 lands) from this pool. "
-            "Ratings: " + ratings_status + ".\nPOOL:\n  " + "\n  ".join(cards) +
-            "\n\nAnswer with the four labeled lines; in DO give the colors and the land split, in WHY the key "
-            "cards and plan, in WATCH the weak spots, and in NEXT the full 23-spell list as a comma-separated list.")
-
-
 PACK_OCR = """This is a screenshot of an MTG Arena draft. List the names of every card in the current pack
 (the cards offered for picking, not ones already picked), exactly as printed, one per line, nothing else.
 If no draft pack is visible, answer NONE."""
