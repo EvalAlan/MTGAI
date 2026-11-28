@@ -8,7 +8,7 @@ bodies are JSON.
 
 | Method | Path | Returns / does |
 | --- | --- | --- |
-| GET | `/` | The panel. Query flags: `?static` (render once, no live updates), `?anon` (hide player names, for screenshots), `?card=<id or name>` (open the inspector), `?build=<saved deck id>`, `?meta=<archetype id>&fmt=<format>`. |
+| GET | `/` | The panel. Query flags: `?static` (render once, no live updates), `?anon` (screenshots: hide player names, blur gold, gems, wildcards, records and win rates), `?card=<id or name>` (open the inspector), `?build=<saved deck id>`, `?meta=<archetype id>&fmt=<format>`. |
 | GET | `/events` | Server-Sent Events. Message kinds: `full` (everything, on connect), `state` (game/draft snapshot), `status`, `advice` (current answer and recent history), `report` (a report changed), `data` (the database changed; `areas` says which). |
 | GET | `/api/state` | Status, state, advice, history and reports in one object. |
 | POST | `/api/ask` | Ask about the current spot now. |

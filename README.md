@@ -83,7 +83,8 @@ Full guide: **[docs/features.md](docs/features.md)**.
 | ![Card inspector: rules text, copies owned, win rates and legality](docs/images/inspector.jpg) | |
 | **Card inspector** | |
 
-Player names are hidden in these screenshots (the panel's `?anon` mode).
+Player names are hidden and gold, gems, wildcards, records and win rates are blurred in these screenshots
+(the panel's `?anon` mode).
 
 ## Privacy in one paragraph
 

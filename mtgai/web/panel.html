@@ -70,6 +70,9 @@ details summary { cursor: pointer; color: var(--muted); }
 header .acct { display: flex; gap: 10px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
 header .acct b { color: var(--text); font-weight: 600; }
 .gold { color: #f2c94c; } .gems { color: #7fd3ff; }
+/* ?anon (screenshots): blur the wallet, records and win rates */
+body.anon #acct, body.anon #today > div:not(.sub), body.anon .priv:not(.tile), body.anon .tile.priv .v, body.anon .tile.priv .s,
+body.anon :is(#p-history, #p-decks, .pv) :is(td.num, td .bar, td > span.sub), body.anon #mtable td:nth-child(5), body.anon #mtable td:nth-child(6) { filter: blur(7px); }
 nav { display: flex; gap: 4px; padding: 0 16px; background: var(--panel); border-bottom: 1px solid var(--line);
   overflow-x: auto; }
 nav a { padding: 9px 14px; color: var(--muted); text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap; }
@@ -237,7 +240,8 @@ const num = (n) => n == null ? "—" : Number(n).toLocaleString();
 const wr = (r) => r && r.n ? `${esc(r.w)}-${esc(r.l)} <span class="sub">(${esc(r.wr)}%)</span>` : '<span class="sub">—</span>';
 const when = (ts) => { if (!ts) return ""; const d = new Date(ts); return isNaN(d) ? esc(ts) : d.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }); };
 let S = { status: {}, state: {}, advice: null, history: [], reports: {} };
-const ANON = /[?&]anon\b/.test(location.search);  // screenshot mode: hide player names
+const ANON = /[?&]anon\b/.test(location.search);  // screenshot mode: hide player names, blur wallet and records
+if (ANON) document.body.classList.add("anon");
 let tick = null, page = "live", selDeck = null;
 const cache = {};
 
@@ -306,7 +310,7 @@ $("modal").addEventListener("click", (e) => { if (e.target.id === "modal") $("mo
 async function inspect(grp, name) {
   const d = await getJSON(grp ? `/api/card?id=${enc(grp)}` : `/api/card?name=${enc(name)}`);
   if (!d || d.error) { toast("No details for that card"); return; }
-  const recTile = (k, r, sub) => `<div class="tile"><div class="k">${esc(k)}</div><div class="v">${r && r.n ? esc(r.wr) + "%" : "—"}</div><div class="s">${r && r.n ? `${esc(r.w)}-${esc(r.l)} in ${esc(r.n)} games` : esc(sub)}</div></div>`;
+  const recTile = (k, r, sub) => `<div class="tile priv"><div class="k">${esc(k)}</div><div class="v">${r && r.n ? esc(r.wr) + "%" : "—"}</div><div class="s">${r && r.n ? `${esc(r.w)}-${esc(r.l)} in ${esc(r.n)} games` : esc(sub)}</div></div>`;
   const faces = d.faces || [];
   const text = (t) => String(t || "").split(" / ").map((x) => `<div>${mana(esc(x))}</div>`).join("");
   $("modal").innerHTML = `<div class="box">
@@ -553,7 +557,7 @@ function renderGame(s) {
     }
     if (a.predict && a.predict.cards && a.predict.cards.length) {
       const pr = a.predict;
-      h += `<div style="margin-top:8px"><div class="sub">Likely in their deck (from ${esc(pr.similar)} past games vs similar decks${pr.record && pr.record.n ? ", you went " + esc(pr.record.w) + "-" + esc(pr.record.l) : ""}):</div>` +
+      h += `<div style="margin-top:8px"><div class="sub">Likely in their deck (from ${esc(pr.similar)} past games vs similar decks${pr.record && pr.record.n ? ', you went <span class="priv">' + esc(pr.record.w) + "-" + esc(pr.record.l) + "</span>" : ""}):</div>` +
         (imgsOn ? `<div class="crow" style="margin-top:6px">${pr.cards.map((c) => cardImg(c, { w: 84, badge: c.pct + "%" })).join("")}</div>`
                 : `<div class="chips">${pr.cards.map((c) => `<span>${cn(c.name)} ${esc(c.pct)}%</span>`).join("")}</div>`) + `</div>`;
     }
@@ -676,14 +680,14 @@ function renderHistoryPage() {
   if (!s.total) { $("p-history").innerHTML = '<div class="empty">No matches recorded yet.</div>'; return; }
   const st = s.streak || {};
   let h = `<section><h2>Your record</h2><div class="tiles">
-    <div class="tile"><div class="k">All matches</div><div class="v">${esc(s.total.w)}-${esc(s.total.l)}</div><div class="s">${esc(s.total.wr)}% won</div></div>
-    <div class="tile"><div class="k">Last 10</div><div class="v">${esc(s.last10.w)}-${esc(s.last10.l)}</div><div class="s">${st.n ? `${esc(st.n)}-match ${st.won ? "win" : "losing"} streak` : ""}</div></div>
-    <div class="tile"><div class="k">On the play</div><div class="v">${esc(s.on_play.wr ?? "—")}%</div><div class="s">${esc(s.on_play.n)} games</div></div>
-    <div class="tile"><div class="k">On the draw</div><div class="v">${esc(s.on_draw.wr ?? "—")}%</div><div class="s">${esc(s.on_draw.n)} games</div></div>
-    <div class="tile"><div class="k">Kept 7</div><div class="v">${esc(s.kept7.wr ?? "—")}%</div><div class="s">${esc(s.kept7.n)} games</div></div>
-    <div class="tile"><div class="k">After a mulligan</div><div class="v">${esc(s.mulled.wr ?? "—")}%</div><div class="s">${esc(s.mulled.n)} games</div></div>
-  </div><div style="margin-top:12px">${dayChart(s.days)}</div></section>`;
-  if ((d.insights || []).length) h += `<section><h2>Insights</h2>${d.insights.map((i) => `<div class="ins ${esc(i.level)}"><b>${esc(i.title)}</b>${esc(i.text)}</div>`).join("")}</section>`;
+    <div class="tile priv"><div class="k">All matches</div><div class="v">${esc(s.total.w)}-${esc(s.total.l)}</div><div class="s">${esc(s.total.wr)}% won</div></div>
+    <div class="tile priv"><div class="k">Last 10</div><div class="v">${esc(s.last10.w)}-${esc(s.last10.l)}</div><div class="s">${st.n ? `${esc(st.n)}-match ${st.won ? "win" : "losing"} streak` : ""}</div></div>
+    <div class="tile priv"><div class="k">On the play</div><div class="v">${esc(s.on_play.wr ?? "—")}%</div><div class="s">${esc(s.on_play.n)} games</div></div>
+    <div class="tile priv"><div class="k">On the draw</div><div class="v">${esc(s.on_draw.wr ?? "—")}%</div><div class="s">${esc(s.on_draw.n)} games</div></div>
+    <div class="tile priv"><div class="k">Kept 7</div><div class="v">${esc(s.kept7.wr ?? "—")}%</div><div class="s">${esc(s.kept7.n)} games</div></div>
+    <div class="tile priv"><div class="k">After a mulligan</div><div class="v">${esc(s.mulled.wr ?? "—")}%</div><div class="s">${esc(s.mulled.n)} games</div></div>
+  </div><div class="priv" style="margin-top:12px">${dayChart(s.days)}</div></section>`;
+  if ((d.insights || []).length) h += `<section><h2>Insights</h2>${d.insights.map((i) => `<div class="ins priv ${esc(i.level)}"><b>${esc(i.title)}</b>${esc(i.text)}</div>`).join("")}</section>`;
   h += `<div class="grid2"><section><h2>By deck</h2>${groupTable(s.by_deck, "Deck")}</section>
     <section><h2>By opponent colors</h2>${groupTable(s.by_opp_colors, "Opponent")}</section></div>
     <div class="grid2"><section><h2>By event</h2>${groupTable(s.by_event, "Event")}</section>
@@ -736,9 +740,9 @@ function renderDecksPage() {
   if (d && !d.error) {
     const c = d.curve || {};
     h += `<section><h2>${esc(d.name)} · ${esc(d.format || "")} ${colorSpan(d.colors)}</h2>
-      <div class="tiles"><div class="tile"><div class="k">Record</div><div class="v">${d.record.n ? `${esc(d.record.w)}-${esc(d.record.l)}` : "—"}</div><div class="s">${d.record.n ? esc(d.record.wr) + "%" : "not played yet"}</div></div>
-      <div class="tile"><div class="k">On the play</div><div class="v">${esc(d.on_play.wr ?? "—")}${d.on_play.n ? "%" : ""}</div><div class="s">${esc(d.on_play.n)} games</div></div>
-      <div class="tile"><div class="k">On the draw</div><div class="v">${esc(d.on_draw.wr ?? "—")}${d.on_draw.n ? "%" : ""}</div><div class="s">${esc(d.on_draw.n)} games</div></div>
+      <div class="tiles"><div class="tile priv"><div class="k">Record</div><div class="v">${d.record.n ? `${esc(d.record.w)}-${esc(d.record.l)}` : "—"}</div><div class="s">${d.record.n ? esc(d.record.wr) + "%" : "not played yet"}</div></div>
+      <div class="tile priv"><div class="k">On the play</div><div class="v">${esc(d.on_play.wr ?? "—")}${d.on_play.n ? "%" : ""}</div><div class="s">${esc(d.on_play.n)} games</div></div>
+      <div class="tile priv"><div class="k">On the draw</div><div class="v">${esc(d.on_draw.wr ?? "—")}${d.on_draw.n ? "%" : ""}</div><div class="s">${esc(d.on_draw.n)} games</div></div>
       <div class="tile"><div class="k">Lands / avg MV</div><div class="v">${esc(c.lands)} / ${esc(c.avg_mv)}</div><div class="s">${esc(c.total)} cards</div></div></div>
       <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="primary" id="review">Ask AI to review this deck</button>
         <button id="tobuilder">Edit a copy in the deck builder</button><button id="dexport">Copy for Arena import</button><span class="sub">review uses your record, card stats and collection</span></div>
@@ -1067,7 +1071,7 @@ function renderMetaPage() {
         <div class="sub">${esc(d.meta)}% of the meta${d.owned_pct != null ? ` · you own ${esc(d.owned_pct)}%` : ""}</div>
         <div style="margin-top:6px">${d.cards == null ? '<span class="sub">no list yet</span>' : wcChips(d.wc_main, d.short_main)}
           ${d.craftable ? '<span class="tag won">craftable now</span>' : ""}${(d.unknown || []).length ? `<span class="tag lost" title="${esc(d.unknown.join("; "))}">${esc(d.unknown.length)} not on Arena</span>` : ""}${(d.illegal || []).length ? `<span class="tag lost" title="${esc(d.illegal.join(", "))}">${esc(d.illegal.length)} not legal</span>` : ""}</div>
-        ${d.faced ? `<div class="sub" style="margin-top:4px">You vs it: ${esc(d.faced.w)}-${esc(d.faced.l)}</div>` : ""}
+        ${d.faced ? `<div class="sub priv" style="margin-top:4px">You vs it: ${esc(d.faced.w)}-${esc(d.faced.l)}</div>` : ""}
         <div class="sub" style="margin-top:4px">${cnList(d.key_cards)}</div></div></div>`).join("") || (v.busy ? "" : '<div class="empty">No decks match these filters.</div>')}</div>`;
   el.innerHTML = h;
   const f = $("mf");
@@ -1097,7 +1101,7 @@ function metaDetail(d, wc) {
       <div class="tile"><div class="k">Main deck wildcards</div><div class="v" style="font-size:18px">${wcChips(d.wc_main, d.short_main)}</div><div class="s">${d.craftable ? "you can craft it now" : Object.keys(d.short_main || {}).length ? "short: " + esc(Object.entries(d.short_main).map(([k, v]) => `${v} ${k}`).join(", ")) : ""}</div></div>
       <div class="tile"><div class="k">With sideboard</div><div class="v" style="font-size:18px">${wcChips(d.wc_all, d.short_all)}</div></div>
       <div class="tile"><div class="k">You own</div><div class="v">${esc(d.owned_pct ?? "?")}%</div><div class="s">of the main deck</div></div>
-      ${d.faced ? `<div class="tile"><div class="k">You vs it</div><div class="v">${esc(d.faced.w)}-${esc(d.faced.l)}</div><div class="s">games vs decks showing 3+ of its cards</div></div>` : ""}</div>
+      ${d.faced ? `<div class="tile priv"><div class="k">You vs it</div><div class="v">${esc(d.faced.w)}-${esc(d.faced.l)}</div><div class="s">games vs decks showing 3+ of its cards</div></div>` : ""}</div>
     ${(d.unknown || []).length ? `<div class="ins warn" style="margin-top:8px"><b>Not found on Arena</b>${esc(d.unknown.join("; "))}</div>` : ""}
     ${(d.illegal || []).length ? `<div class="ins warn" style="margin-top:8px"><b>Not legal on Arena in this format</b>${cnList(d.illegal)}</div>` : ""}
     <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="primary" id="mbuild">Open in deck builder</button><button id="mcopy">Copy for Arena import</button>
@@ -1261,8 +1265,8 @@ function renderEconomyPage() {
   const tok = Object.entries(inv.tokens || {}).filter(([k, v]) => v && (/Token/.test(k) || (/Orb/.test(k) && !e.mastery)));
   const packs = (inv.boosters || []).map((b) => `${b.count ?? "1+"} ${b.set}`).join(", ");
   let h = `<section><h2>Wallet</h2><div class="tiles">
-    <div class="tile"><div class="k">Gold</div><div class="v gold">${num(inv.gold)}</div><div class="s">+${num(tr.gold_earned)} / −${num(tr.gold_spent)} in 7 days</div></div>
-    <div class="tile"><div class="k">Gems</div><div class="v gems">${num(inv.gems)}</div><div class="s">+${num(tr.gems_earned)} / −${num(tr.gems_spent)} in 7 days</div></div>
+    <div class="tile priv"><div class="k">Gold</div><div class="v gold">${num(inv.gold)}</div><div class="s">+${num(tr.gold_earned)} / −${num(tr.gold_spent)} in 7 days</div></div>
+    <div class="tile priv"><div class="k">Gems</div><div class="v gems">${num(inv.gems)}</div><div class="s">+${num(tr.gems_earned)} / −${num(tr.gems_spent)} in 7 days</div></div>
     <div class="tile"><div class="k">Wildcards C / U</div><div class="v">${esc(inv.wc_c ?? "—")} / ${esc(inv.wc_u ?? "—")}</div></div>
     <div class="tile"><div class="k">Wildcards R / M</div><div class="v">${esc(inv.wc_r ?? "—")} / ${esc(inv.wc_m ?? "—")}</div></div>
     <div class="tile"><div class="k">Vault</div><div class="v">${inv.vault != null ? esc(inv.vault.toFixed(1)) + "%" : "—"}</div><div class="bar"><div style="width:${inv.vault || 0}%"></div></div></div>
@@ -1273,7 +1277,7 @@ function renderEconomyPage() {
         <div class="v">Level ${esc(m.level)}${m.max_level ? `<span class="sub" style="font-size:13px"> / ${esc(m.max_level)}</span>` : ""}</div>
         ${pct != null ? `<div class="bar" title="${esc(m.xp)}/${esc(m.xp_needed)} XP"><div style="width:${pct}%"></div></div>` : ""}
         <div class="s">${m.xp != null ? `${esc(m.xp)}/${esc(m.xp_needed)} XP` : "XP read while Arena runs"}${m.orbs ? ` · <span class="missing">${esc(m.orbs)} orb${m.orbs > 1 ? "s" : ""} to spend</span>` : ""}${m.ends_in ? ` · ends in ${esc(m.ends_in)}` : ""}</div></div>`; })() : ""}
-  </div><div style="margin-top:10px">${goldChart(tr.series)}</div><div class="sub">As of ${when(inv.ts)}.</div></section>`;
+  </div><div class="priv" style="margin-top:10px">${goldChart(tr.series)}</div><div class="sub">As of ${when(inv.ts)}.</div></section>`;
   const chips = (k) => ((per[k] || {}).items || []).map((i) => `<span class="${i.done ? "done" : i.gold ? "gold" : ""}" title="win ${i.n}">${i.gold ? i.gold + "g" : i.card ? "card" : "xp"}</span>`).join("");
   h += `<div class="grid2"><section><h2>Free rewards</h2>
     ${per.daily ? `<div><b>${esc(per.daily.left)}</b> of ${esc(per.daily.total)} daily win rewards left, <span class="gold">${esc(per.daily.gold_left)} gold</span> · resets in ${esc(per.daily_reset_in || "?")}</div><div class="chips">${chips("daily")}</div>` : '<div class="empty">Log in to Arena to load the daily rewards.</div>'}
@@ -1281,13 +1285,13 @@ function renderEconomyPage() {
     <h2 style="margin-top:14px">Quests</h2>${(q.quests || []).length ? q.quests.map((x) => `<div class="card">${esc(x.text || x.title)} <span class="tag">${esc(x.progress)}/${esc(x.goal)}</span> <span class="gold">${esc(x.gold || x.reward)} gold</span>${x.gold === 500 && q.can_swap ? ' <span class="tag missing">reroll for a chance at 750</span>' : ""}<div class="bar" style="margin-top:4px"><div style="width:${Math.min(100, 100 * (x.progress || 0) / (x.goal || 1))}%"></div></div></div>`).join("") : '<div class="empty">No open quests (as of ' + when(q.as_of) + ").</div>"}
     ${e.season ? `<h2 style="margin-top:14px">Season</h2><div>Season ${esc(e.season.ordinal)} ends in <b>${esc(e.season.ends_in)}</b>.${e.rank ? ` Constructed ${esc(e.rank.c_class)} ${esc(e.rank.c_level)}, Limited ${esc(e.rank.l_class)} ${esc(e.rank.l_level)}.` : ""}</div>` : ""}
     </section>
-    <section><h2>Best use of your gold and gems</h2>${(plan.tips || []).map((t) => `<div class="ins">${esc(t)}</div>`).join("")}
+    <section><h2>Best use of your gold and gems</h2>${(plan.tips || []).map((t) => `<div class="ins priv">${esc(t)}</div>`).join("")}
       <button class="primary" id="econask" style="margin-top:6px">Ask AI for a full plan</button>${reportBox(e.report)}</section></div>`;
-  h += `<section><h2>Event value at ${esc(plan.win_rate_source || "")}</h2><table><tr><th>Event</th><th class="num">Entry</th><th class="num">Avg wins</th><th class="num">Gems back</th><th class="num">Packs back</th><th class="num">% of gem entry</th><th>Notes</th></tr>
+  h += `<section class="pv"><h2>Event value at <span class="priv">${esc(plan.win_rate_source || "")}</span></h2><table><tr><th>Event</th><th class="num">Entry</th><th class="num">Avg wins</th><th class="num">Gems back</th><th class="num">Packs back</th><th class="num">% of gem entry</th><th>Notes</th></tr>
     ${(plan.events || []).map((x) => `<tr><td>${esc(x.event)}</td><td class="num"><span class="gold">${num(x.entry_gold)}</span> / <span class="gems">${num(x.entry_gems)}</span></td><td class="num">${esc(x.avg_wins)}</td><td class="num">${num(x.ev_gems)}</td><td class="num">${esc(x.ev_packs)}</td><td class="num">${esc(x.gem_return_pct)}%</td><td class="sub">${esc(x.note)}</td></tr>`).join("")}</table>
     <div class="sub" style="margin-top:6px">Prize tables are Arena's published payouts (they change now and then; check the event page). You also keep every card you draft or open.</div></section>`;
   const roi = e.roi || {};
-  h += `<section><h2>Your events</h2><div class="sub">Spent ${num(roi.spent_gems)} gems and ${num(roi.spent_gold)} gold; won back ${num(roi.won_gems)} gems, ${num(roi.won_gold)} gold and ${num(roi.packs)} packs.</div>
+  h += `<section class="pv"><h2>Your events</h2><div class="sub priv">Spent ${num(roi.spent_gems)} gems and ${num(roi.spent_gold)} gold; won back ${num(roi.won_gems)} gems, ${num(roi.won_gold)} gold and ${num(roi.packs)} packs.</div>
     <table><tr><th>When</th><th>Event</th><th class="num">Record</th><th class="num">Entry</th><th class="num">Prize</th><th>Status</th></tr>${(e.courses || []).map((c) => `<tr><td class="sub">${when(c.joined)}</td><td>${esc(c.title)}</td><td class="num">${esc(c.wins)}-${esc(c.losses)}</td><td class="num">${c.entry_fee ? esc(num(c.entry_fee) + " " + c.entry_currency) : "—"}</td><td class="num">${c.prize_gems ? num(c.prize_gems) + " gems" : ""}${c.prize_gold ? " " + num(c.prize_gold) + " gold" : ""}${(c.prize_boosters || []).length ? " + " + esc(c.prize_boosters.map((b) => `${b.count} ${b.set}`).join(", ")) : ""}</td><td class="sub">${esc(c.module)}</td></tr>`).join("") || '<tr><td colspan="6" class="empty">No paid events yet.</td></tr>'}</table></section>`;
   if ((e.goals || []).length) h += `<section><h2>Wildcards to finish your decks</h2>${e.goals.map((g) => `<div class="card">${esc(g.deck)}: <span class="missing">${esc(Object.entries(g.wildcards).map(([k, v]) => `${v} ${k}`).join(", "))}</span><div class="t">${esc(g.cards.join(", "))}</div></div>`).join("")}</section>`;
   $("p-economy").innerHTML = h;
