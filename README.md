@@ -91,8 +91,8 @@ Full guide: **[docs/features.md](docs/features.md)**.
 | **Gold & rewards** | **History** |
 | ![Draft pick: the pack ranked by 17lands win rate and color fit, with the AI's pick in gold](docs/images/draft.jpg) | ![After the draft: the AI-built 40-card deck from your pool, with curve and sideboard](docs/images/draft-deck.jpg) |
 | **Draft pick**: ranked pack and AI pick | **Draft deck**: 40 cards built from your pool |
-| ![Deck builder AI build: a deck from your collection with wildcard upgrades](docs/images/ai-build.jpg) | ![Collection: set completion by rarity and a card browser](docs/images/collection.jpg) |
-| **✨ AI build**: a deck from your collection, plus upgrades | **Collection** |
+| ![Deck builder AI build: a 40-card Limited deck from your latest draft pool, with its plan and sideboard swaps](docs/images/ai-build.jpg) | ![Collection: set completion by rarity and a card browser](docs/images/collection.jpg) |
+| **✨ AI build**: a deck from your collection or, for Limited, your draft pool | **Collection** |
 | ![Draft replay: each pick with the pack ranked, your pick and the AI's advice, plus an AI review of the draft](docs/images/draft-replay.jpg) | ![Card inspector: rules text, copies owned, win rates and legality](docs/images/inspector.jpg) |
 | **Draft replay** and AI draft review | **Card inspector** |
 | ![Deck tracker: what's left in your library and the chance to draw each card type and card next](docs/images/live-library.jpg) | ![Which packs to buy: the chance one pack gives a rare or mythic your decks still need, per set](docs/images/packs.jpg) |

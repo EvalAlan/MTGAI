@@ -32,7 +32,8 @@ XDG_DATA_HOME=/tmp/mtgai-test python3 -m mtgai --log /tmp/replay.log --port 4738
 ```
 
 `XDG_DATA_HOME` keeps the test history out of your real database. Open `http://127.0.0.1:47381/`.
-`?static` renders the page once without live updates (handy for headless screenshots).
+`?static` renders the page once without live updates (handy for headless screenshots). `?anon` blurs gold, gems, wildcards,
+records and win rates, and `?showdraft` shows the last draft and its deck build even when it's older than 3 hours.
 
 ## Conventions
 

@@ -878,7 +878,7 @@ function bindHome() {
   if ($("ndismiss")) $("ndismiss").onclick = async () => { await post("/api/notice", {}); cache.home = null; loadHome(); };
 }
 
-let lastSig = "", showDraft = false;
+let lastSig = "", showDraft = new URLSearchParams(location.search).has("showdraft");  // ?showdraft: the last draft even when it's old
 function renderContext() {
   const st = S.state || {};
   const a = S.advice || {};

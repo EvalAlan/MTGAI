@@ -197,7 +197,7 @@ Daily and weekly win rewards left (and their gold), open quests and unused token
     the deck is topped up or trimmed to size with basic lands.
   - **Load this deck** puts it in the builder; **Apply** on an upgrade swaps those cards in.
 
-![AI build in the deck builder, with wildcard upgrades](images/ai-build.jpg)
+![AI build in the deck builder: a 40-card Limited deck from the latest draft pool](images/ai-build.jpg)
 
 Unsaved work is kept in the browser, so it survives a reload.
 
