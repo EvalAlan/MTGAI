@@ -120,6 +120,12 @@ def game_text(s: dict, an: dict) -> str:
     for label, side in (("YOUR", me), ("OPPONENT", opp)):
         if side.get("command"):
             L.append(f"{label} COMMAND ZONE: " + ", ".join(side["command"]))
+    lib = s.get("library")
+    if lib and lib.get("cards"):
+        L.append(f"YOUR LIBRARY ({lib['size']} cards; chance in your next draw / next two draws): "
+                 + ", ".join(f"{g['n']} {g['kind'].lower()} {g['next']:g}%/{g['two']:g}%" for g in lib["groups"]))
+        L.append("  Left to draw: " + ", ".join(f"{c['name']}" + (f" x{c['n']}" if c["n"] > 1 else "")
+                                              for c in lib["cards"] if c["kind"] != "Land"))
     if s.get("opp_seen"):
         L.append("OPPONENT CARDS SEEN THIS GAME: " + ", ".join(s["opp_seen"]))
     earlier = [n for n in s.get("opp_seen_match") or [] if n not in (s.get("opp_seen") or [])]
@@ -129,6 +135,13 @@ def game_text(s: dict, an: dict) -> str:
     if pr.get("cards"):
         L.append(f"LIKELY OPPONENT CARDS (from {pr['similar']} of your past games vs decks showing these cards): "
                  + ", ".join(f"{c['name']} ({c['pct']}%)" for c in pr["cards"]))
+    ar = an.get("archetype")
+    if ar:
+        L.append(f"LIKELY OPPONENT DECK ({ar['confidence']} confidence, from {ar['format']} meta lists): {ar['name']}"
+                 + (f", {ar['meta']}% of the meta" if ar.get("meta") is not None else "")
+                 + f"; {len(ar['matched'])} of {ar['shown']} cards they showed are in its list"
+                 + (f" (could also be {', '.join(ar['alternatives'])})" if ar.get("alternatives") else "") + ".")
+        L.append("  Its sample list also runs: " + ", ".join(f"{c['name']} x{c['n']}" for c in ar["expect"] if not c["land"]))
     if s.get("history"):
         L.append("RECENT EVENTS: " + " | ".join(s["history"][-14:]))
     p = s.get("pending")
@@ -320,4 +333,37 @@ def meta_prompt(fmt: str, v: dict, recent: str) -> str:
     L.append("Answer with the four labeled lines: DO = the deck to build now (name it exactly as listed); WHY = "
              "value for the wildcards, its meta position and fit with what I own; WATCH = the risk (rotation, bans, "
              "bad matchups); NEXT = the second choice and what to craft first.")
+    return "\n".join(L)
+
+
+def draft_review_prompt(v: dict, db) -> str:
+    """A finished draft, pick by pick, for an after-the-fact review."""
+    L = [f"Review my {v['event']} draft ({v['kind']} pod, set {v['set']}). Ratings: {v['ratings']}."]
+    if v.get("record"):
+        L.append(f"Result: {v['record']['w']} wins, {v['record']['l']} losses.")
+    L.append("Many cards may have no 17lands rating yet (new set, small samples). An unrated card is NOT a weak card: "
+             "judge unrated cards on what they do, and only compare win rates between rated cards.")
+    L.append("Picks (#rank in the pack by score: GIH win % adjusted for my colors at the time; unrated cards get a "
+             "slightly-below-average placeholder score):")
+    for s in v["steps"]:
+        took = ", ".join(db.card(g)["name"] for g in s["took"]) or "?"
+        top = ", ".join(f"{r['name']} {r['gih']}" for r in [r for r in s["rows"] if r["gih"] is not None][:4])
+        unrated = [r["name"] for r in s["rows"] if r["gih"] is None]
+        rank = f" (#{s['took_rank']} by score)" if s["took_rank"] and s.get("took_rated") else " (no rating yet)" if s["took_rank"] else ""
+        line = f"P{s['pack']}p{s['pick']}: took {took}{rank}"
+        if unrated:
+            line += f" | unrated in pack: {', '.join(unrated[:8])}"
+        if top:
+            line += f" | best by rating: {top}"
+        if s.get("advice"):
+            line += f" | AI advised: {s['advice']}"
+        L.append(line)
+    if v.get("deck"):
+        L.append("Deck I played: " + ", ".join(v["deck"]))
+    L.append("""
+Answer in the usual four lines, about the draft as a whole:
+DO: the single biggest lesson for my next draft of this set.
+WHY: the evidence from these picks (name the picks, e.g. P1p6).
+WATCH: the 2-4 specific picks that cost me most, each with the better choice.
+NEXT: what to prioritize next time (colors, archetype, signals, curve).""")
     return "\n".join(L)

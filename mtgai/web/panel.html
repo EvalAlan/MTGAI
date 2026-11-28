@@ -70,6 +70,10 @@ details summary { cursor: pointer; color: var(--muted); }
 header .acct { display: flex; gap: 10px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
 header .acct b { color: var(--text); font-weight: 600; }
 .gold { color: #f2c94c; } .gems { color: #7fd3ff; }
+.pkstrip { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 8px; }
+.pkstrip .pk { min-width: 30px; padding: 3px 6px; font-size: 12px; }
+.pkstrip .pk.on { outline: 2px solid var(--accent); }
+.pkstrip .pklab { align-self: center; margin: 0 2px 0 8px; } .pkstrip .pklab:first-child { margin-left: 0; }
 /* ?anon (screenshots): blur the wallet, records and win rates */
 body.anon #acct, body.anon #today > div:not(.sub), body.anon .priv:not(.tile), body.anon .tile.priv .v, body.anon .tile.priv .s,
 body.anon :is(#p-history, #p-decks, .pv) :is(td.num, td .bar, td > span.sub), body.anon #mtable td:nth-child(5), body.anon #mtable td:nth-child(6) { filter: blur(7px); }
@@ -125,6 +129,7 @@ svg text { fill: var(--muted); font-size: 11px; }
 .cc .cap .tag { margin: 1px; }
 .cc.can .art { box-shadow: 0 0 0 3px var(--good), 0 0 14px var(--good); border-radius: 6px; }
 .cc.adv .art { box-shadow: 0 0 0 3px #f2c94c, 0 0 16px #f2c94c; border-radius: 6px; }
+.cc.can.adv .art { box-shadow: 0 0 0 3px var(--good), 0 0 0 6px #f2c94c, 0 0 16px #f2c94c; }
 .cc.cant img { filter: grayscale(.7) brightness(.6); }
 .cc.dim img { opacity: .45; }
 .cn { border-bottom: 1px dotted var(--dim); cursor: pointer; }
@@ -544,9 +549,10 @@ function renderGame(s) {
     h += `</section>`;
   }
   const notes = a.notes || [];
-  if (notes.length || a.attack || a.block || a.tricks || a.predict) {
+  if (notes.length || a.attack || a.block || a.tricks || a.predict || a.archetype) {
     h += `<section><h2>Quick read</h2><div class="notes">` +
       notes.map((n) => `<div class="${/LETHAL|Careful/.test(n) ? "hot" : ""}">${esc(n)}</div>`).join("") + `</div>`;
+    if (a.archetype) h += archetypeBox(a.archetype);
     if (a.attack && a.attack.length) {
       h += `<table style="margin-top:8px"><tr><th>Attacker</th><th>Verdict</th><th>Possible blocks</th></tr>` +
         a.attack.map((r) => `<tr><td>${cn(r.name)} ${esc(r.pt)}</td><td>${esc(r.verdict)}</td><td class="sub">${esc(r.blockers.join("; "))}</td></tr>`).join("") + `</table>`;
@@ -587,7 +593,30 @@ function renderGame(s) {
   if ((me.graveyard || []).length || (opp.graveyard || []).length) h += `<div style="margin-top:6px" class="sub">Graveyards: you ${cnList(me.graveyard) || "—"} · opponent ${cnList(opp.graveyard) || "—"}</div>`;
   if (s.opp_seen && s.opp_seen.length) h += `<div style="margin-top:6px" class="sub">Opponent has shown: ${cnList(s.opp_seen)}</div>`;
   h += `</section>`;
+  h += libraryBox(s.library);
   return h;
+}
+// The meta archetype the opponent's shown cards point to.
+function archetypeBox(r) {
+  const rec = r.record && r.record.n ? ` · you're <span class="priv">${esc(r.record.w)}-${esc(r.record.l)}</span> vs it` : "";
+  const exp = r.expect.filter((c) => !c.land);
+  return `<div style="margin-top:8px"><div>Opponent ${r.confidence === "high" ? "is probably on" : "might be on"} <b>${esc(r.name)}</b> ${colorSpan(r.colors || "")}
+      <span class="sub">${r.meta != null ? esc(r.meta) + "% of " + esc(r.format) + " · " : ""}${esc(r.matched.length)} of ${esc(r.shown)} cards shown match${rec}${r.alternatives.length ? " · or " + esc(r.alternatives.join(", ")) : ""}</span>
+      <a href="?meta=${enc(r.id)}&fmt=${enc(r.format)}#meta" target="_blank" style="color:var(--accent)">full list ↗</a></div>
+    <div class="sub" style="margin-top:4px">Their list also runs:</div>` +
+    (imgsOn ? `<div class="crow" style="margin-top:6px">${exp.map((c) => cardImg(c, { w: 84, badge: c.n + "×" })).join("")}</div>`
+            : `<div class="chips">${exp.map((c) => `<span>${esc(c.n)}× ${cn(c.name, c.id)}</span>`).join("")}</div>`) + `</div>`;
+}
+// Deck tracker: what's left in your library and the chance of drawing it.
+function libraryBox(L) {
+  if (!L || !(L.cards || []).length) return "";
+  const groups = L.groups.map((g) => `<div class="tile"><div class="k">${esc(g.kind)} · ${esc(g.n)} left</div><div class="v">${esc(g.next)}%</div><div class="s">next draw · ${esc(g.two)}% in two</div></div>`).join("");
+  const cards = L.cards;
+  const body = imgsOn
+    ? `<div class="crow" style="margin-top:8px">${cards.map((c) => cardImg(c, { w: 76, badge: c.n > 1 ? c.n + "×" : "", cap: c.next + "%" })).join("")}</div>`
+    : `<div class="chips" style="margin-top:8px">${cards.map((c) => `<span>${c.n > 1 ? esc(c.n) + "× " : ""}${cn(c.name, c.id)} <span class="sub">${esc(c.next)}%</span></span>`).join("")}</div>`;
+  return `<section><h2>Your library · ${esc(L.size)} cards</h2><div class="tiles">${groups}</div>${body}
+    <div class="sub" style="margin-top:6px">Your ${esc(L.deck_size)}-card deck minus every card of yours seen in hand, play, graveyard or exile. % = chance to draw it next.</div></section>`;
 }
 
 function renderDraft(d) {
@@ -679,7 +708,7 @@ function renderHistoryPage() {
   const d = cache.history || {}, s = d.summary || {};
   if (!s.total) { $("p-history").innerHTML = '<div class="empty">No matches recorded yet.</div>'; return; }
   const st = s.streak || {};
-  let h = `<section><h2>Your record</h2><div class="tiles">
+  let h = `<div id="replaybox"></div><section><h2>Your record</h2><div class="tiles">
     <div class="tile priv"><div class="k">All matches</div><div class="v">${esc(s.total.w)}-${esc(s.total.l)}</div><div class="s">${esc(s.total.wr)}% won</div></div>
     <div class="tile priv"><div class="k">Last 10</div><div class="v">${esc(s.last10.w)}-${esc(s.last10.l)}</div><div class="s">${st.n ? `${esc(st.n)}-match ${st.won ? "win" : "losing"} streak` : ""}</div></div>
     <div class="tile priv"><div class="k">On the play</div><div class="v">${esc(s.on_play.wr ?? "—")}%</div><div class="s">${esc(s.on_play.n)} games</div></div>
@@ -694,6 +723,10 @@ function renderHistoryPage() {
     <section><h2>Game length</h2><table><tr><th></th><th class="num">Record</th></tr>
       <tr><td>Short games (≤10 turns)</td><td class="num">${wr(s.short_games)}</td></tr>
       <tr><td>Long games (17+ turns)</td><td class="num">${wr(s.long_games)}</td></tr></table></section></div>`;
+  if ((d.draft_replays || []).length) h += `<section><h2>Draft replays</h2><div class="sub">Every pick you made, with the pack ranked by 17lands win rate and what the AI advised.</div>
+    <table style="margin-top:6px"><tr><th>When</th><th>Event</th><th class="num">Picks</th><th class="num">Record</th><th></th></tr>${d.draft_replays.map((x) =>
+      `<tr><td class="sub">${when(x.start)}</td><td>${esc(x.event)}</td><td class="num">${esc(x.picks)}</td><td class="num">${x.record ? esc(x.record.w) + "-" + esc(x.record.l) : "—"}</td>
+       <td><button data-replay="${esc(x.key)}">Replay</button>${x.review === "done" ? ' <span class="tag won">reviewed</span>' : ""}</td></tr>`).join("")}</table></section>`;
   if ((d.drafts || []).length) h += `<section><h2>Drafts and sealed</h2><table><tr><th>When</th><th>Event</th><th class="num">Record</th><th>Deck</th><th>Rares and mythics</th><th class="num">Prize</th></tr>` +
     d.drafts.map((x) => `<tr><td class="sub">${when(x.when)}</td><td>${esc(x.event)}</td><td class="num">${esc(x.wins)}-${esc(x.losses)}</td>
       <td>${colorSpan(x.colors)} <details style="display:inline"><summary>${esc(x.deck.length)} spells</summary><div class="sub">${esc(x.deck.join(", "))}</div></details></td>
@@ -702,8 +735,57 @@ function renderHistoryPage() {
     <div class="scroll"><table id="mtable"><tr><th>When</th><th>Event</th><th>Deck</th><th>Opponent</th><th>Result</th><th>Games</th></tr>${matchRows(d.matches || [], "")}</table></div>
     ${d.note ? `<div class="sub" style="margin-top:6px">${esc(d.note)}</div>` : ""}</section>`;
   $("p-history").innerHTML = h;
+  renderReplay();
   $("mfilter").oninput = (e) => { $("mtable").innerHTML = `<tr><th>When</th><th>Event</th><th>Deck</th><th>Opponent</th><th>Result</th><th>Games</th></tr>` + matchRows(d.matches || [], e.target.value.toLowerCase()); };
 }
+// ── draft replay ─────────────────────────────────────────────────────────
+async function openReplay(key) {
+  cache.replay = await getJSON("/api/draft?key=" + enc(key));
+  cache.replayStep = 0;
+  renderReplay();
+  $("replaybox").scrollIntoView({ behavior: "smooth" });
+}
+function renderReplay() {
+  const box = $("replaybox"), v = cache.replay;
+  if (!box) return;
+  if (!v || v.error) { box.innerHTML = v && v.error ? `<section><div class="err">${esc(v.error)}</div></section>` : ""; return; }
+  const i = Math.max(0, Math.min(cache.replayStep || 0, v.steps.length - 1)), st = v.steps[i], sm = v.summary;
+  const rankCls = (r, rated) => !r || rated === false ? "sub" : r === 1 ? "won" : r <= 3 ? "missing" : "lost";
+  const strip = v.steps.map((x, j) => `${x.pick === 1 ? `<span class="sub pklab">P${esc(x.pack)}</span>` : ""}<button class="pk ${j === i ? "on" : ""}" data-rstep="${j}" title="P${x.pack}p${x.pick}${x.took_rank ? " · took #" + x.took_rank : ""}"><span class="${rankCls(x.took_rank, x.took_rated)}">${x.pick}</span></button>`).join("");
+  const took = new Set(st.took);
+  const cards = st.rows.length ? st.rows.map((r, k) => cardImg(r, { w: 112, badge: "#" + (k + 1), cls: (took.has(r.id) ? "can" : "") + (r.name === st.advised ? " adv" : ""),
+      cap: `${r.gih != null ? "GIH " + esc(r.gih) : "no rating yet"}${took.has(r.id) ? " · <b class='won'>taken</b>" : ""}` })).join("")
+    : st.took.map((g) => cardImg({ id: g, name: "" }, { w: 112, cls: "can", cap: "taken (pack not logged)" })).join("");
+  const rv = S.reports["draftreview:" + v.key] || v.review;
+  box.innerHTML = `<section><h2>Draft replay · ${esc(v.event)} · ${when(v.start)}${v.record ? ` · <span class="priv">${esc(v.record.w)}-${esc(v.record.l)}</span>` : ""}</h2>
+    <div class="sub">Of the ${esc(sm.ranked)} picks where your card had a rating: the top-rated card ${esc(sm.top1)} times, a top-3 card ${esc(sm.top3)}${sm.advised ? ` · followed the AI on ${esc(sm.followed)} of ${esc(sm.advised)}` : ""}${v.ai_build ? ` · AI deck: ${esc(v.ai_build)}` : ""} · ratings: ${esc(v.ratings)}</div>
+    <div class="pkstrip">${strip}</div>
+    <div style="display:flex;gap:8px;align-items:center;margin:8px 0;flex-wrap:wrap"><button data-rmove="-1">← Prev</button><button data-rmove="1">Next →</button>
+      <b>Pack ${esc(st.pack)} pick ${esc(st.pick)}</b>${st.took_rank && st.took_rated ? ` <span class="sub">you took the <span class="${rankCls(st.took_rank)}">#${esc(st.took_rank)}</span>-rated card</span>` : st.took_rank ? ' <span class="sub">your pick has no 17lands rating yet</span>' : ""}
+      ${st.lane ? `<span class="sub">· your colors then ${colorSpan(st.lane)}</span>` : ""}<button data-rclose style="margin-left:auto">Close</button></div>
+    ${st.advice ? `<div class="row"><b class="gold">AI</b> ${esc(st.advice)}</div>` : ""}
+    <div class="crow" style="margin-top:6px">${cards}</div>
+    <div class="sub" style="margin-top:6px">Green = your pick, gold = the AI's advice. Ranked by 17lands GIH win rate adjusted for your colors at that pick; unrated cards rank low. ← / → keys step through.</div>
+    <div style="margin-top:10px"><button class="primary" data-rreview>${rv && rv.status === "done" ? "Review again" : "Ask AI to review this draft"}</button></div>${reportBox(rv)}</section>`;
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-replay],[data-rstep],[data-rmove],[data-rclose],[data-rreview]");
+  if (!b) return;
+  if (b.dataset.replay) return openReplay(b.dataset.replay);
+  if (!cache.replay) return;
+  if (b.dataset.rstep != null) cache.replayStep = +b.dataset.rstep;
+  else if (b.dataset.rmove) cache.replayStep = (cache.replayStep || 0) + +b.dataset.rmove;
+  else if (b.dataset.rclose !== undefined) cache.replay = null;
+  else if (b.dataset.rreview !== undefined) { S.reports["draftreview:" + cache.replay.key] = { label: "Draft review", status: "queued" }; post("/api/report", { kind: "draftreview", arg: cache.replay.key }); }
+  renderReplay();
+});
+document.addEventListener("keydown", (e) => {
+  if (page !== "history" || !cache.replay || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+  if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+    cache.replayStep = Math.max(0, Math.min(cache.replay.steps.length - 1, (cache.replayStep || 0) + (e.key === "ArrowLeft" ? -1 : 1)));
+    renderReplay(); e.preventDefault();
+  }
+});
 function matchRows(ms, f) {
   return ms.filter((m) => !f || [m.deck, m.event_title, m.opp_colors, ...(m.opp_cards || [])].join(" ").toLowerCase().includes(f)).slice(0, 300).map((m) => {
     const res = m.won == null ? '<span class="sub">unfinished</span>' : m.won ? '<b class="won">Won</b>' : '<b class="lost">Lost</b>';
@@ -1368,6 +1450,7 @@ function connect() {
       else if (page === "meta" && cache.meta && m.data.key === "meta:" + cache.meta.format) { cache.meta.report = m.data.report; renderMetaPage(); }
       else if (page === "economy" && m.data.key === "economy" && cache.economy) { cache.economy.report = m.data.report; renderEconomyPage(); }
       else if (page === "collection" && m.data.status !== "thinking") load("collection", true);
+      else if (page === "history" && cache.replay && m.data.key === "draftreview:" + cache.replay.key) renderReplay();
     }
     else if (m.kind === "data" && (m.data.areas || []).includes("meta")) { if (page === "meta") loadMeta(true); }
     else if (m.kind === "data") {
@@ -1383,6 +1466,7 @@ if (/[?&]static\b/.test(location.search)) {  // one-shot render without live upd
 } else connect();
 bInit();
 const QP = new URLSearchParams(location.search);  // deep links: ?card=<id or name>, ?build=<saved deck id>, ?meta=<archetype id>&fmt=
+if (QP.get("replay")) setTimeout(() => openReplay(QP.get("replay")), 300);
 if (QP.get("meta")) { metaSel = QP.get("meta"); if (QP.get("fmt")) MF.fmt = QP.get("fmt"); }
 if (QP.get("build")) getJSON("/api/build?id=" + enc(QP.get("build"))).then((d) => { if (!d.error) { bSet(d, true); renderDeckPanel(); } });
 show(location.hash.slice(1) || "live");

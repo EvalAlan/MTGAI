@@ -5,7 +5,10 @@ the pack only together with your pick, so the live pack has to come from a scree
 """
 from __future__ import annotations
 
+import json
 import re
+import zlib
+from datetime import datetime, timezone
 
 EVENT_NAME = re.compile(r"^(?:QuickDraft|PremierDraft|TradDraft|CompDraft|PickTwoDraft|PickTwoTradDraft|BotDraft|"
                         r"Sealed|TradSealed|ArenaDirect\w*|\w*Draft\w*)_([A-Z0-9]{2,5})_")
@@ -174,3 +177,35 @@ class DraftTracker:
         elif self.sealed and self.sealed["course"] == cid:
             self.sealed = None
             self.changed = True
+
+
+class DraftSaver:
+    """Writes the draft in progress to the history database whenever a pick changes, so it can be replayed."""
+
+    def __init__(self, store):
+        self.s = store
+        self.sig = None
+
+    @staticmethod
+    def key(d: Draft) -> str | None:
+        first = d.seen.get((1, 1)) or d.picked.get((1, 1))
+        if not first:
+            return None  # started before the log: can't tell repeated runs of the same event apart
+        return f"{d.key}#{zlib.crc32(','.join(map(str, sorted(first))).encode()):08x}"
+
+    def note(self, d: Draft | None, ts: str | None = None) -> None:
+        if d is None:
+            return
+        sig = (id(d), len(d.seen), len(d.picked), d.complete, len(d.pool()))
+        if sig == self.sig:
+            return
+        self.sig = sig
+        key = self.key(d)
+        if not key:
+            return
+        steps = sorted(set(d.seen) | set(d.picked))
+        picks = [{"pack": k[0], "pick": k[1], "seen": d.seen.get(k, []), "took": d.picked.get(k, [])} for k in steps]
+        ts = ts or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        self.s.x("insert into drafts(draft_key, event, set_code, kind, start, picks, pool) values(?,?,?,?,?,?,?) "
+                 "on conflict(draft_key) do update set picks=excluded.picks, pool=excluded.pool, kind=excluded.kind",
+                 (key, d.event, d.set, d.kind, ts, json.dumps(picks), json.dumps(d.pool())))

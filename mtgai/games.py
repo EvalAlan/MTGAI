@@ -3,6 +3,7 @@ opponent's hidden hand or library). Produces a structured snapshot for the panel
 from __future__ import annotations
 
 from collections import Counter, defaultdict
+from math import comb
 
 from .cards import CardDB, keywords, produces
 
@@ -29,6 +30,10 @@ PENDING = {
 }
 PUBLIC = {"ZoneType_Battlefield", "ZoneType_Graveyard", "ZoneType_Exile", "ZoneType_Stack", "ZoneType_Revealed",
           "ZoneType_Command"}
+# Zones a card of yours can be in other than the library. Limbo holds stale copies of moved cards; Revealed
+# shows copies of cards that are also elsewhere.
+IN_PLAY = {"ZoneType_Hand", "ZoneType_Battlefield", "ZoneType_Graveyard", "ZoneType_Exile", "ZoneType_Stack",
+           "ZoneType_Command"}
 MANA_LETTER = {"White": "W", "Blue": "U", "Black": "B", "Red": "R", "Green": "G", "Colorless": "C", "X": "X"}
 
 
@@ -46,6 +51,14 @@ def cost_str(mc: list) -> str:
         else:
             out += ("{%s}" % "/".join(MANA_LETTER.get(short(c), "?") for c in m["color"])) * m.get("count", 1)
     return out
+
+
+def pct(k: int, n: int, draws: int = 1) -> float:
+    """Chance (%) of at least one of k copies in the next `draws` cards of an n-card library."""
+    if n <= 0 or k <= 0:
+        return 0.0
+    draws = min(draws, n)
+    return round(100 * (1 - comb(n - k, draws) / comb(n, draws)), 1)
 
 
 class Game:
@@ -100,6 +113,7 @@ class GameTracker:
         self.responded = 0  # bumps when you answer a request (ClientToGre)
         self.sideboard: dict | None = None  # Bo3: {match_id, next_game, deck, side} while sideboarding
         self.match_seen: dict[int, int] = {}  # opponent cards seen in earlier games of this match
+        self.deck: list[int] = []  # your main deck for the current game (ConnectResp; Bo3 sideboarding updates it)
 
     def feed(self, head: str, obj) -> None:
         if not isinstance(obj, dict):
@@ -120,6 +134,8 @@ class GameTracker:
             return
         if "clientToMatchServiceMessageType" in obj:
             pl = obj.get("payload")
+            if isinstance(pl, dict) and (pl.get("submitDeckResp") or {}).get("deck"):
+                self.deck = [int(x) for x in pl["submitDeckResp"]["deck"].get("deckCards") or []] or self.deck
             if isinstance(pl, dict) and pl.get("respId") is not None:
                 self.responded += 1
                 if self.game and self.game.pending and self.game.pending.get("msgId") == pl["respId"]:
@@ -142,11 +158,14 @@ class GameTracker:
             self.sideboard = {"match_id": g.match_id if g else None, "next_game": (g.game_no or 1) + 1 if g else 2,
                               "deck": [int(x) for x in d.get("deckCards") or []],
                               "side": [int(x) for x in d.get("sideboardCards") or []], "msg_id": m.get("msgId")}
+            self.deck = self.sideboard["deck"] or self.deck
             if g:
                 self.match_seen.update({k: v for k, v in g.opp_seen.items() if k not in self.match_seen})
             self.changed = True
             return
         if t == "GREMessageType_ConnectResp":
+            dm = (m.get("connectResp") or {}).get("deckMessage") or {}
+            self.deck = [int(x) for x in dm.get("deckCards") or []]
             self.game = Game()
             self.my_seat = seats[0] if seats else self.my_seat
             self.match_over = False
@@ -312,12 +331,50 @@ class Snapshotter:
             "full_history": self.history(g, me) if over else None,
             "opp_seen_match": [db.card(x)["name"] for x in tr.match_seen if "Land" not in db.card(x)["type"]],
             "pending": None if over else self.pending(g, tr, counters),
+            "library": self.library(tr, g, me, sides["me"]["library"]),
         }
         results = (final or {}).get("resultList") or gi.get("results") or []
         if results:
             snap["result"] = [f"{short(r.get('scope'))}: {'you won' if r.get('winningTeamId') == g.players.get(me, {}).get('teamId') else 'you lost'}"
                               for r in results]
         return snap
+
+    def library(self, tr: GameTracker, g: Game, me, size: int) -> dict | None:
+        """Your deck minus every card of yours outside the library: what's left to draw, and the odds."""
+        if not tr.deck:
+            return None
+        db = self.db
+        deck, front, info = Counter(), {}, {}
+        for gid in tr.deck:
+            c = db.card(gid)
+            deck[c["name"]] += 1
+            info.setdefault(c["name"], c)
+            for f in [c] + (c.get("faces") or []):
+                front.setdefault(f["name"], c["name"])
+        out = Counter()
+        for z in g.zones.values():
+            if z["type"] not in IN_PLAY:
+                continue
+            for iid in z.get("objectInstanceIds", []):
+                o = g.objects.get(iid) or {}
+                if o.get("ownerSeatId") == me and o.get("type") == "GameObjectType_Card" and o.get("grpId"):
+                    nm = front.get(db.card(o["grpId"])["name"])
+                    if nm:
+                        out[nm] += 1
+        left = {nm: k - out[nm] for nm, k in deck.items() if k > out[nm]}
+        n = size or sum(left.values())
+        kind = lambda c: ("Land" if "Land" in c["type"] and "Creature" not in c["type"] else
+                          "Creature" if "Creature" in c["type"] else
+                          "Instant/Sorcery" if "Instant" in c["type"] or "Sorcery" in c["type"] else "Other")
+        cards = sorted(({"name": nm, "id": info[nm]["id"], "n": k, "kind": kind(info[nm]), "cmc": info[nm]["cmc"],
+                         "next": pct(k, n), "two": pct(k, n, 2)} for nm, k in left.items()),
+                       key=lambda c: (c["kind"] == "Land", -c["n"], c["cmc"], c["name"]))
+        groups = []
+        for k in ("Land", "Creature", "Instant/Sorcery", "Other"):
+            m = sum(c["n"] for c in cards if c["kind"] == k)
+            if m:
+                groups.append({"kind": k, "n": m, "next": pct(m, n), "two": pct(m, n, 2)})
+        return {"size": size, "tracked": sum(left.values()), "deck_size": len(tr.deck), "cards": cards, "groups": groups}
 
     def pending(self, g: Game, tr: GameTracker, counters) -> dict | None:
         p = g.pending

@@ -10,7 +10,7 @@ import shutil
 import subprocess
 import threading
 import time
-from collections import deque
+from collections import Counter, deque
 from pathlib import Path
 
 from . import analysis, llm, prompts
@@ -21,15 +21,15 @@ from .library import Library
 from .meta import Meta
 from .autobuild import AutoBuilder
 from .decks import Decks
-from .drafts import DraftTracker, is_limited, set_from_event
+from .drafts import DraftSaver, DraftTracker, is_limited, set_from_event
 from .economy import Economy
 from .games import GameTracker, Snapshotter
 from .importer import import_log, import_scry
 from .loc import ClientLoc
-from .logtail import Tailer, unwrap
+from .logtail import Tailer, iter_file, unwrap
 from .paths import CONFIG, STATE, find_card_db, find_log
 from .ratings import Ratings, rate
-from .recorder import Recorder
+from .recorder import Recorder, head_ts
 from .stats import Stats
 from .store import Store
 
@@ -186,12 +186,14 @@ class App:
             break
         tail = Tailer(self.log_path, on_reset=self._on_reset)
         log.info("following %s", self.log_path)
+        saver = DraftSaver(self.store)
         while not self.stop.is_set():
             entries = tail.read()
             for head, obj in entries:
                 try:
                     self.games.feed(head, obj)
                     self.drafts.feed(head, unwrap(obj))
+                    saver.note(self.drafts.draft, head_ts(head))
                 except Exception:
                     log.exception("bad entry: %s", head[:80])
                 try:
@@ -257,6 +259,13 @@ class App:
                             s["analysis"]["predict"] = pr
                     except Exception:
                         log.exception("opponent prediction failed")
+                    if not limited:
+                        try:
+                            arch = self.meta.identify((s.get("opp_seen") or []) + (s.get("opp_seen_match") or []), s.get("event"))
+                            if arch:
+                                s["analysis"]["archetype"] = arch
+                        except Exception:
+                            log.exception("archetype match failed")
                     state["game"] = s
             if d is not None:
                 state["draft"] = self.draft_view(d)
@@ -435,7 +444,7 @@ class App:
             if key not in self.done_keys:
                 self.done_keys.add(key)
                 self.submit(Job(key, "pick", f"Pick P{view['pack']}p{view['pick']}", prompts.draft_prompt(view),
-                                context={"pack": view["pack"], "pick": view["pick"]}))
+                                context={"pack": view["pack"], "pick": view["pick"], "draft": DraftSaver.key(d)}))
         elif d.complete and tr["deck"] and view["pool"]:
             key = ("deck", d.key)
             if key not in self.done_keys:
@@ -515,6 +524,11 @@ class App:
             text = self.provider.ask(system, job.prompt, image=job.image, cancel=job.cancel,
                                      timeout=self.cfg.get("timeout", 90))
             adv.update(status="done", answer=prompts.parse_answer(text), seconds=round(time.time() - t0, 1))
+            if job.kind == "pick" and job.context.get("draft"):
+                k = f"pickadv:{job.context['draft']}"
+                saved = self.store.get(k) or {}
+                saved[f"{job.context['pack']}-{job.context['pick']}"] = adv["answer"].get("do", "")
+                self.store.put(k, saved)
         except llm.Cancelled:
             adv.update(status="superseded", seconds=round(time.time() - t0, 1))
         except Exception as e:
@@ -718,6 +732,13 @@ class App:
             self.reports.pop("autobuild", None)
             self.submit_side(job)
             return "autobuild"
+        if kind == "draftreview" and arg:
+            v = self.draft_replay(str(arg))
+            if not v:
+                return None
+            key = f"draftreview:{arg}"
+            self.submit_side(self._side_job(key, f"Draft review: {v['event']}", prompts.draft_review_prompt(v, self.db)))
+            return key
         if kind == "meta":
             fmt = arg or "Standard"
             v = self.meta.view(fmt)
@@ -771,6 +792,78 @@ class App:
             ctx["missing"] = [f"{m['need']}x {m['name']} ({m['rarity']})" for m in a["missing"]["cards"]]
         ctx["size"] = f"{a['count']} cards (target {a['size']})"
         return ctx
+
+    # ── draft history and replay ─────────────────────────────────────────────
+    def _draft_course(self, event: str, start: str | None):
+        """The event entry a saved draft belongs to (repeat runs of a Quick Draft share the event name)."""
+        rows = self.store.q("select wins, losses, joined, deck_main from courses where event=? order by joined", (event,))
+        best = None
+        for r in rows:
+            if not start or not r["joined"] or r["joined"] <= start or best is None:
+                best = r
+        return best
+
+    def drafts_list(self) -> list[dict]:
+        out = []
+        for r in self.store.q("select draft_key, event, set_code, kind, start, picks from drafts order by start desc"):
+            c = self._draft_course(r["event"], r["start"])
+            out.append({"key": r["draft_key"], "event": self.loc.event_title(r["event"]), "set": r["set_code"],
+                        "kind": r["kind"], "start": r["start"], "picks": len(json.loads(r["picks"] or "[]")),
+                        "record": {"w": c["wins"], "l": c["losses"]} if c else None,
+                        "review": (self.report(f"draftreview:{r['draft_key']}") or {}).get("status")})
+        return out
+
+    def draft_replay(self, key: str) -> dict | None:
+        r = self.store.one("select * from drafts where draft_key=?", (key,))
+        if not r:
+            return None
+        ratings = self.ratings.get(r["set_code"]) if r["set_code"] else None
+        advice = self.store.get(f"pickadv:{key}") or {}
+        pool, seen, steps = [], {}, []
+        top1 = top3 = followed = advised_n = 0
+        for p in json.loads(r["picks"] or "[]"):
+            pk, pi, pack, took = p["pack"], p["pick"], p["seen"], p["took"]
+            step = {"pack": pk, "pick": pi, "took": took, "rows": [], "took_rank": None,
+                    "advice": advice.get(f"{pk}-{pi}"), "advised": None}
+            if pack:
+                seen[(pk, pi)] = pack
+                a = analysis.draft_pick(self.db, pack, pool, (pk, pi), ratings, seen)
+                step["rows"] = [{"id": x["id"], "name": x["name"], "score": x["score"], "gih": x["gih"], "fit": x["fit"]}
+                                for x in a["rows"]]
+                step["lane"] = a["lane"]
+                names = [x["name"] for x in a["rows"]]
+                for i, x in enumerate(a["rows"]):
+                    if x["id"] in took:
+                        step["took_rank"], step["took_rated"] = i + 1, x["gih"] is not None
+                        break
+                if step["took_rank"] and step.get("took_rated"):
+                    top1 += step["took_rank"] == 1
+                    top3 += step["took_rank"] <= 3
+                if step["advice"]:
+                    step["advised"] = next((n for n in names if n in step["advice"]), None)
+                    if step["advised"]:
+                        advised_n += 1
+                        followed += any(self.db.card(g)["name"] == step["advised"] for g in took)
+            pool += took
+            steps.append(step)
+        ranked = sum(1 for s in steps if s["took_rank"] and s.get("took_rated"))
+        c = self._draft_course(r["event"], r["start"])
+        build = None
+        for bk in (f"limited:{r['event']}", f"limited:{key.split('#')[0]}"):
+            rep_ = self.report(bk)
+            if rep_ and rep_.get("status") == "done":
+                build = (rep_.get("build") or {}).get("deck")
+                break
+        played = Counter(self.db.card(g)["name"] for g in json.loads(c["deck_main"] or "[]")) if c else None
+        return {"key": key, "event": self.loc.event_title(r["event"]), "event_id": r["event"], "set": r["set_code"],
+                "kind": r["kind"], "start": r["start"], "steps": steps, "pool": pool,
+                "ratings": self.ratings.status(r["set_code"]) if r["set_code"] else "no set",
+                "summary": {"picks": len(steps), "ranked": ranked, "top1": top1, "top3": top3,
+                            "advised": advised_n, "followed": followed},
+                "record": {"w": c["wins"], "l": c["losses"]} if c else None,
+                "deck": [f"{n} {nm}" for nm, n in sorted(played.items())] if played else None,
+                "ai_build": build["name"] if build else None,
+                "review": self.report(f"draftreview:{key}")}
 
     def _side_job(self, key, label, prompt) -> Job:
         j = Job(("side", key, time.time()), "report", label, prompt)
@@ -877,7 +970,7 @@ class App:
 
     def history_view(self) -> dict:
         return {"summary": self.stats.summary(), "insights": self.stats.insights(), "drafts": self.stats.drafts(),
-                "matches": self.stats.match_rows()[:300], "note": self.backfill_note}
+                "draft_replays": self.drafts_list(), "matches": self.stats.match_rows()[:300], "note": self.backfill_note}
 
     def publish_data(self) -> None:
         """Tell the panel's history/deck/economy tabs to refetch when the database changed."""
@@ -947,6 +1040,59 @@ class App:
                     last_pid = None
             self.stop.wait(wait)
 
+    def backfill_drafts(self, path: Path) -> None:
+        """Save the drafts in an old log for replay (once per file version)."""
+        try:
+            st = path.stat()
+        except FileNotFoundError:
+            return
+        key, sig = f"draft_import:{path.name}", [st.st_ino, st.st_size, int(st.st_mtime)]
+        if self.store.get(key) == sig:
+            return
+        dt, saver = DraftTracker(), DraftSaver(self.store)
+        for head, obj in iter_file(path):
+            try:
+                dt.feed(head, unwrap(obj))
+                saver.note(dt.draft, head_ts(head))
+            except Exception:
+                log.exception("draft backfill: bad entry %s", head[:80])
+        self.store.put(key, sig)
+
+    def backfill_pick_advice(self) -> None:
+        """Older drafts: recover per-pick AI advice from the advice log (local times) by the draft's time window."""
+        import calendar
+        import re as _re
+        rows = [r for r in self.store.q("select draft_key, start, picks from drafts")
+                if r["start"] and not self.store.get(f"pickadv:{r['draft_key']}")]
+        if not rows or not self.advice_log.exists():
+            return
+        found = {r["draft_key"]: {} for r in rows}
+        spans = []
+        for r in rows:
+            t0 = calendar.timegm(time.strptime(r["start"], "%Y-%m-%dT%H:%M:%SZ"))
+            spans.append((t0 - 120, t0 + 3 * 3600, r["draft_key"], {(p["pack"], p["pick"]) for p in json.loads(r["picks"])}))
+        with open(self.advice_log) as fh:
+            for line in fh:
+                if '"Pick P' not in line:
+                    continue
+                try:
+                    e = json.loads(line)
+                    ts = time.mktime(time.strptime(e["t"], "%Y-%m-%d %H:%M:%S"))
+                except (ValueError, KeyError):
+                    continue
+                m = _re.match(r"Pick P(\d)p(\d+)$", e.get("label", ""))
+                if not m or e.get("status") != "done":
+                    continue
+                key = (int(m.group(1)), int(m.group(2)))
+                ans = e.get("answer")
+                do = (ans if isinstance(ans, dict) else prompts.parse_answer(ans or "")).get("do")
+                for lo, hi, dk, steps in spans:
+                    if lo <= ts <= hi and key in steps and do:
+                        found[dk][f"{key[0]}-{key[1]}"] = do
+        for dk, adv in found.items():
+            if adv:
+                self.store.put(f"pickadv:{dk}", adv)
+
     def backfill(self) -> None:
         t0 = time.time()
         rec = Recorder(self.store)
@@ -957,6 +1103,8 @@ class App:
             if self.log_path:
                 prev = self.log_path.with_name("Player-prev.log")
                 n += import_log(rec, prev)
+                self.backfill_drafts(prev)
+            self.backfill_pick_advice()
         except Exception:
             log.exception("history backfill failed")
         self.backfill_note = f"history: {n} archived entries read in {time.time() - t0:.1f}s" if n else None

@@ -28,7 +28,7 @@ database and the log, as they do in Arena's own `Player.log`. Delete those direc
 | --- | --- | --- |
 | **OpenAI** (via the Codex CLI), **Anthropic** (via Claude Code) or **Google** (via the Antigravity CLI), whichever you pick | When the AI answers a question (automatically at triggers, or when you ask) | A text description of the current game or draft: card names and text, life totals, zones, your options, cards the opponent showed, likely opponent cards, plus relevant record/deck/economy numbers for reports. Also the contents of `knowledge/*.md`. Human-draft questions include the screenshot. Your screen name and opponents' names are not included. Your CLI's own account and data policies apply. Antigravity has no "don't save" option, so its one-off questions may appear in your Antigravity conversation history. |
 | **Scryfall** (`api.scryfall.com`, `cards.scryfall.io`) | The first time each card image is needed | The card's Arena id or name. Images are then cached. |
-| **MTGGoldfish** (`www.mtggoldfish.com`) | Opening a format in Meta decks, at most once a day per format (or **Refresh**) | Ordinary page requests for the metagame page and about 30 archetype pages, 1.5 s apart. |
+| **MTGGoldfish** (`www.mtggoldfish.com`) | Opening a format in Meta decks, or your first Constructed game in a format whose lists aren't cached yet; at most once a day per format (or **Refresh**) | Ordinary page requests for the metagame page and about 30 archetype pages, 1.5 s apart. |
 | **17lands** (public datasets) | The first time you draft a set | Download of the public card-ratings dataset. For a new set without one yet, its card-ratings page data instead, refreshed daily. |
 
 Requests use a generic `MTGAI/1.0` user agent and carry no personal data.

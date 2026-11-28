@@ -58,7 +58,7 @@ def make_handler(app):
                 self._send(200, (WEB / "panel.html").read_bytes(), "text/html; charset=utf-8")
             elif path == "/api/state":
                 self._json(app.full())
-            elif path in ("/api/history", "/api/decks", "/api/deck", "/api/economy", "/api/collection"):
+            elif path in ("/api/history", "/api/decks", "/api/deck", "/api/economy", "/api/collection", "/api/drafts", "/api/draft"):
                 qs = {k: v[0] for k, v in parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "").items()}
                 try:
                     if path == "/api/history":
@@ -68,6 +68,10 @@ def make_handler(app):
                     elif path == "/api/deck":
                         out = app.decks.detail(qs.get("id", "")) or {"error": "no such deck"}
                         out["report"] = app.report(f"deck:{qs.get('id', '')}")
+                    elif path == "/api/drafts":
+                        out = {"drafts": app.drafts_list()}
+                    elif path == "/api/draft":
+                        out = app.draft_replay(qs.get("key", "")) or {"error": "no such draft"}
                     elif path == "/api/economy":
                         out = {**app.economy(), "report": app.report("economy")}
                     else:
@@ -214,7 +218,7 @@ def make_handler(app):
                     log.exception("build %s failed", path)
                     return self._json({"error": str(e)}, 400)
                 return self._json({"error": "unknown"}, 404)
-            elif path == "/api/report" and body.get("kind") in ("deck", "economy", "ideas", "build", "meta", "autobuild", "limited"):
+            elif path == "/api/report" and body.get("kind") in ("deck", "economy", "ideas", "build", "meta", "autobuild", "limited", "draftreview"):
                 key = app.ask_report(body["kind"], body.get("arg"))
                 return self._json({"ok": bool(key), "key": key})
             else:

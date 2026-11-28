@@ -22,8 +22,8 @@ Player.log ──► logtail ──► games / drafts trackers ──► Snapsho
 | Module | Role |
 | --- | --- |
 | `logtail.py` | Follows `Player.log` (handles truncation when Arena restarts) and splits it into entries: `==> Request {json}`, `<== Response(id)` + JSON, and GRE/match-room messages. |
-| `games.py` | `GameTracker` rebuilds the game from GRE messages (objects, zones, turn, players, pending decision, mulligans, opponent cards seen, Bo3 sideboarding). `Snapshotter` turns it into a plain dict: both sides, hand, stack, the decision and its options. |
-| `drafts.py` | `DraftTracker` for Quick Draft (bot) packs, human drafts (picks logged after the fact) and Sealed pools. |
+| `games.py` | `GameTracker` rebuilds the game from GRE messages (objects, zones, turn, players, pending decision, mulligans, opponent cards seen, Bo3 sideboarding). `Snapshotter` turns it into a plain dict: both sides, hand, stack, the decision and its options, and your library (deck list minus cards seen) with draw odds. |
+| `drafts.py` | `DraftTracker` for Quick Draft (bot) packs, human drafts (picks logged after the fact) and Sealed pools; `DraftSaver` stores each draft for replay. |
 | `analysis.py` | Instant rules-based read: pick ranking from 17lands ratings and color fit, signals and wheels; combat math, lethal and clock checks, possible opponent tricks. |
 | `ratings.py` | Downloads and caches 17lands public data per set (game-in-hand win rate, ATA, IWD). |
 | `cards.py` | Read-only access to Arena's card database: names, costs, types, text, faces, rarity. |
@@ -39,7 +39,7 @@ Player.log ──► logtail ──► games / drafts trackers ──► Snapsho
 | `library.py` | One-entry-per-name index of all Arena cards, search, card inspector data, deck-builder storage, Arena-format import/export, deck analysis. |
 | `images.py` | Scryfall lookup (Arena id, then name) and local image cache. |
 | `autobuild.py` | AI deck building: ranks and caps your owned card pool for the request, writes the prompt, and parses and checks the answer (names, ownership, legality, deck size, upgrades). |
-| `meta.py` | MTGGoldfish metagame and archetype page parsing, daily cache, pricing each list in your wildcards. |
+| `meta.py` | MTGGoldfish metagame and archetype page parsing, daily cache, pricing each list in your wildcards, and naming the opponent's archetype from the cards they show. |
 | `prompts.py` | The system brief and the text views of a game, draft, sideboard, review, deck review, gold plan, deck ideas and meta choice. |
 | `llm.py` | Runs `codex exec` (read-only sandbox, no tools, empty working dir), `claude -p` (no tools) or `agy -p` (sandboxed, empty working dir; the brief goes at the top of the prompt because it has no system-prompt flag) as plain chat models; cancellable. |
 | `app.py` | Wires everything: the log watcher, decision triggers, a main AI lane (newest decision wins) and a side lane for reports, background threads, views for the panel. |
@@ -71,7 +71,7 @@ Player.log ──► logtail ──► games / drafts trackers ──► Snapsho
 | `courses` | Events joined: entry fee, wins, losses, prizes. |
 | `matches`, `games` | Results, format, deck, play/draw, mulligans, turns, cards seen by each side. |
 | `ranks` | Rank snapshots. |
-| `drafts` | Draft picks and pools. |
+| `drafts` | Every draft seen: each pick's pack and your pick, and the pool (for replays). Per-pick AI advice is in `kv` as `pickadv:<draft key>`. |
 | `builder_decks` | Decks saved in the deck builder. |
 
 ## Timestamps

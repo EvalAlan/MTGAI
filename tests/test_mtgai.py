@@ -99,6 +99,17 @@ class Drafting(unittest.TestCase):
             self.assertEqual(d.picked, {(1, 1): [105]})
             self.assertEqual(d.live_pack()[:2], (1, 2))
             self.assertEqual(len(d.live_pack()[2]), 13)
+            from mtgai.drafts import DraftSaver
+            st = Store(Path(td) / "t.db")
+            sv = DraftSaver(st)
+            sv.note(d, "2026-11-27T00:00:00Z")
+            sv.note(d, "2026-11-28T00:00:00Z")  # same draft, nothing new: no rewrite
+            rows = st.q("select draft_key, start, picks from drafts")
+            self.assertEqual(len(rows), 1)
+            self.assertTrue(rows[0]["draft_key"].startswith(self.EV + "#"))
+            self.assertEqual(rows[0]["start"], "2026-11-27T00:00:00Z")
+            picks = json.loads(rows[0]["picks"])
+            self.assertEqual([(x["pack"], x["pick"], x["took"]) for x in picks], [(1, 1, [105]), (1, 2, [])])
 
     def test_human_draft_needs_screen(self):
         dt = DraftTracker()
@@ -164,6 +175,11 @@ class Replays(unittest.TestCase):
         self.assertIn("attacking you", blk.prompt)
         self.assertIn("DECISION NOW: declare blockers", blk.prompt)
         self.assertEqual(len(labels), len(set(j.key for j in jobs)))
+        lib = app.state["game"]["library"]
+        self.assertEqual(lib["deck_size"], 40)
+        self.assertEqual(lib["size"], lib["tracked"])
+        self.assertEqual(sum(g["n"] for g in lib["groups"]), lib["tracked"])
+        self.assertTrue(any("YOUR LIBRARY" in j.prompt for j in jobs if j.kind == "game"))
 
     def test_constructed_match(self):
         app, jobs = self.run_fixture("match_play_constructed.log")
@@ -434,6 +450,39 @@ class Mastery(unittest.TestCase):
 
 
 @unittest.skipUnless(HAVE_DB, "MTGA card database not installed")
+class MetaIdentify(unittest.TestCase):
+    def test_event_format(self):
+        from mtgai.meta import event_format
+        self.assertEqual(event_format("Play"), "Standard")
+        self.assertEqual(event_format("Traditional_Ladder"), "Standard")
+        self.assertEqual(event_format("Historic_Ladder"), "Historic")
+        self.assertIsNone(event_format("QuickDraft_TRK_20261119"))
+        self.assertIsNone(event_format("Play_Brawl_Historic"))
+
+    def test_identify(self):
+        from mtgai.cards import CardDB
+        from mtgai.collection import Collection
+        from mtgai.library import Library
+        from mtgai.meta import Meta
+        db = CardDB(find_card_db())
+        store = Store(Path(tempfile.mkdtemp()) / "t.db")
+        coll = Collection(db, path=Path("/nonexistent"), store=store)
+        coll.loaded_at = 1e18
+        lib = Library(store, db, coll)
+        a = "4 Llanowar Elves\n4 Healer's Hawk\n4 Duress\n10 Forest\n"
+        b = "4 Llanowar Elves\n4 Shock\n4 Opt\n10 Island\n"
+        store.put("meta:Standard", {"fetched": 1, "decks": [
+            {"id": "a", "name": "Deck A", "colors": "WG", "meta": 9.0, "url": "u", "list": a},
+            {"id": "b", "name": "Deck B", "colors": "UR", "meta": 5.0, "url": "u", "list": b}]})
+        m = Meta(store, lib, coll)
+        r = m.identify(["Shock", "Opt", "Llanowar Elves"], "Play")
+        self.assertEqual(r["name"], "Deck B")
+        self.assertEqual(r["confidence"], "high")
+        self.assertNotIn("Shock", [c["name"] for c in r["expect"]])
+        self.assertIsNone(m.identify(["Llanowar Elves"], "Play"))           # one card: too little to go on
+        self.assertIsNone(m.identify(["Shock", "Opt"], "QuickDraft_X_1"))  # Limited: no meta lists
+
+
 class Builder(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

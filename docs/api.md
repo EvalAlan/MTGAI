@@ -8,7 +8,7 @@ bodies are JSON.
 
 | Method | Path | Returns / does |
 | --- | --- | --- |
-| GET | `/` | The panel. Query flags: `?static` (render once, no live updates), `?anon` (screenshots: hide player names, blur gold, gems, wildcards, records and win rates), `?card=<id or name>` (open the inspector), `?build=<saved deck id>`, `?meta=<archetype id>&fmt=<format>`. |
+| GET | `/` | The panel. Query flags: `?static` (render once, no live updates), `?anon` (screenshots: hide player names, blur gold, gems, wildcards, records and win rates), `?card=<id or name>` (open the inspector), `?build=<saved deck id>`, `?meta=<archetype id>&fmt=<format>`, `?replay=<draft key>` (History: open a draft replay). |
 | GET | `/events` | Server-Sent Events. Message kinds: `full` (everything, on connect), `state` (game/draft snapshot), `status`, `advice` (current answer and recent history), `report` (a report changed), `data` (the database changed; `areas` says which). |
 | GET | `/api/state` | Status, state, advice, history and reports in one object. |
 | POST | `/api/ask` | Ask about the current spot now. |
@@ -16,13 +16,15 @@ bodies are JSON.
 | POST | `/api/provider` | `{"provider": "codex" \| "claude" \| "agy" \| "none"}` |
 | POST | `/api/auto` | `{"on": true}` |
 | POST | `/api/trigger` | `{"name": "attack", "on": false}` |
-| POST | `/api/report` | `{"kind": "deck" \| "economy" \| "ideas" \| "build" \| "meta" \| "autobuild" \| "limited", "arg": ...}`. `arg` is the deck id, format, builder deck id or meta format; for `autobuild` it is `{format, colors, strategy, curve, types, focus, wildcards, sideboard}` and the report carries `build: {deck, upgrades, issues}`. For `limited` it is `{ident, colors, splash, strategy, curve, focus}` where `ident` is the draft key or sealed course id from the Live state (`build_key` = `limited:<ident>`). Returns `{"ok", "key"}`; the answer arrives as a `report` event. |
+| POST | `/api/report` | `{"kind": "deck" \| "economy" \| "ideas" \| "build" \| "meta" \| "autobuild" \| "limited" \| "draftreview", "arg": ...}`. For `draftreview`, `arg` is a saved draft key. `arg` is the deck id, format, builder deck id or meta format; for `autobuild` it is `{format, colors, strategy, curve, types, focus, wildcards, sideboard}` and the report carries `build: {deck, upgrades, issues}`. For `limited` it is `{ident, colors, splash, strategy, curve, focus}` where `ident` is the draft key or sealed course id from the Live state (`build_key` = `limited:<ident>`). Returns `{"ok", "key"}`; the answer arrives as a `report` event. |
 
 ## History, decks, economy, collection
 
 | Method | Path | Returns |
 | --- | --- | --- |
-| GET | `/api/history` | Summary, insights, drafts, the last 300 matches. |
+| GET | `/api/history` | Summary, insights, drafts, saved draft replays, the last 300 matches. |
+| GET | `/api/drafts` | Saved drafts: key, event, start, picks, record, review status. |
+| GET | `/api/draft?key=` | One draft, pick by pick: pack ranked by score, your pick and its rank, the AI advice; summary, record, deck played, review report. |
 | GET | `/api/decks` | Your Arena decks. |
 | GET | `/api/deck?id=` | One deck in detail, plus its review report. |
 | GET | `/api/economy` | Wallet, trend, rewards, quests, events, ROI, season, rank, plan, mastery, deck goals, plan report. |

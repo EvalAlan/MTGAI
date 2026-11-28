@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import html
 import logging
+import math
 import re
 import threading
 import time
@@ -25,6 +26,17 @@ FORMATS = {"Standard": ("standard", "Standard"), "Historic": ("historic", "Histo
 TOP_N = 30
 MAX_AGE = 24 * 3600
 COLOR_WORDS = {"white": "W", "blue": "U", "black": "B", "red": "R", "green": "G"}
+
+
+def event_format(event: str | None) -> str | None:
+    """The meta format an Arena event id plays (None for Limited, Brawl and other non-meta queues)."""
+    e = (event or "").lower()
+    if not e or any(k in e for k in ("brawl", "draft", "sealed", "jumpstart", "cube", "midweek", "momir", "arena_direct")):
+        return None
+    for f in ("Historic", "Explorer", "Alchemy", "Timeless"):
+        if f.lower() in e:
+            return f
+    return "Standard" if any(k in e for k in ("ladder", "play", "standard", "constructed")) else None
 
 
 def _get(url: str) -> str:
@@ -67,6 +79,7 @@ class Meta:
         self._busy: dict[str, str] = {}  # format -> progress text
         self._errors: dict[str, str] = {}
         self._lock = threading.Lock()
+        self._idx: dict[str, tuple] = {}  # format -> (fetched, index) for identify()
 
     # ── fetching ─────────────────────────────────────────────────────────────
     def refresh(self, fmt: str, force: bool = False) -> bool:
@@ -206,6 +219,63 @@ class Meta:
                 w += won
                 l += not won
         return {"w": w, "l": l, "n": w + l} if w + l else None
+
+    # ── opponent deck from the cards they showed ─────────────────────────────
+    def _index(self, fmt: str, data: dict) -> dict:
+        got = self._idx.get(fmt)
+        if got and got[0] == data.get("fetched"):
+            return got[1]
+        decks = []
+        for a in data.get("decks", []):
+            if not a.get("list"):
+                continue
+            p = self.lib.parse(a["list"])
+            main = {}
+            for g, n in p["main"]:
+                c = self.lib.db.card(g)
+                main.setdefault(c["name"], {"name": c["name"], "id": g, "n": 0, "land": "Land" in c["type"] and "Creature" not in c["type"],
+                                            "cmc": c["cmc"]})["n"] += n
+            names = set(main) | {self.lib.db.card(g)["name"] for g, _ in p["side"]}
+            names = {n for n in names if norm(n) not in BASIC_NAMES}
+            decks.append({"a": a, "main": main, "names": names})
+        df: dict[str, int] = {}
+        for d in decks:
+            for n in d["names"]:
+                df[n] = df.get(n, 0) + 1
+        idx = {"decks": decks, "idf": {n: math.log(1 + len(decks) / k) for n, k in df.items()}}
+        self._idx[fmt] = (data.get("fetched"), idx)
+        return idx
+
+    def identify(self, seen_names: list[str], event: str | None) -> dict | None:
+        """Which meta archetype the opponent is most likely on, from the cards they've shown."""
+        fmt = event_format(event)
+        if not fmt:
+            return None
+        data = self.s.get(f"meta:{fmt}")
+        if not data:
+            self.refresh(fmt)  # first game in this format: fetch its meta lists in the background
+            return None
+        idx = self._index(fmt, data)
+        seen = {n for n in seen_names if n and norm(n) not in BASIC_NAMES}
+        if len(seen) < 2 or not idx["decks"]:
+            return None
+        scored = []
+        for d in idx["decks"]:
+            hit = sorted(n for n in seen if n in d["names"])
+            scored.append((sum(idx["idf"][n] for n in hit), hit, d))
+        scored.sort(key=lambda x: -x[0])
+        score, hit, d = scored[0]
+        if len(hit) < 2 or len(hit) / len(seen) < 0.5:
+            return None
+        second = scored[1][0] if len(scored) > 1 else 0
+        a = d["a"]
+        expect = sorted((c for c in d["main"].values() if c["name"] not in seen and norm(c["name"]) not in BASIC_NAMES),
+                        key=lambda c: (c["land"], -c["n"], c["cmc"]))
+        return {"format": fmt, "id": a["id"], "name": a["name"], "colors": a.get("colors"), "meta": a.get("meta"),
+                "url": a.get("url"), "matched": hit, "shown": len(seen),
+                "confidence": "high" if score >= 1.5 * second and len(hit) >= 3 else "medium",
+                "alternatives": [x[2]["a"]["name"] for x in scored[1:3] if x[0] >= 0.6 * score and x[0] > 0],
+                "expect": expect[:16], "record": self._faced_record(a, self._faced())}
 
     def deck(self, fmt: str, deck_id: str) -> dict | None:
         data = self.s.get(f"meta:{fmt}") or {}

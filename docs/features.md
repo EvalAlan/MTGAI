@@ -25,8 +25,15 @@ Everywhere: hover a card image or an underlined card name for a large preview; c
 - **Quick read** (instant, no AI): lethal checks, the clock, attack and block math (first strike,
   deathtouch, flying/reach, trample), and in Limited the opponent's possible instant-speed tricks for
   their open mana.
+- **Their deck** (Constructed): once the opponent has shown 2+ cards, MTGAI matches them against the cached
+  meta lists for the format (MTGGoldfish, see [Meta decks](#meta-decks)) and names the archetype, with how many
+  of their cards match, your record against it, and the rest of its list as card images. Rare cards that only
+  one archetype plays count for more than staples. The AI is told too.
 - **Likely in their deck**: cards that showed up alongside the opponent's cards in your past games
   against similar decks, with how often.
+- **Your library**: what's left to draw (your deck minus every card of yours seen in hand, play, graveyard or
+  exile), the chance your next draw is a land, creature, instant/sorcery or other card, the chance within two
+  draws, and each card left with its next-draw chance. The AI gets this too.
 - Board (tapped cards turned sideways), stack, hand, graveyards, command zones (Brawl), cards the opponent
   has shown this game and earlier games of the match.
 
@@ -74,6 +81,11 @@ Daily and weekly win rewards left (and their gold), open quests and unused token
   results, your toughest matchup).
 - Record by deck, by opponent colors and by event; short vs long games.
 - Drafts and Sealed: record, colors, deck, rares, prize.
+- **Draft replays**: every draft MTGAI saw, pick by pick. Each pack is ranked by 17lands win rate adjusted for
+  your colors at that pick, with your pick outlined in green and the AI's advice in gold. A summary counts how
+  often you took the top-rated card (only picks where your card has a rating) and followed the AI.
+  Step with **← / →** or the pick strip. **Ask AI to review this draft** names the picks that cost you most and
+  what to do differently next time.
 - Match list with a filter (deck, opponent card, colors, event); each game shows play/draw, mulligans,
   turns and result.
 
