@@ -75,6 +75,17 @@ header .acct b { color: var(--text); font-weight: 600; }
 .pkstrip .pk { min-width: 30px; padding: 3px 6px; font-size: 12px; }
 .pkstrip .pk.on { outline: 2px solid var(--accent); }
 .pkstrip .pklab { align-self: center; margin: 0 2px 0 8px; } .pkstrip .pklab:first-child { margin-left: 0; }
+/* ?mini: a narrow pop-out with just the advice and the essentials, to keep beside Arena */
+body.mini header > :not(.dot):not(h1):not(#viewpill):not(.spacer):not(#ask):not(#fullpanel) { display: none; }
+body.mini header { padding: 6px 10px; gap: 8px; }
+body.mini nav, body.mini main > aside { display: none; }
+body.mini main { grid-template-columns: 1fr; padding: 8px; gap: 8px; }
+body.mini section { padding: 10px 12px; margin-bottom: 8px; }
+body.mini #advice .do { font-size: 18px; }
+body.mini .advgrid { display: block; } body.mini .advgrid .crow { display: none; }
+.mrow { margin: 2px 0; } .mrow.hot { color: var(--warn); font-weight: 600; }
+#fullpanel { display: none; } body.mini #fullpanel { display: inline; color: var(--accent); font-size: 13px; }
+body.mini #popout { display: none; }
 /* ?anon (screenshots): blur the wallet, records and win rates */
 body.anon #acct, body.anon #today > div:not(.sub), body.anon .priv:not(.tile), body.anon .tile.priv .v, body.anon .tile.priv .s,
 body.anon :is(#p-history, #p-decks, .pv) :is(td.num, td .bar, td > span.sub), body.anon #mtable td:nth-child(5), body.anon #mtable td:nth-child(6) { filter: blur(7px); }
@@ -200,6 +211,8 @@ input[type=text] { background: var(--panel2); color: var(--text); border: 1px so
     <option value="none">No AI (dry run)</option>
   </select>
   <button id="screen" title="Screenshot Arena and read the draft pack">Read pack</button>
+  <button id="popout" title="Open a small window with just the advice, library odds and opponent's deck, to keep beside Arena">Pop out</button>
+  <a id="fullpanel" href="/" target="_blank">full panel ↗</a>
   <button class="primary" id="ask" title="Ask about the current spot now">Ask now</button>
 </header>
 <nav id="nav">
@@ -248,6 +261,9 @@ const when = (ts) => { if (!ts) return ""; const d = new Date(ts); return isNaN(
 let S = { status: {}, state: {}, advice: null, history: [], reports: {} };
 const ANON = /[?&]anon\b/.test(location.search);  // screenshot mode: hide player names, blur wallet and records
 if (ANON) document.body.classList.add("anon");
+const MINI = /[?&]mini\b/.test(location.search);  // pop-out: advice and the essentials only
+if (MINI) { document.body.classList.add("mini"); document.title = "MTGAI mini"; }
+$("popout").onclick = () => window.open("/?mini", "mtgai-mini", "width=440,height=760");
 let tick = null, page = "live", selDeck = null;
 const cache = {};
 
@@ -360,6 +376,7 @@ $("provider").onchange = (e) => post("/api/provider", { provider: e.target.value
 
 // ── navigation ───────────────────────────────────────────────────────────
 function show(p) {
+  if (MINI) p = "live";
   page = ["live", "history", "decks", "builder", "meta", "economy", "collection", "settings"].includes(p) ? p : "live";
   for (const a of document.querySelectorAll("nav a")) a.classList.toggle("on", a.dataset.p === page);
   for (const el of document.querySelectorAll(".page")) el.classList.toggle("on", el.id === "p-" + page);
@@ -608,6 +625,51 @@ function archetypeBox(r) {
     (imgsOn ? `<div class="crow" style="margin-top:6px">${exp.map((c) => cardImg(c, { w: 84, badge: c.n + "×" })).join("")}</div>`
             : `<div class="chips">${exp.map((c) => `<span>${esc(c.n)}× ${cn(c.name, c.id)}</span>`).join("")}</div>`) + `</div>`;
 }
+// ── mini panel ───────────────────────────────────────────────────────────
+function miniContext(st) {
+  let h = "";
+  if (st.sideboard) h += `<section><div class="mrow"><b>Sideboarding</b> for game ${esc(st.sideboard.next_game || "")}: see the advice above; the full list is in the full panel.</div></section>`;
+  if (st.view === "game" && st.game) h += miniGame(st.game);
+  else if (st.view === "draft" && st.draft) h += miniDraft(st.draft);
+  else if (!st.sealed) h += `<section><div class="empty">Waiting for a game or draft…</div></section>`;
+  if (st.sealed) {
+    const r = S.reports[st.sealed.build_key] || st.sealed.build, d = r && r.build && r.build.deck;
+    h += `<section><div class="mrow"><b>Sealed pool</b>${d ? ` · AI deck: ${esc(d.name)}` : r ? " · building the deck…" : ""}</div><div class="sub">The deck list is in the full panel.</div></section>`;
+  }
+  return h;
+}
+function miniGame(s) {
+  const a = s.analysis || {}, me = s.me, opp = s.opp, p = s.pending;
+  const side = (who, x) => `<div class="mrow">${who} <b>${esc(x.life)}</b> <span class="sub">· hand ${esc(x.hand)} · ${esc(x.open_mana)}/${esc(x.lands_total)} lands open ${colorSpan(x.open_colors)}</span></div>`;
+  let h = `<section><div class="mrow"><b>Turn ${esc(s.turn)}</b> <span class="sub">· ${s.active === "me" ? "your turn" : "their turn"} · ${esc(s.phase || "")}${p ? " · now: " + esc(p.label) : ""}</span></div>
+    ${side("You", me)}${side("Opponent", opp)}`;
+  if (s.over) h += `<div class="mrow"><b>Game over</b> <span class="sub">${esc((s.result || []).join(" · "))}</span></div>`;
+  for (const n of (a.notes || []).filter((n) => /LETHAL|Careful|land drop/.test(n))) h += `<div class="mrow hot">${esc(n)}</div>`;
+  h += `</section>`;
+  const adv = new Set(advisedNames()), castable = new Set(((p || {}).options || []).filter((o) => o.affordable !== false && /Cast|Play/.test(o.action || "")).map((o) => o.grpId));
+  if ((s.hand || []).length && imgsOn) h += `<section><div class="sub">Hand${castable.size ? ' <span class="won">· green = castable</span>' : ""}</div><div class="crow" style="margin-top:4px">${s.hand.map((o) => cardImg(o, { w: 62, cls: (castable.has(o.grpId) ? "can" : "") + (adv.has(o.name) ? " adv" : "") })).join("")}</div></section>`;
+  const ar = a.archetype;
+  if (ar) h += `<section><div class="mrow">Opponent ${ar.confidence === "high" ? "is probably on" : "might be on"} <b>${esc(ar.name)}</b> ${colorSpan(ar.colors || "")} <span class="sub">· ${esc(ar.matched.length)} of ${esc(ar.shown)} cards match</span></div>
+    <div class="sub">Also runs: ${ar.expect.filter((c) => !c.land).slice(0, 8).map((c) => `${cn(c.name, c.id)}${c.n > 1 ? " ×" + esc(c.n) : ""}`).join(", ")}</div></section>`;
+  const L = s.library;
+  if (L && L.groups.length) h += `<section><div class="mrow"><b>Library</b> <span class="sub">· ${esc(L.size)} cards · next draw (within two)</span></div>
+    <div class="mrow">${L.groups.map((g) => `${esc(g.kind)} <b>${esc(g.next)}%</b> <span class="sub">(${esc(g.two)}%)</span>`).join(" · ")}</div></section>`;
+  return h;
+}
+function miniDraft(d) {
+  if (d.complete) {
+    const r = S.reports[d.build_key] || d.build, dk = r && r.build && r.build.deck;
+    return `<section><div class="mrow"><b>Draft complete</b>${dk ? ` · AI deck: ${esc(dk.name)}` : r ? " · building your deck…" : ""}</div><div class="sub">The full 40-card list is in the full panel.</div></section>`;
+  }
+  const a = d.analysis;
+  if (!a) return `<section><div class="mrow"><b>Draft</b> <span class="sub">· waiting for pack ${esc(d.next[0])} pick ${esc(d.next[1])}${d.kind === "human pod" ? " (use Read pack in the full panel)" : ""}</span></div></section>`;
+  const adv = new Set(advisedNames());
+  const top = a.rows.slice(0, 6);
+  return `<section><div class="mrow"><b>Pack ${esc(d.pack)} pick ${esc(d.pick)}</b> <span class="sub">· your colors ${colorSpan(d.pool_summary.lane, "open")} · ${esc(d.pool.length)} picked</span></div>
+    ${imgsOn ? `<div class="crow" style="margin-top:6px">${top.map((r, i) => cardImg(r, { w: 84, badge: "#" + (i + 1), cls: adv.has(r.name) ? "adv" : "", cap: r.gih != null ? "GIH " + esc(r.gih) : "" })).join("")}</div>`
+             : top.map((r, i) => `<div class="mrow">#${i + 1} ${cn(r.name, r.id)} <span class="sub">${r.gih != null ? "GIH " + esc(r.gih) : ""}</span></div>`).join("")}
+    ${a.signals && a.signals.length ? `<div class="sub" style="margin-top:4px">${esc(a.signals[0])}</div>` : ""}</section>`;
+}
 // Deck tracker: what's left in your library and the chance of drawing it.
 function libraryBox(L) {
   if (!L || !(L.cards || []).length) return "";
@@ -673,6 +735,7 @@ function renderContext() {
   if (sig === lastSig) return;
   lastSig = sig;
   $("viewpill").textContent = st.sideboard ? "sideboarding" : (st.view || "idle");
+  if (MINI) { $("context").innerHTML = miniContext(st); return; }
   let h = "";
   if (st.sideboard) h += renderSideboard(st.sideboard);
   if (st.view === "game" && st.game) h += renderGame(st.game);

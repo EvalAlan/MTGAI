@@ -60,6 +60,9 @@ troubleshooting.
 | **Collection** | Set completion by rarity, wildcards needed for your decks, which set's packs are most likely to give you cards you need, and a card browser. |
 | **Settings** | Turn each automatic AI trigger on or off. |
 
+**Pop out** opens a narrow **mini panel** to keep beside Arena: the advice, life totals, your hand, the opponent's
+likely deck and your library odds, nothing else.
+
 Click any card image or underlined card name to open the **card inspector**: rules text, faces, copies
 owned, your win rate when you draw it, opponents' win rate when they show it, legality, 17lands rating and
 which of your decks use it.

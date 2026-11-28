@@ -4,6 +4,11 @@ The panel has a header and eight tabs. The header shows gold, gems, wildcards (c
 daily wins left and unused tokens, plus switches for **Card images**, **Auto advice**, the AI provider,
 **Read pack** (human drafts) and **Ask now**.
 
+**Pop out** (header) opens the **mini panel**: a narrow window to keep beside Arena with just the advice, the turn
+and life totals, your hand (castable in green, advised in gold), warnings like lethal, the opponent's likely deck,
+and your library odds. In drafts it shows the top-ranked cards of the pack. It updates live like the full panel;
+**full panel ↗** opens the rest. You can also open it directly at `http://127.0.0.1:47380/?mini`.
+
 Everywhere: hover a card image or an underlined card name for a large preview; click it for the
 **card inspector**.
 
