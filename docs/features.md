@@ -33,6 +33,8 @@ Everywhere: hover a card image or an underlined card name for a large preview; c
 
 ### Games
 
+![A game in the Live tab: advice, the decision, and the opponent's likely meta deck](images/live.jpg)
+
 - Life totals, hand/library counts, open mana and colors for both players.
 - **Decision**: what Arena is waiting for (an action, attackers, blockers, targets, a choice), with the
   options as card images. Cards you can cast or play right now have a **green** outline; cards you can't
@@ -58,6 +60,9 @@ Everywhere: hover a card image or an underlined card name for a large preview; c
 - **Your library**: what's left to draw (your deck minus every card of yours seen in hand, play, graveyard or
   exile), the chance your next draw is a land, creature, instant/sorcery or other card, the chance within two
   draws, and each card left with its next-draw chance. The AI gets this too.
+
+  ![The deck tracker: your library and draw odds](images/live-library.jpg)
+
 - Board (tapped cards turned sideways), stack, hand, graveyards, command zones (Brawl), cards the opponent
   has shown this game and earlier games of the match.
 

@@ -16,7 +16,7 @@ second monitor) at **http://127.0.0.1:47380/** with:
 It only reads: Arena's log file, Arena's local card database, and (optionally) Arena's memory. It never
 clicks, types or changes anything in the game.
 
-![Live tab: advice for the current decision, castable cards outlined in green and the suggested play in gold](docs/images/live.jpg)
+![Live tab: the AI's advice with its token use, the decision with castable cards in green, and the Quick read naming the opponent's meta deck and the rest of its list](docs/images/live.jpg)
 
 > MTGAI is unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards.
 > Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.
@@ -89,6 +89,8 @@ Full guide: **[docs/features.md](docs/features.md)**.
 | **✨ AI build**: a deck from your collection, plus upgrades | **Collection** |
 | ![Draft replay: each pick with the pack ranked, your pick and the AI's advice, plus an AI review of the draft](docs/images/draft-replay.jpg) | ![Card inspector: rules text, copies owned, win rates and legality](docs/images/inspector.jpg) |
 | **Draft replay** and AI draft review | **Card inspector** |
+| ![Deck tracker: what's left in your library and the chance to draw each card type and card next](docs/images/live-library.jpg) | |
+| **Deck tracker**: your library and draw odds | |
 
 Player names are hidden and gold, gems, wildcards, records and win rates are blurred in these screenshots
 (the panel's `?anon` mode).
