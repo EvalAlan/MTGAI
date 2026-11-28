@@ -98,7 +98,7 @@ Player names are hidden and gold, gems, wildcards, records and win rates are blu
 Everything runs on your machine and the panel only listens on `127.0.0.1`. Your history lives in
 `~/.local/share/mtgai/mtgai.db`. What leaves your machine: the current game or draft state (card names,
 life totals, your options) and your `knowledge/*.md` file go to the AI provider you picked when it answers
-a question; card names/ids go to Scryfall for images; MTGGoldfish and 17lands pages are downloaded for
+a question; card names/ids go to Scryfall for images; MTGGoldfish, Aetherhub and 17lands pages are downloaded for
 meta decks and draft ratings. No accounts, analytics or telemetry. Details:
 **[docs/data-and-privacy.md](docs/data-and-privacy.md)**.
 

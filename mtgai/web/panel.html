@@ -1280,7 +1280,7 @@ function renderMetaPage() {
   const opt = (val, l, cur) => `<option value="${esc(val)}"${String(cur) === String(val) ? " selected" : ""}>${esc(l)}</option>`;
   const wc = v.wildcards || {};
   const decks = metaFilter(v.decks || []);
-  const status = v.busy ? `<span class="spin"></span> Updating from MTGGoldfish: ${esc(v.busy)}…` : v.error ? `<span class="lost">Update failed: ${esc(v.error)}</span>` : v.at ? `Updated ${when(v.at)}` : "";
+  const status = v.busy ? `<span class="spin"></span> Updating from ${esc(v.source_name || "MTGGoldfish")}: ${esc(v.busy)}…` : v.error ? `<span class="lost">Update failed: ${esc(v.error)}</span>` : v.at ? `Updated ${when(v.at)}` : "";
   let h = `<section><h2>Meta decks · ${esc(v.format || MF.fmt)}</h2>
     <div class="filters" id="mf">
       <select data-m="fmt">${(v.formats || ["Standard"]).map((f) => opt(f, f, MF.fmt)).join("")}</select>
@@ -1290,10 +1290,10 @@ function renderMetaPage() {
       <select data-m="craft">${opt("", "any cost", MF.craft)}${opt("now", "craftable now", MF.craft)}${opt("all", "craftable with sideboard", MF.craft)}${[0, 4, 8, 12, 20].map((n) => opt(n, `≤ ${n} rare+mythic wildcards`, MF.craft)).join("")}</select>
       <select data-m="owned">${opt("", "any owned %", MF.owned)}${[50, 75, 90].map((n) => opt(n, `own ${n}%+`, MF.owned)).join("")}</select>
       <select data-m="sort">${opt("rec", "sort: best for you", MF.sort)}${opt("meta", "sort: meta share", MF.sort)}${opt("wc", "sort: fewest wildcards", MF.sort)}${opt("owned", "sort: most owned", MF.sort)}${opt("record", "sort: your record vs it", MF.sort)}</select>
-      <button id="mrefresh" title="Re-read MTGGoldfish now">Refresh</button>
+      <button id="mrefresh" title="Re-read the source now">Refresh</button>
     </div>
     <div class="sub">${status} · ${esc(decks.length)} of ${esc((v.decks || []).length)} archetypes · your wildcards <span class="wc wc-C">${esc(wc.common ?? "?")}C</span><span class="wc wc-U">${esc(wc.uncommon ?? "?")}U</span><span class="wc wc-R">${esc(wc.rare ?? "?")}R</span><span class="wc wc-M">${esc(wc.mythic ?? "?")}M</span>
-      · data: <a href="${esc(v.source || "https://www.mtggoldfish.com")}" target="_blank" rel="noopener" style="color:var(--accent)">MTGGoldfish metagame</a> (tournament results; sample list per archetype)</div>
+      · data: <a href="${esc(v.source || "https://www.mtggoldfish.com")}" target="_blank" rel="noopener" style="color:var(--accent)">${esc(v.source_name || "MTGGoldfish")} metagame</a> (${esc(v.source_note || "tournament results; one sample list per archetype")})</div>
     <div style="margin-top:8px;display:flex;gap:8px;align-items:center"><button class="primary" id="mask">Ask AI which deck to build</button><span class="sub">uses your collection, wildcards and record</span></div>
     ${reportBox(v.report)}</section>`;
   const sel = metaSel && (v.decks || []).find((d) => d.id === metaSel);
@@ -1339,7 +1339,7 @@ function metaDetail(d, wc) {
     ${(d.unknown || []).length ? `<div class="ins warn" style="margin-top:8px"><b>Not found on Arena</b>${esc(d.unknown.join("; "))}</div>` : ""}
     ${(d.illegal || []).length ? `<div class="ins warn" style="margin-top:8px"><b>Not legal on Arena in this format</b>${cnList(d.illegal)}</div>` : ""}
     <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="primary" id="mbuild">Open in deck builder</button><button id="mcopy">Copy for Arena import</button>
-      <a href="${esc(d.url)}" target="_blank" rel="noopener" style="color:var(--accent);align-self:center">MTGGoldfish ↗</a><span class="spacer"></span><button id="mclose2">Close</button></div>
+      <a href="${esc(d.url)}" target="_blank" rel="noopener" style="color:var(--accent);align-self:center">${/aetherhub/.test(d.url) ? "Aetherhub" : "MTGGoldfish"} ↗</a><span class="spacer"></span><button id="mclose2">Close</button></div>
     ${["Creatures", "Spells", "Lands"].filter((k) => groups[k]).map((k) => `<div class="zone"><div class="sub">${k} (${groups[k].reduce((s, r) => s + r.n, 0)})</div><div class="crow">${sortR(groups[k]).map((r) => tile(r, 104)).join("")}</div></div>`).join("")}
     ${(d.side || []).length ? `<div class="zone"><div class="sub">Sideboard (${d.side.reduce((s, r) => s + r.n, 0)})</div><div class="crow">${sortR([...d.side]).map((r) => tile(r, 84)).join("")}</div></div>` : ""}
   </section>`;
@@ -1626,7 +1626,7 @@ function renderDownloads() {
       ${q.length ? `<span class="sub">then ${esc(q.length)} more queued</span>` : ""}</div>
     ${pct != null ? `<div class="bar" style="margin-top:6px"><div style="width:${pct}%"></div></div>` : ""}
     <div class="grid2" style="margin-top:12px"><div>
-      <h2>Meta decks <span class="sub">(MTGGoldfish, about 1 min per format)</span></h2>
+      <h2>Meta decks <span class="sub">(Standard from MTGGoldfish, the rest from Aetherhub; about 1 min each)</span></h2>
       <table><tr><th>Format</th><th>Updated</th><th class="num">Decks</th><th>Keep fresh daily</th><th></th></tr>${v.meta.map((m) =>
         `<tr><td>${esc(m.format)}</td><td class="sub">${m.busy ? esc(m.busy) : ago(m.fetched)}${m.error ? ` <span class="err">${esc(m.error)}</span>` : ""}</td><td class="num">${esc(m.decks || "—")}</td>
          <td><input type="checkbox" data-auto="${esc(m.format)}" ${v.auto_meta.includes(m.format) ? "checked" : ""}></td><td>${btn("meta:" + m.format, m.fetched ? "Update" : "Download")}</td></tr>`).join("")}</table>

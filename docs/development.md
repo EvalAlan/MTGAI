@@ -40,8 +40,8 @@ XDG_DATA_HOME=/tmp/mtgai-test python3 -m mtgai --log /tmp/replay.log --port 4738
 - Keep `127.0.0.1` the default bind and keep the same-origin check on POST.
 - Nothing personal in the repo: logs and fixtures stay git-ignored, and `knowledge/*.md` (except
   `*.example.md`) is ignored.
-- External sites: identify as `MTGAI/1.0`, cache, and keep request rates low (Scryfall ≤ 10/s, MTGGoldfish
-  one page per 1.5 s and at most daily per format).
+- External sites: identify as `MTGAI/1.0`, cache, and keep request rates low (Scryfall ≤ 10/s, MTGGoldfish and
+  Aetherhub one page per 1.5 s and at most daily per format).
 - Prompts ask the AI for the four labeled lines (DO / WHY / WATCH / NEXT), which `prompts.parse_answer`
   reads.
 

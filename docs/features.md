@@ -50,7 +50,7 @@ Everywhere: hover a card image or an underlined card name for a large preview; c
   their open mana. At a mulligan: the chance this hand hits its 3rd and 4th land drops on time, on the
   play and on the draw.
 - **Their deck** (Constructed): once the opponent has shown 2+ cards, MTGAI matches them against the cached
-  meta lists for the format (MTGGoldfish, see [Meta decks](#meta-decks)) and names the archetype, with how many
+  meta lists for the format (MTGGoldfish or Aetherhub, see [Meta decks](#meta-decks)) and names the archetype, with how many
   of their cards match, your record against it, and the rest of its list as card images. Rare cards that only
   one archetype plays count for more than staples. The AI is told too.
 - **Likely in their deck**: cards that showed up alongside the opponent's cards in your past games
@@ -181,9 +181,13 @@ Unsaved work is kept in the browser, so it survives a reload.
 
 ## Meta decks
 
-- Top 30 archetypes for Standard, Historic, Explorer, Alchemy or Timeless from MTGGoldfish's metagame pages
-  (tournament results; one sample list per archetype). Each format updates at most once a day, when you
-  open it; **Refresh** forces an update.
+- Top 30 archetypes for Standard, Historic, Explorer, Alchemy or Timeless, with one sample list each:
+  - **Standard** from MTGGoldfish's metagame pages (tournament results);
+  - **Historic, Explorer, Alchemy and Timeless** from Aetherhub's Arena metagame pages (best-of-one games from players
+    using its tracker), because MTGGoldfish has few or no recent tournaments for those. Aetherhub names archetypes
+    loosely ("Mono White" several times), so MTGAI adds each deck's showcase card: "Mono White (Ajani's Pridemate)".
+- Each format updates at most once a day, when you open it or in the background (Settings → Data & downloads);
+  **Refresh** forces an update.
 - Each tile:
   - card art, name and colors;
   - meta share;
@@ -244,8 +248,7 @@ Unsaved work is kept in the browser, so it survives a reload.
 - **Data & downloads**: fetch everything ahead of time so the tabs open without waiting. One download runs at a time,
   with progress and **Stop**; **Update everything** queues them all.
   - **Meta decks** per format: when each was last updated, **Update**, and **Keep fresh daily** (ticked formats
-    update in the background once a day). MTGGoldfish only lists tournament results, so formats with few
-    recent paper/MTGO tournaments (often Historic, Alchemy, Timeless) can come back empty; the reason is shown.
+    update in the background once a day). If a source has no recent decks for a format, the reason is shown.
   - **17lands draft ratings**: the newest Standard sets and every cached set, with when they were downloaded.
   - **Card images**: pre-download pictures for your decks' cards, the meta decks' cards, or every card you own.
   - **Collection**: read it from Arena now instead of waiting for the 5-minute read.

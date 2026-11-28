@@ -1,5 +1,7 @@
-"""Meta decks: the current top archetypes per Arena format from MTGGoldfish's public metagame pages
-(their robots.txt allows reading for reference), with each sample list priced in *your* wildcards.
+"""Meta decks: the current top archetypes per Arena format. Standard comes from MTGGoldfish's public metagame
+pages (tournament results); Historic, Explorer, Alchemy and Timeless from Aetherhub's Arena metagame pages
+(decks from Arena players using its tracker), because MTGGoldfish has few or no recent tournaments for them.
+Both sites' robots.txt allow reading for reference. Each sample list is priced in *your* wildcards.
 
 Fetched at most once a day per format, one page every ~1.5 s, and cached in the history database.
 Only page URLs are requested; nothing about you is sent."""
@@ -11,6 +13,7 @@ import math
 import re
 import threading
 import time
+import urllib.parse
 import urllib.request
 
 from .cards import norm
@@ -19,6 +22,17 @@ from .store import Store, now_iso
 
 log = logging.getLogger("mtgai.meta")
 SITE = "https://www.mtggoldfish.com"
+AH = "https://aetherhub.com"
+# Format -> Aetherhub metagame page (best-of-one has the most Arena data; Timeless has one page)
+AETHERHUB = {"Historic": "Historic-BO1", "Explorer": "Explorer-BO1", "Alchemy": "Alchemy-BO1", "Timeless": "Timeless"}
+
+
+def source(fmt: str) -> dict:
+    if fmt in AETHERHUB:
+        return {"name": "Aetherhub", "url": f"{AH}/Metagame/{AETHERHUB[fmt]}/",
+                "note": "Arena games from players using Aetherhub's tracker; one sample list per archetype"}
+    return {"name": "MTGGoldfish", "url": f"{SITE}/metagame/{FORMATS.get(fmt, ('standard',))[0]}/full",
+            "note": "tournament results; one sample list per archetype"}
 UA = "Mozilla/5.0 (X11; Linux x86_64) MTGAI/1.0 (personal deck helper)"
 FORMATS = {"Standard": ("standard", "Standard"), "Historic": ("historic", "Historic"),
            "Explorer": ("explorer", "Explorer"), "Alchemy": ("alchemy", "Alchemy"),
@@ -43,6 +57,39 @@ def _get(url: str) -> str:
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "text/html"})
     with urllib.request.urlopen(req, timeout=25) as r:
         return r.read().decode("utf-8", "replace")
+
+
+def parse_aetherhub(page: str) -> list[dict]:
+    """Deck rows on an Aetherhub /Metagame/<format>/ page: name, deck page, colors, meta share, matches, showcase card.
+    Its names are generic ("Mono White" several times), so the showcase card is added to tell them apart."""
+    out, seen = [], set()
+    for chunk in page.split('<tbody class="ae-tbody-deckrow">')[1:]:
+        m = re.search(r'href="(/Metagame/[^/"]+/Deck/([a-z0-9-]+?)-(\d+))"', chunk)
+        if not m or m.group(3) in seen:
+            continue
+        seen.add(m.group(3))
+        title = re.search(r'data-title="([^"]*)"', chunk)
+        cols = re.search(r'data-color="([a-z]*)"', chunk)
+        pct = re.search(r'([\d.]+)% of Metagame', chunk)
+        n = re.search(r'(\d[\d,]*) matches', chunk)
+        img = re.search(r'data-src="[^"]*/([^/"?]+?)(?:\.\d+)?\.jpg', chunk)
+        card = urllib.parse.unquote(img.group(1)).strip() if img else ""
+        name = html.unescape(title.group(1)).strip() if title else m.group(2).replace("-", " ").title()
+        out.append({"id": f"ah-{m.group(3)}", "url": AH + m.group(1), "deck_id": m.group(3),
+                    "name": f"{name} ({card})" if card and card.lower() not in name.lower() else name,
+                    "colors": "".join(c for c in "WUBRG" if c.lower() in (cols.group(1) if cols else "")),
+                    "meta": float(pct.group(1)) if pct else None, "count": int(n.group(1).replace(",", "")) if n else None,
+                    "key_cards": [card] if card else []})
+    return out
+
+
+def aetherhub_list(text: str) -> str | None:
+    """Aetherhub's plain-text deck download ("4 Card Name" lines; the sideboard after a blank line)."""
+    blocks = [b.strip() for b in re.split(r"\n\s*\n", (text or "").replace("\r", "")) if b.strip()]
+    if not blocks or not re.match(r"\d+\s+\S", blocks[0]):
+        return None
+    side = [ln for b in blocks[1:] for ln in b.splitlines() if re.match(r"\d+\s+\S", ln)]
+    return blocks[0] + ("\n\nSideboard\n" + "\n".join(side) if side else "") + "\n"
 
 
 def parse_metagame(page: str) -> list[dict]:
@@ -101,20 +148,23 @@ class Meta:
 
     def _fetch(self, fmt: str) -> None:
         slug = FORMATS[fmt][0]
+        ah = fmt in AETHERHUB
         try:
             self._busy[fmt] = "reading the metagame page"
-            page = _get(f"{SITE}/metagame/{slug}/full")
-            arch = [a for a in parse_metagame(page) if a["meta"] is not None][:TOP_N]
+            page = _get(source(fmt)["url"])
+            arch = parse_aetherhub(page) if ah else parse_metagame(page)
+            arch = sorted([a for a in arch if a["meta"] is not None], key=lambda a: -a["meta"])[:TOP_N]
             if not arch:
-                page_ok = "metagame-list-full" in page or "Metagame" in page
-                raise RuntimeError("MTGGoldfish lists no recent tournament decks for this format" if page_ok
+                page_ok = "ae-tbody" in page or "metagame-list-full" in page
+                raise RuntimeError(f"{source(fmt)['name']} lists no recent decks for this format" if page_ok
                                    else "no archetypes found (the page layout may have changed)")
             old = {d["id"]: d for d in (self.s.get(f"meta:{fmt}") or {}).get("decks", [])}
             for i, a in enumerate(arch):
                 self._busy[fmt] = f"reading deck {i + 1} of {len(arch)}"
                 time.sleep(1.5)
                 try:
-                    a["list"] = parse_archetype(_get(a["url"]))
+                    a["list"] = aetherhub_list(_get(f"{AH}/Deck/MtgoDeckExport/{a['deck_id']}")) if ah \
+                        else parse_archetype(_get(a["url"]))
                 except OSError as e:
                     log.info("meta %s %s: %s", fmt, a["id"], e)
                     a["list"] = None
@@ -155,7 +205,8 @@ class Meta:
             decks.append(d)
         return {"format": fmt, "formats": list(FORMATS), "at": data.get("at"), "busy": self._busy.get(fmt),
                 "error": self._errors.get(fmt), "wildcards": have, "collection": self.coll.available,
-                "source": f"{SITE}/metagame/{FORMATS[fmt][0]}", "decks": decks}
+                "source": source(fmt)["url"], "source_name": source(fmt)["name"], "source_note": source(fmt)["note"],
+                "decks": decks}
 
     def price(self, text: str, have: dict, fm: dict | None) -> dict:
         """Owned share, wildcards needed (main deck and with sideboard), craftability and Arena availability."""

@@ -478,6 +478,23 @@ class Odds(unittest.TestCase):
         self.assertAlmostEqual(r["points"][0]["l"]["v"], 4 + 2 + 3 / 6, places=2)
 
 
+class Aetherhub(unittest.TestCase):
+    ROW = """<tbody class="ae-tbody-deckrow">
+<tr class="ae-deck-row" data-color="wr" data-title="Boros" onclick="x">
+<td><a class="ae-decklink" href="/Metagame/Historic-BO1/Deck/boros-1439878"><div class="ae-cardimg lazy"
+ data-src="https://aetherhub.b-cdn.net/images/cards/mtg-FDN/Abiding%20Grace.123.jpg?quality=60"></div></a></td>
+<td><b class="d-none d-md-block">1,031 matches</b></td></tr>
+<tr><td><span class="percent-metagame">3.5% of Metagame</span></td></tr></tbody>"""
+
+    def test_parse(self):
+        from mtgai.meta import aetherhub_list, parse_aetherhub
+        a = parse_aetherhub("x" + self.ROW + self.ROW.replace("boros-1439878", "boros-1439999").replace("Abiding%20Grace.123", "Sear"))
+        self.assertEqual([x["name"] for x in a], ["Boros (Abiding Grace)", "Boros (Sear)"])
+        self.assertEqual((a[0]["colors"], a[0]["meta"], a[0]["count"], a[0]["deck_id"]), ("WR", 3.5, 1031, "1439878"))
+        self.assertEqual(aetherhub_list("4 A\r\n2 B\r\n\r\n1 C\r\n"), "4 A\n2 B\n\nSideboard\n1 C\n")
+        self.assertIsNone(aetherhub_list("<html>not a list</html>"))
+
+
 class DownloadJobs(unittest.TestCase):
     def test_valid_jobs_and_labels(self):
         from mtgai.downloads import Downloads
