@@ -75,6 +75,11 @@ class Game:
         self.events: list[tuple[int, str, dict]] = []
         self.final = None
         self.opp_seen: dict[int, int] = {}  # grpId -> first turn seen
+        # For advice tracking: who attacked/blocked each turn, as (controller seat, grpId), and hand sizes at turn 1.
+        self.attacks: dict[int, set] = {}
+        self.blocks: dict[int, set] = {}
+        self.opening: dict[int, int] = {}
+        self.casts: list[tuple[int, int, int]] = []  # (turn, controller seat, grpId), captured as they happen
 
     def apply(self, gs: dict) -> None:
         self.game_info.update(gs.get("gameInfo") or {})
@@ -96,10 +101,27 @@ class Game:
         for i in gs.get("diffDeletedPersistentAnnotationIds", []):
             self.annotations.pop(i, None)
         t = self.turn.get("turnNumber", 0)
+        for o in gs.get("gameObjects", []):
+            if o.get("attackState") in ("AttackState_Attacking", "AttackState_Declared"):
+                self.attacks.setdefault(t, set()).add((o.get("controllerSeatId"), o.get("grpId")))
+            if o.get("blockState") in ("BlockState_Blocking", "BlockState_Declared"):
+                self.blocks.setdefault(t, set()).add((o.get("controllerSeatId"), o.get("grpId")))
+        if t >= 1 and not self.opening:
+            hands = {z.get("ownerSeatId"): len(z.get("objectInstanceIds", [])) for z in self.zones.values()
+                     if z.get("type") == "ZoneType_Hand"}
+            if hands:
+                self.opening = hands
         for a in gs.get("annotations", []):
             for kind in ("AnnotationType_ZoneTransfer", "AnnotationType_ModifiedLife"):
                 if kind in a.get("type", []):
                     self.events.append((t, kind, a))
+            if "AnnotationType_ZoneTransfer" in a.get("type", []):
+                cat = next(((x.get("valueString") or [None])[0] for x in a.get("details", []) if x.get("key") == "category"), None)
+                if cat in ("CastSpell", "PlayLand"):
+                    for i in a.get("affectedIds", []):
+                        o = self.objects.get(i)  # look it up now: a resolved spell gets a new id later
+                        if o and o.get("grpId"):
+                            self.casts.append((t, o.get("controllerSeatId", o.get("ownerSeatId")), o["grpId"]))
 
 
 class GameTracker:
@@ -334,10 +356,24 @@ class Snapshotter:
             "library": self.library(tr, g, me, sides["me"]["library"]),
         }
         results = (final or {}).get("resultList") or gi.get("results") or []
+        if over:
+            snap["actions"] = self.actions(g, me, results)
         if results:
             snap["result"] = [f"{short(r.get('scope'))}: {'you won' if r.get('winningTeamId') == g.players.get(me, {}).get('teamId') else 'you lost'}"
                               for r in results]
         return snap
+
+    def actions(self, g: Game, me, results: list) -> dict:
+        """What you did each turn, for advice tracking: casts and land plays, attackers, blockers, opening hand."""
+        name = lambda grp: self.db.card(grp)["name"]
+        casts: dict[str, list[str]] = {}
+        for turn, seat, grp in g.casts:
+            if seat == me:
+                casts.setdefault(str(turn), []).append(name(grp))
+        per = lambda d: {str(t): sorted({name(grp) for seat, grp in v if seat == me and grp}) for t, v in d.items()}
+        return {"casts": casts, "attacks": per(g.attacks), "blocks": per(g.blocks), "opening": g.opening.get(me),
+                "conceded": any(short(r.get("reason")) == "Concede" and r.get("winningTeamId") != g.players.get(me, {}).get("teamId")
+                                for r in results)}
 
     def library(self, tr: GameTracker, g: Game, me, size: int) -> dict | None:
         """Your deck minus every card of yours outside the library: what's left to draw, and the odds."""

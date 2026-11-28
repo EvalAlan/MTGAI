@@ -15,7 +15,7 @@ import time
 from collections import Counter, deque
 from pathlib import Path
 
-from . import analysis, economy, llm, prompts
+from . import adherence, analysis, economy, llm, prompts
 from .cards import CardDB, norm
 from .collection import BASIC_NAMES, Collection
 from .images import Images
@@ -172,6 +172,7 @@ class App:
         self.state: dict = {}
         self.advice: dict | None = None
         self.history: deque = deque(maxlen=12)
+        self.game_advice: dict[str, list[dict]] = {}  # game id -> its finished recommendations (advice tracking)
         self.done_keys: set = set()
         self._screen_wait: dict = {}  # human-draft pick -> when its pack was first missing from the log
         self.current: Job | None = None
@@ -351,6 +352,8 @@ class App:
         return " ".join(parts)
 
     def maybe_advise_game(self, s: dict) -> None:
+        if s.get("over") and s.get("result"):
+            self.track_game(s)
         if s.get("over") and s.get("result") and self.cfg["triggers"].get("review"):
             key = (s["match_id"], s["game_no"], "review")
             if key not in self.done_keys:
@@ -366,14 +369,43 @@ class App:
         if plan:
             adv = {"label": label, "kind": "game", "status": "done", "started": time.time(), "seconds": 0,
                    "provider": "this turn's plan (no AI call)", "planned": True,
-                   "context": {"turn": s["turn"], "decision": label, "game": self._game_id(s)},
+                   "context": {"turn": s["turn"], "decision": label, "game": self._game_id(s), "track": self._track_ctx(s)},
                    "answer": {"do": plan["do"], "why": f"Already covered by this turn's advice ({plan['src']}). "
                                                         "Press Ask now for a fresh look.", "raw": plan["do"]}}
             self.set_advice(adv, final=True)
             log.info("followed the plan: %s", label)
             return
         self.submit(Job(key, "game", label, prompts.game_prompt(s, s["analysis"], self.turn_advice(s)),
-                        context={"turn": s["turn"], "decision": label, "game": self._game_id(s)}))
+                        context={"turn": s["turn"], "decision": label, "game": self._game_id(s), "track": self._track_ctx(s)}))
+
+    @staticmethod
+    def _track_ctx(s: dict) -> dict:
+        """What advice tracking needs to judge this recommendation later: the decision, your cards, mulligans."""
+        p = s.get("pending") or {}
+        mine = [o["name"] for o in s["me"]["permanents"] if "power" in o]
+        att = [o["name"].split(" (", 1)[0] for o in p.get("options", []) if p.get("type") == "DeclareAttackersReq" and o.get("name")]
+        return {"ptype": p.get("type"), "mull": p.get("mulligan_count"), "hand": [o["name"] for o in s.get("hand", [])],
+                "creatures": mine, "attackers": [n for n in att if n in mine] or None}
+
+    def track_game(self, s: dict) -> None:
+        """Game over: score each recommendation against what you did and save it (Settings-free, local only)."""
+        gid = self._game_id(s)
+        if self.store.get(f"adherence:{gid}"):
+            return
+        with self.lock:
+            adv = list(self.game_advice.pop(gid, []))
+        if not adv:
+            return
+        try:
+            res = adherence.evaluate(gid, adv, s)
+            self.store.put(f"adherence:{gid}", res)
+            log.info("advice tracking %s: followed %s of %s checked", gid, res["followed"], res["checked"])
+        except Exception:
+            log.exception("advice tracking failed")
+
+    def adherence_view(self) -> dict:
+        rows = self.store.q("select value from kv where key like 'adherence:%'")
+        return adherence.summary([json.loads(r[0]) for r in rows])
 
     @staticmethod
     def _game_id(s: dict) -> str:
@@ -596,7 +628,7 @@ class App:
                 s = st["game"]
                 self.submit(Job(("manual", time.time()), "game", f"Asked: turn {s['turn']} {s['phase']}",
                                 prompts.game_prompt(s, s["analysis"], self.turn_advice(s)),
-                                context={"turn": s["turn"], "game": self._game_id(s)}))
+                                context={"turn": s["turn"], "game": self._game_id(s), "track": self._track_ctx(s)}))
             elif self.view == "draft" and st.get("draft"):
                 dv = st["draft"]
                 if dv.get("analysis"):
@@ -728,6 +760,11 @@ class App:
             self.advice = dict(adv)
             if final and adv["status"] in ("done", "error"):
                 self.history.appendleft(dict(adv))
+            c = adv.get("context") or {}
+            if final and adv["status"] == "done" and adv.get("kind") == "game" and c.get("game") and c.get("track"):
+                self.game_advice.setdefault(c["game"], []).append(
+                    {"label": adv.get("label"), "turn": c.get("turn"), "do": (adv.get("answer") or {}).get("do"),
+                     "ctx": c["track"], "planned": bool(adv.get("planned"))})
         self.hub.publish("advice", {"advice": self.advice, "history": list(self.history)})
 
     ADVICE_LOG_MAX = 20 * 1024 * 1024
@@ -1141,7 +1178,8 @@ class App:
 
     def history_view(self) -> dict:
         return {"summary": self.stats.summary(), "insights": self.stats.insights(), "drafts": self.stats.drafts(),
-                "draft_replays": self.drafts_list(), "ranks": self.stats.rank_history(), "matches": self.stats.match_rows()[:300], "note": self.backfill_note}
+                "draft_replays": self.drafts_list(), "ranks": self.stats.rank_history(), "matches": self.stats.match_rows()[:300], "note": self.backfill_note,
+                "advice_tracking": self.adherence_view()}
 
     def publish_data(self) -> None:
         """Tell the panel's history/deck/economy tabs to refetch when the database changed."""

@@ -793,6 +793,27 @@ function dayChart(days) {
 // Rank through the season: a step line per format (validated dark-surface categorical slots 1 and 2).
 const RANK_SERIES = [["c", "Constructed", "#338ced"], ["l", "Limited", "#e76624"]];
 const RC = { W: 1300, H: 210, L: 78, R: 250, T: 12, B: 24 };
+function adviceTracking(a) {
+  if (!a || !a.games) return "";
+  const pc = (x, n) => n ? Math.round(100 * x / n) + "%" : "—";
+  const band = (b, label) => `<tr><td>${label}</td><td class="num">${esc(b.games)}</td><td class="num">${b.games ? esc(b.won) + "-" + esc(b.games - b.won) : "—"}</td><td class="num">${pc(b.won, b.games)}</td></tr>`;
+  const st = { followed: "won", partly: "gold", not: "lost" };
+  const recent = (a.recent || []).filter((g) => g.misses.length).slice(0, 5);
+  return `<section class="pv"><h2>Advice tracking</h2>
+    <div class="sub">After each game MTGAI checks every recommendation it can against what you did: mulligans, attacks, blocks, the cards it said to cast, and concessions. Targets and other choices aren't checked.</div>
+    <div class="tiles" style="margin-top:8px">
+      <div class="tile priv"><div class="k">Followed</div><div class="v">${pc(a.followed, a.checked)}</div><div class="s">${esc(a.followed)} of ${esc(a.checked)} checked${a.partly ? `, ${esc(a.partly)} partly` : ""}</div></div>
+      <div class="tile"><div class="k">Games tracked</div><div class="v">${esc(a.games)}</div><div class="s">since tracking started</div></div>
+    </div>
+    <div class="grid2" style="margin-top:8px"><div><table><tr><th>Decision</th><th class="num">Checked</th><th class="num">Followed</th></tr>
+      ${a.kinds.map((k) => `<tr><td>${esc(k.kind)}</td><td class="num">${esc(k.n)}</td><td class="num priv">${pc(k.followed, k.n)}</td></tr>`).join("")}</table></div>
+      <div><table class="priv"><tr><th>When you followed</th><th class="num">Games</th><th class="num">Record</th><th class="num">Won</th></tr>
+      ${band(a.bands.mostly, "80% or more of the advice")}${band(a.bands.some, "50–80%")}${band(a.bands.rarely, "under half")}</table>
+      <div class="sub" style="margin-top:4px">A small sample says little, and you often go off-plan in games that are already going badly, so read this as a trend over many games.</div></div></div>
+    ${recent.length ? `<h2 style="margin-top:12px">Where you went another way</h2>${recent.map((g) => `<div class="card"><span class="${g.won ? "won" : "lost"}">${g.won ? "Won" : "Lost"}</span> <span class="sub">${esc(g.event || "")}</span>
+      ${g.misses.map((m) => `<div class="t"><span class="${st[m.status]}">T${esc(m.turn)} ${esc(m.label)}</span>: advice “${esc(m.do)}”; you ${esc(m.did || "did something else")}.</div>`).join("")}</div>`).join("")}` : ""}
+  </section>`;
+}
 function rankChart(r) {
   if (!r || !r.points.length) return "";
   const pts = r.points, t0 = Date.parse(pts[0].ts), t1 = Math.max(Date.now(), t0 + 3600e3);
@@ -872,6 +893,7 @@ function renderHistoryPage() {
     <div class="tile priv"><div class="k">Kept 7</div><div class="v">${esc(s.kept7.wr ?? "—")}%</div><div class="s">${esc(s.kept7.n)} games</div></div>
     <div class="tile priv"><div class="k">After a mulligan</div><div class="v">${esc(s.mulled.wr ?? "—")}%</div><div class="s">${esc(s.mulled.n)} games</div></div>
   </div><div class="priv" style="margin-top:12px">${dayChart(s.days)}</div></section>` + rankChart(d.ranks);
+  h += adviceTracking(d.advice_tracking);
   if ((d.insights || []).length) h += `<section><h2>Insights</h2>${d.insights.map((i) => `<div class="ins priv ${esc(i.level)}"><b>${esc(i.title)}</b>${esc(i.text)}</div>`).join("")}</section>`;
   h += `<div class="grid2"><section><h2>By deck</h2>${groupTable(s.by_deck, "Deck")}</section>
     <section><h2>By opponent colors</h2>${groupTable(s.by_opp_colors, "Opponent")}</section></div>

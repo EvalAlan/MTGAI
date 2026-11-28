@@ -234,6 +234,23 @@ Unsaved work is kept in the browser, so it survives a reload.
   costs, **Open in deck builder** and **Copy for Arena import**.
 - **Ask AI which deck to build**: weighs the meta, your collection, wildcards and results.
 
+### Advice tracking (History tab)
+
+After each game, MTGAI compares every in-game recommendation it can check with what you actually did. It checks:
+
+- **mulligans**, from your opening hand size;
+- **attacks and blocks**, from which of your creatures attacked or blocked;
+- **main-phase plays**, from whether you cast the cards it told you to that turn;
+- **concessions**.
+
+Each piece of advice is marked followed, partly followed or not followed. The History tab shows:
+
+- your follow rate overall and for each kind of decision;
+- your record in games where you followed most of the advice compared with games where you didn't;
+- the most recent times you went another way.
+
+Target choices, ordering and other prompts aren't checked. A vague instruction like "block with both flyers" counts as partly followed. You often go off-plan in games that are already lost, so treat the win rates as a trend over many games, not as proof. Everything stays local, in MTGAI's database.
+
 ## Gold & rewards
 
 - **Wallet**: gold and gems (with 7-day earned/spent), wildcards, vault progress, unopened packs and the

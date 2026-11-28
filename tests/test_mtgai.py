@@ -212,6 +212,51 @@ class ConcedeCheck(unittest.TestCase):
         self.assertGreaterEqual(c["through"], 7)
 
 
+class AdviceTracking(unittest.TestCase):
+    def item(self, do, ptype, turn=5, **ctx):
+        return {"do": do, "turn": turn, "label": "x", "ctx": {"ptype": ptype, **ctx}}
+
+    def test_named_skips_negated(self):
+        from mtgai import adherence
+        self.assertCountEqual(adherence.named("Attack with Bear and Hawk, keep Wall back", ["Bear", "Hawk", "Wall"]), ["Bear", "Hawk"])
+        self.assertEqual(adherence.named("Don't cast Shock; play Forest", ["Shock", "Forest"]), ["Forest"])
+        self.assertEqual(adherence.named("Bookworm blocks Taster", ["Oblivious Bookworm", "Town Greeter"]), ["Oblivious Bookworm"])
+        self.assertEqual(adherence.named("Cast Vash, keep Drednok back", ["Vash, Freelance Archaeologist", "Relentless Drednok"]),
+                         ["Vash, Freelance Archaeologist"])
+        self.assertEqual(adherence.named("Activate Armus on Cerritos, cast Astute Terraformer",
+                                         ["Armus, Skin of Evil", "Astute Terraformer"], cast=True), ["Astute Terraformer"])
+
+    def test_checks(self):
+        from mtgai.adherence import check
+        act = {"attacks": {"5": ["Bear"]}, "blocks": {"6": []}, "casts": {"5": ["Forest", "Shock"]}, "opening": 6,
+               "conceded": False}
+        cr = {"creatures": ["Bear", "Hawk", "Wall"]}
+        self.assertEqual(check(self.item("Attack with Bear and Hawk", "DeclareAttackersReq", **cr), act)[0], "partly")
+        self.assertEqual(check(self.item("Attack with Bear, keep Hawk and Wall back", "DeclareAttackersReq", **cr), act)[0], "followed")
+        self.assertEqual(check(self.item("Attack with everything, keep Wall back", "DeclareAttackersReq",
+                                         **cr, attackers=["Bear", "Hawk"]), act)[0], "partly")
+        self.assertEqual(check(self.item("No attacks this turn", "DeclareAttackersReq", **cr), act)[0], "not")
+        self.assertEqual(check(self.item("Cast Giant, then pass without attacking.", "DeclareAttackersReq", **cr), act)[0], "not")
+        self.assertEqual(check(self.item("Cast Giant, then pass without attacking.", "DeclareAttackersReq", turn=6, **cr), act)[0], "followed")
+        self.assertEqual(check(self.item("No blocks.", "DeclareBlockersReq", turn=6, **cr), act)[0], "followed")
+        self.assertEqual(check(self.item("Play Forest, cast Shock on their 2-drop", "ActionsAvailableReq",
+                                         hand=["Forest", "Shock", "Giant"]), act)[0], "followed")
+        self.assertEqual(check(self.item("Cast Giant", "ActionsAvailableReq", hand=["Giant"]), act)[0], "not")
+        self.assertEqual(check(self.item("Keep", "MulliganReq", mull=0), act), ("not", "mulliganed"))
+        self.assertEqual(check(self.item("Mulligan", "MulliganReq", mull=0), act)[0], "followed")
+        self.assertEqual(check(self.item("Concede", "ActionsAvailableReq"), act)[0], "not")
+        self.assertEqual(check(self.item("Target the Bear", "SelectTargetsReq"), act)[0], "unchecked")
+
+    def test_summary(self):
+        from mtgai import adherence
+        g = lambda won, f, c: {"gid": "g", "event": "e", "won": won, "checked": c, "followed": f, "partly": 0, "ts": 1,
+                               "items": [{"label": "Attacks, turn 3", "status": "followed", "turn": 3, "do": "", "did": ""}] * f}
+        s = adherence.summary([g(True, 5, 5), g(False, 1, 4)])
+        self.assertEqual((s["games"], s["checked"], s["followed"]), (2, 9, 6))
+        self.assertEqual(s["bands"]["mostly"], {"games": 1, "won": 1})
+        self.assertEqual(s["bands"]["rarely"], {"games": 1, "won": 0})
+
+
 class Replays(unittest.TestCase):
     def run_fixture(self, name):
         from mtgai.app import App, load_config
@@ -246,6 +291,11 @@ class Replays(unittest.TestCase):
         self.assertEqual(lib["size"], lib["tracked"])
         self.assertEqual(sum(g["n"] for g in lib["groups"]), lib["tracked"])
         self.assertTrue(any("YOUR LIBRARY" in j.prompt for j in jobs if j.kind == "game"))
+        act = app.state["game"]["actions"]  # advice tracking's record of what you did
+        self.assertTrue(act["attacks"] and act["casts"])
+        self.assertIn(act["opening"], range(4, 8))
+        lost = any("Game: you lost" in r for r in app.state["game"]["result"])
+        self.assertEqual(act["conceded"], lost)  # this recorded game ended in a concession
 
     def test_constructed_match(self):
         app, jobs = self.run_fixture("match_play_constructed.log")
