@@ -38,6 +38,7 @@ from .store import Store
 
 log = logging.getLogger("mtgai")
 ROOT = Path(__file__).resolve().parent.parent
+SCREEN_WAIT = 6.0  # seconds to wait for Arena to log a human-draft pack before reading the screen
 
 DEFAULTS = {
     "provider": "codex",               # codex | claude | agy | none
@@ -172,6 +173,7 @@ class App:
         self.advice: dict | None = None
         self.history: deque = deque(maxlen=12)
         self.done_keys: set = set()
+        self._screen_wait: dict = {}  # human-draft pick -> when its pack was first missing from the log
         self.current: Job | None = None
         self.next_job: Job | None = None
         self.job_cv = threading.Condition()
@@ -520,6 +522,12 @@ class App:
         elif not d.complete and d.kind == "human" and not view["analysis"] and self.cfg.get("auto_screen_draft"):
             key = ("screen", d.key, *view["next"])
             if key not in self.done_keys:
+                # Arena usually logs the pack a moment later: only read the screen if it still hasn't after a wait.
+                if key not in self._screen_wait:
+                    self._screen_wait[key] = time.time()
+                    threading.Timer(SCREEN_WAIT + 0.5, lambda: self.refresh(force=True)).start()
+                if time.time() - self._screen_wait[key] < SCREEN_WAIT:
+                    return
                 self.done_keys.add(key)
                 self.submit(Job(key, "screen", f"Reading pack P{view['next'][0]}p{view['next'][1]} from screen",
                                 context={"next": view["next"], "draft": d.key}))
