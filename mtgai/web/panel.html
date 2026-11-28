@@ -391,8 +391,11 @@ function reportBox(r, emptyText) {
 }
 
 // ── header / live ────────────────────────────────────────────────────────
+let pageVersion = null;
 function renderStatus() {
   const st = S.status || {};
+  // MTGAI was updated (restart or new panel file): reload so this page runs the new code.
+  if (st.version) { if (pageVersion && st.version !== pageVersion && !/[?&]static\b/.test(location.search)) { location.reload(); return; } pageVersion = st.version; }
   $("dot").className = "dot" + (st.live ? " live" : "");
   $("auto").checked = !!st.auto;
   if (st.provider) $("provider").value = st.provider;

@@ -173,6 +173,7 @@ class App:
         STATE.mkdir(parents=True, exist_ok=True)
         self.advice_log = STATE / "advice.jsonl"
         self._last_pub = 0.0
+        self.started = time.time()
 
     # ── log watching ────────────────────────────────────────────────────────
     def watch(self) -> None:
@@ -950,7 +951,15 @@ class App:
     def status(self) -> dict:
         return {"log": str(self.log_path) if self.log_path else None, "live": self.live, "provider": self.cfg["provider"],
                 "provider_label": self.provider.label(), "auto": self.cfg.get("auto"), "triggers": self.cfg["triggers"],
-                "view": self.view}
+                "view": self.view, "version": self.version()}
+
+    def version(self) -> str:
+        """Changes when MTGAI restarts or the panel file changes, so open pages know to reload."""
+        try:
+            mt = int((Path(__file__).parent / "web" / "panel.html").stat().st_mtime)
+        except OSError:
+            mt = 0
+        return f"{int(self.started)}-{mt}"
 
     def publish_status(self, note: str | None = None) -> None:
         st = self.status()

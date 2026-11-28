@@ -101,7 +101,58 @@ def build(set_code: str, fmt: str | None = None, with_picks: bool = False) -> di
         tmp.write_text(json.dumps(data))
         tmp.replace(ratings_path(set_code))
         return data
-    raise RuntimeError(f"no 17lands public game_data for {set_code}: {last_err}")
+    if not fmt:
+        try:  # newer sets often have no public dataset yet; 17lands' card-ratings data usually does
+            return _build_from_card_ratings(set_code)
+        except Exception as e:
+            last_err = f"{last_err}; card_ratings: {e}"
+    raise RuntimeError(f"no 17lands public data for {set_code}: {last_err}")
+
+
+CARD_RATINGS = "https://www.17lands.com/card_ratings/data?expansion={set}&format={fmt}"
+
+
+def _build_from_card_ratings(set_code: str) -> dict:
+    """Per-card ratings from 17lands' card_ratings endpoint (one request per format; the one with the
+    most games wins). Same shape as build(); win rates arrive as fractions."""
+    best = None
+    for f in FORMAT_FALLBACK:
+        url = CARD_RATINGS.format(set=set_code, fmt=f)
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=60) as r:
+                rows = json.load(r)
+        except Exception:
+            continue
+        if not isinstance(rows, list) or not rows:
+            continue
+        games = sum(x.get("game_count") or 0 for x in rows)
+        if best is None or games > best[0]:
+            best = (games, f, url, rows)
+        time.sleep(1)
+    if best is None:
+        raise RuntimeError("no card ratings")
+    games, f, url, rows = best
+    pct = lambda v: round(100.0 * v, 1) if isinstance(v, (int, float)) else None
+    cards = {}
+    for x in rows:
+        n = x.get("name")
+        if not n:
+            continue
+        cards[norm(n)] = {"name": n, "gih_wr": pct(x.get("ever_drawn_win_rate")), "gih_n": x.get("ever_drawn_game_count") or 0,
+                          "gp_wr": pct(x.get("win_rate")), "gp_n": x.get("game_count") or 0,
+                          "oh_wr": pct(x.get("opening_hand_win_rate")), "iwd": pct(x.get("drawn_improvement_win_rate")),
+                          "ata": round(x["avg_pick"], 2) if isinstance(x.get("avg_pick"), (int, float)) else None}
+    wr = [(c["gp_wr"], c["gp_n"]) for c in cards.values() if c["gp_wr"] is not None and c["gp_n"]]
+    base = round(sum(w * n for w, n in wr) / sum(n for _, n in wr), 1) if wr else None
+    meta = {"set": set_code, "format": f, "games": max((x.get("game_count") or 0) for x in rows), "baseline_wr": base,
+            "source": url, "built_at": time.strftime("%Y-%m-%d %H:%M"), "license": "17lands data, CC BY 4.0",
+            "seconds": 0, "kind": "card_ratings"}
+    data = {"meta": meta, "cards": cards}
+    CACHE.mkdir(parents=True, exist_ok=True)
+    tmp = ratings_path(set_code).with_suffix(".tmp")
+    tmp.write_text(json.dumps(data))
+    tmp.replace(ratings_path(set_code))
+    return data
 
 
 def _add_ata(set_code: str, fmt: str, cards: dict, meta: dict) -> None:
@@ -164,6 +215,11 @@ class Ratings:
             p = ratings_path(s)
             if p.is_file():
                 self._data[s] = json.loads(p.read_text())
+                # card_ratings data for a new set fills in as people draft it: refresh daily, in the background
+                if (self._data[s].get("meta", {}).get("kind") == "card_ratings" and time.time() - p.stat().st_mtime > 86400
+                        and self.auto_build and s not in self._building):
+                    self._building.add(s)
+                    threading.Thread(target=self._build, args=(s,), daemon=True, name=f"ratings-{s}").start()
                 return self._data[s]
             if self.auto_build and s not in self._building and s not in self._failed:
                 self._building.add(s)
@@ -176,6 +232,9 @@ class Ratings:
         s = set_code.upper()
         if self._data.get(s):
             m = self._data[s]["meta"]
+            if m.get("kind") == "card_ratings":
+                n = sum(1 for c in self._data[s]["cards"].values() if c.get("gih_wr") is not None)
+                return f"17lands {m['format']} {s} card ratings ({n} of {len(self._data[s]['cards'])} cards rated so far)"
             return f"17lands {m['format']} {s}, {m['games']:,} games"
         if s in self._building:
             return f"downloading 17lands {s} ratings (1-5 min)"
