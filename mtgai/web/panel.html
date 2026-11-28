@@ -1315,7 +1315,7 @@ async function renderCollectionPage() {
   const m = c.meta || {}, wc = c.wildcards || {};
   let h = `<section><h2>Collection</h2><div class="tiles">
     <div class="tile"><div class="k">Unique cards</div><div class="v">${num(m.unique)}</div><div class="s">${num(m.copies)} copies</div></div>
-    <div class="tile"><div class="k">Wildcards</div><div class="v">${esc(wc.common)}/${esc(wc.uncommon)}/${esc(wc.rare)}/${esc(wc.mythic)}</div><div class="s">C / U / R / M</div></div>
+    <div class="tile priv"><div class="k">Wildcards</div><div class="v">${esc(wc.common)}/${esc(wc.uncommon)}/${esc(wc.rare)}/${esc(wc.mythic)}</div><div class="s">C / U / R / M</div></div>
     <div class="tile"><div class="k">Snapshot</div><div class="v" style="font-size:16px">${when(m.ts)}</div><div class="s">${esc(c.source)}</div></div></div>${c.note ? `<div class="sub" style="margin-top:6px">${esc(c.note)}</div>` : ""}</section>`;
   h += `<section><h2>Standard set completion (playsets)</h2><table><tr><th>Set</th>${["C", "U", "R", "M"].map((r) => `<th>${r === "C" ? "Common" : r === "U" ? "Uncommon" : r === "R" ? "Rare" : "Mythic"}</th>`).join("")}</tr>` +
     (c.sets || []).map((s) => `<tr><td><a href="#collection" data-browse-set="${esc(s.set)}" style="color:var(--accent)" title="show this set's cards">${esc(s.set)}</a></td>${["C", "U", "R", "M"].map((r) => { const x = s.by_rarity[r]; if (!x) return "<td></td>"; const p = Math.round(100 * x.have / x.total);
