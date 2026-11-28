@@ -347,6 +347,17 @@ class Meta:
                 "alternatives": [x[2]["a"]["name"] for x in scored[1:3] if x[0] >= 0.6 * score and x[0] > 0],
                 "expect": expect[:16], "record": self._faced_record(a, self._faced())}
 
+    def commander_share(self, fmt_key: str) -> dict[str, float]:
+        """Commander name -> meta share from the cached Brawl lists for an Arena format key (e.g. HistoricBrawlRanked)."""
+        fmt = next((k for k, v in FORMATS.items() if v[1] == fmt_key and k in BRAWL), None)
+        out: dict[str, float] = {}
+        for a in (self.s.get(f"meta:{fmt}") or {}).get("decks", []) if fmt else []:
+            m = re.search(r"(?im)^commander\s*\n\s*\d+\s+(.+)$", a.get("list") or "")
+            if m and a.get("meta") is not None:
+                n = m.group(1).strip()
+                out[n] = round(out.get(n, 0) + a["meta"], 2)
+        return out
+
     def deck(self, fmt: str, deck_id: str) -> dict | None:
         data = self.s.get(f"meta:{fmt}") or {}
         a = next((d for d in data.get("decks", []) if d["id"] == deck_id), None)

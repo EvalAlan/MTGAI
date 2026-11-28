@@ -174,8 +174,8 @@ Daily and weekly win rewards left (and their gold), open quests and unused token
   - The AI gets your owned, legal, on-color cards, ranked for the request (cards seen in current meta lists,
     focus and type matches, curve fit, rarity) and capped at about 260 cards plus your lands.
   - It also gets a list of strong cards you don't own, taken from the current meta lists.
-  - **Brawl and Historic Brawl**: pick a commander from your own legendaries (listed with how many of your cards
-    fit their colors) or let the AI choose; the commander's colors decide the card pool. Cards that appear in the
+  - **Brawl and Historic Brawl**: pick a commander from your own legendaries (commanders in the current Brawl meta
+    lists first, with their share, then those with the most of your rares/mythics in their colors) or let the AI choose; the commander's colors decide the card pool. Cards that appear in the
     Brawl meta lists (Aetherhub) are ranked higher in the pool, as in other formats.
   - It returns a full deck plus 3-8 upgrades priced in wildcards.
   - MTGAI checks the deck: unknown cards are dropped, copies you don't own and illegal cards are flagged, and

@@ -112,7 +112,8 @@ def make_handler(app):
                         from . import seventeen
                         out = seventeen.status(bool((app.cfg.get("seventeenlands") or {}).get("enabled")))
                     elif path == "/api/commanders":
-                        out = {"commanders": app.lib.commanders(qs.get("fmt", "Brawl"))}
+                        f = qs.get("fmt", "Brawl")
+                        out = {"commanders": app.lib.commanders(f, meta=app.meta.commander_share(f))}
                     elif path == "/api/sets":
                         out = {"sets": app.lib.sets(), "formats": [{"key": k, "label": l} for k, l in MAIN_FORMATS]}
                     elif path == "/api/builds":

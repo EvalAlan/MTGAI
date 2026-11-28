@@ -450,6 +450,36 @@ class Mastery(unittest.TestCase):
 
 
 @unittest.skipUnless(HAVE_DB, "MTGA card database not installed")
+class DeckTracking(unittest.TestCase):
+    def test_bo3_sideboarding_updates_the_deck(self):
+        from mtgai.games import GameTracker
+        tr = GameTracker()
+        msg = lambda m: {"greToClientEvent": {"greToClientMessages": [m]}}
+        tr.feed("x", msg({"type": "GREMessageType_ConnectResp", "systemSeatIds": [1],
+                          "connectResp": {"deckMessage": {"deckCards": [1, 1, 2], "sideboardCards": [3]}}}))
+        self.assertEqual(tr.deck, [1, 1, 2])
+        tr.feed("x", msg({"type": "GREMessageType_SubmitDeckReq", "systemSeatIds": [1], "msgId": 9,
+                          "submitDeckReq": {"deck": {"deckCards": [1, 1, 2], "sideboardCards": [3]}}}))
+        self.assertEqual(tr.deck, [1, 1, 2])  # until you answer, the game-1 deck stands
+        tr.feed("x", {"clientToMatchServiceMessageType": "ClientToMatchServiceMessageType_ClientToGREMessage",
+                      "payload": {"type": "ClientMessageType_SubmitDeckResp", "respId": 9,
+                                  "submitDeckResp": {"deck": {"deckCards": [1, 3, 2], "sideboardCards": [1]}}}})
+        self.assertEqual(tr.deck, [1, 3, 2])  # swapped one copy of 1 for the sideboard card 3
+
+
+class AdviceLog(unittest.TestCase):
+    def test_rotates(self):
+        from mtgai.app import App
+        fake = type("F", (), {})()
+        fake.advice_log = Path(tempfile.mkdtemp()) / "advice.jsonl"
+        fake.ADVICE_LOG_MAX = 100
+        fake.advice_log.write_text("x" * 200)
+        job = type("J", (), {"label": "L", "prompt": "p"})()
+        App._log_advice(fake, job, {"status": "done", "answer": {"raw": "DO: x"}, "provider": "t"})
+        self.assertEqual(fake.advice_log.with_name("advice.jsonl.1").read_text(), "x" * 200)
+        self.assertEqual(json.loads(fake.advice_log.read_text())["label"], "L")
+
+
 class Odds(unittest.TestCase):
     def test_hypergeometric(self):
         from mtgai import odds

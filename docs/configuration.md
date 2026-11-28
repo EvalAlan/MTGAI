@@ -66,7 +66,7 @@ app 2141910), and in Wine prefixes under `~/Games/*/`.
 | --- | --- |
 | `~/.config/mtgai/config.json` | Settings. |
 | `~/.local/share/mtgai/mtgai.db` | History database (SQLite): matches, games, decks, events, inventory, saved builder decks, cached meta decks, reports. |
-| `~/.local/state/mtgai/advice.jsonl` | Every AI prompt and answer, for review. |
+| `~/.local/state/mtgai/advice.jsonl` | Every AI prompt and answer (with token usage), for review. Past 20 MB it moves to `advice.jsonl.1` and a new log starts. |
 | `~/.local/state/mtgai/screens/` | The last draft screenshot. |
 | `~/.cache/mtgai/images/` | Card images and their Scryfall lookup index. Safe to delete. |
 | `~/.cache/mtga-draft/` | 17lands ratings per set. Safe to delete. |

@@ -1376,8 +1376,8 @@ function autobuildDialog() {
     if (!brawl) return;
     const r = await getJSON("/api/commanders?fmt=" + enc(f));
     const cs = r.commanders || [];
-    $("abcmd").innerHTML = `<option value="">Let the AI choose</option>` + cs.map((c) => `<option value="${esc(c.name)}"${c.name === ABP.commander ? " selected" : ""}>${esc(c.name)} (${esc(c.colors || "colorless")}) · ${esc(c.depth)} of your cards fit</option>`).join("");
-    $("abcmdn").textContent = cs.length ? `${cs.length} of your legendaries, deepest first` : "no legal commanders owned (or collection not read yet)";
+    $("abcmd").innerHTML = `<option value="">Let the AI choose</option>` + cs.map((c) => `<option value="${esc(c.name)}"${c.name === ABP.commander ? " selected" : ""}>${esc(c.name)} (${esc(c.colors || "colorless")}) · ${c.meta ? esc(c.meta) + "% of the meta · " : ""}${esc(c.rares)} of your rares/mythics fit</option>`).join("");
+    $("abcmdn").textContent = cs.length ? `${cs.length} of your legendaries: meta commanders first, then most rares/mythics in their colors` : "no legal commanders owned (or collection not read yet)";
   };
   $("abfmt").onchange = cmdRow;
   cmdRow();

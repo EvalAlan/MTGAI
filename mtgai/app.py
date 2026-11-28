@@ -700,8 +700,12 @@ class App:
                 self.history.appendleft(dict(adv))
         self.hub.publish("advice", {"advice": self.advice, "history": list(self.history)})
 
+    ADVICE_LOG_MAX = 20 * 1024 * 1024
+
     def _log_advice(self, job: Job, adv: dict) -> None:
         try:
+            if self.advice_log.is_file() and self.advice_log.stat().st_size > self.ADVICE_LOG_MAX:
+                self.advice_log.replace(self.advice_log.with_name(self.advice_log.name + ".1"))  # keep one old file
             with open(self.advice_log, "a") as fh:
                 fh.write(json.dumps({"t": time.strftime("%Y-%m-%d %H:%M:%S"), "label": job.label, "prompt": job.prompt,
                                      "status": adv["status"], "answer": (adv.get("answer") or {}).get("raw"),

@@ -94,9 +94,11 @@ class Library:
             out |= set(sym) & set("WUBRG")
         return out
 
-    def commanders(self, fmt_key: str, limit: int = 40) -> list[dict]:
-        """Owned legendary creatures/planeswalkers legal as Brawl commanders, ranked by how many of your owned,
-        legal cards fit their colors (the depth your collection gives that commander)."""
+    def commanders(self, fmt_key: str, limit: int = 40, meta: dict[str, float] | None = None) -> list[dict]:
+        """Owned legendary creatures/planeswalkers legal as Brawl commanders. Ranked: commanders in the current meta
+        lists first (by share), then by how many of your rares/mythics fit their colors, then total cards that fit
+        (raw depth alone always favors five-color commanders)."""
+        meta = meta or {}
         self.coll.refresh()
         if not self.coll.available:
             return []
@@ -110,8 +112,9 @@ class Library:
             fit = [x for i, x in owned if i <= ident and x is not e]
             out.append({"name": e["name"], "id": e["id"], "colors": "".join(c for c in "WUBRG" if c in ident),
                         "rarity": e["rarity"], "depth": sum(1 for x in fit if x["kind"] != "Land"),
-                        "lands": sum(1 for x in fit if x["kind"] == "Land")})
-        out.sort(key=lambda c: (-c["depth"], c["name"]))
+                        "rares": sum(1 for x in fit if x["kind"] != "Land" and x["rarity"] in "RM"),
+                        "lands": sum(1 for x in fit if x["kind"] == "Land"), "meta": meta.get(e["name"])})
+        out.sort(key=lambda c: (-(c["meta"] or 0), -c["rares"], -c["depth"], c["name"]))
         return out[:limit]
 
     def owned(self, name: str) -> int | None:
