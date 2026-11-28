@@ -42,6 +42,10 @@ section h2 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; lette
 @keyframes spin { to { transform: rotate(360deg); } }
 .notes div { padding: 3px 0; }
 .notes .hot { color: var(--warn); font-weight: 600; }
+.pbgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin-top: 10px; }
+.pbcol { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.pbh { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+.pbcol ul { margin: 0; padding-left: 18px; } .pbcol li { margin: 4px 0; line-height: 1.4; }
 .concede { border: 1px solid var(--warn); border-radius: 8px; padding: 8px 10px; margin: 6px 0; }
 .concede b { color: var(--warn); }
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
@@ -814,6 +818,28 @@ function adviceTracking(a) {
       ${g.misses.map((m) => `<div class="t"><span class="${st[m.status]}">T${esc(m.turn)} ${esc(m.label)}</span>: advice “${esc(m.do)}”; you ${esc(m.did || "did something else")}.</div>`).join("")}</div>`).join("")}` : ""}
   </section>`;
 }
+function playbookBox(l) {
+  if (!l) return "";
+  const secs = {}, order = ["PLAY", "DRAFT", "DECKS"];
+  let cur = null;
+  for (const line of (l.playbook || "").split("\n")) {
+    const m = line.match(/^\s*(PLAY|DRAFT|DECKS):\s*(.*)$/i);
+    if (m) { cur = m[1].toUpperCase(); secs[cur] = m[2].trim() ? [m[2].trim()] : []; }
+    else if (cur && /^\s*[-•*]/.test(line)) secs[cur].push(line.replace(/^\s*[-•*]\s*/, ""));
+  }
+  const busy = l.status === "thinking";
+  const names = { PLAY: "Playing", DRAFT: "Drafting", DECKS: "Your decks" };
+  return `<section class="pv playbook"><h2>Your playbook <span class="sub">${l.version ? `v${esc(l.version)} · updated ${when(l.at * 1000)}` : "not built yet"}</span></h2>
+    <div class="sub">What MTGAI has learned from your ${esc(l.lessons)} game and draft reviews. It's added to every piece of advice, and rewritten after every ${esc(l.every)} new reviews${l.pending ? ` (${esc(l.pending)} waiting)` : ""}.</div>
+    ${l.playbook ? `<div class="pbgrid">${order.filter((k) => (secs[k] || []).length).map((k) => `<div class="pbcol"><div class="pbh">${names[k]}</div><ul>${secs[k].map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>`).join("")}</div>
+      ${l.changed ? `<div class="sub" style="margin-top:6px">Last change: ${esc(l.changed)}</div>` : ""}` : `<div class="empty" style="margin-top:8px">${busy ? "Building your first playbook…" : "Builds after a few reviewed games."}</div>`}
+    <div style="display:flex;gap:8px;margin-top:10px"><button id="pbupd" ${busy || !l.pending ? "disabled" : ""}>${busy ? '<span class="spin"></span> Updating…' : "Update now"}</button><button id="pbreset">Start over</button></div>
+  </section>`;
+}
+function bindPlaybook() {
+  if ($("pbupd")) $("pbupd").onclick = async () => { $("pbupd").disabled = true; await post("/api/playbook", { action: "update" }); };
+  if ($("pbreset")) $("pbreset").onclick = async () => { if (confirm("Forget the playbook? Your lessons are kept and it's rebuilt from them.")) { await post("/api/playbook", { action: "reset" }); load("history", true); } };
+}
 function concessionBox(c) {
   if (!c || !c.n) return "";
   const lab = { dead: ["Dead on board", "their next attack killed you even after your best blocks"],
@@ -911,7 +937,7 @@ function renderHistoryPage() {
     <div class="tile priv"><div class="k">Kept 7</div><div class="v">${esc(s.kept7.wr ?? "—")}%</div><div class="s">${esc(s.kept7.n)} games</div></div>
     <div class="tile priv"><div class="k">After a mulligan</div><div class="v">${esc(s.mulled.wr ?? "—")}%</div><div class="s">${esc(s.mulled.n)} games</div></div>
   </div><div class="priv" style="margin-top:12px">${dayChart(s.days)}</div></section>` + rankChart(d.ranks);
-  h += adviceTracking(d.advice_tracking) + concessionBox(d.concessions);
+  h += playbookBox(d.learning) + adviceTracking(d.advice_tracking) + concessionBox(d.concessions);
   if ((d.insights || []).length) h += `<section><h2>Insights</h2>${d.insights.map((i) => `<div class="ins priv ${esc(i.level)}"><b>${esc(i.title)}</b>${esc(i.text)}</div>`).join("")}</section>`;
   h += `<div class="grid2"><section><h2>By deck</h2>${groupTable(s.by_deck, "Deck")}</section>
     <section><h2>By opponent colors</h2>${groupTable(s.by_opp_colors, "Opponent")}</section></div>
@@ -932,6 +958,7 @@ function renderHistoryPage() {
     ${d.note ? `<div class="sub" style="margin-top:6px">${esc(d.note)}</div>` : ""}</section>`;
   $("p-history").innerHTML = h;
   bindRankChart(d.ranks);
+  bindPlaybook();
   renderReplay();
   $("mfilter").oninput = (e) => { $("mtable").innerHTML = `<tr><th>When</th><th>Event</th><th>Deck</th><th>Opponent</th><th>Result</th><th>Games</th></tr>` + matchRows(d.matches || [], e.target.value.toLowerCase()); };
 }

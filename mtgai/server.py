@@ -209,6 +209,11 @@ def make_handler(app):
                     return self._json({"ok": True, **app.seventeen(body["action"], body.get("token"))})
                 except (ValueError, RuntimeError, OSError) as e:
                     return self._json({"ok": False, "error": str(e)})
+            elif path == "/api/playbook" and body.get("action") in ("update", "reset"):
+                if body["action"] == "reset":
+                    app.learning.reset()
+                    return self._json({"ok": True})
+                return self._json({"ok": app.learning.maybe_update(force=True)})
             elif path == "/api/follow_plan" and isinstance(body.get("on"), bool):
                 app.set_follow_plan(body["on"])
             elif path == "/api/auto_update":

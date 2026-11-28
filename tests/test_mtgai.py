@@ -268,6 +268,24 @@ class AdviceTracking(unittest.TestCase):
         self.assertEqual(s["bands"]["rarely"], {"games": 1, "won": 0})
 
 
+class LearningTests(unittest.TestCase):
+    def test_finish_and_prompt(self):
+        from mtgai.learning import Learning, sections
+
+        class Store(dict):
+            def get(self, k, d=None): return dict.get(self, k, d)
+            def put(self, k, v): self[k] = v
+
+        class FakeApp:
+            store, reports = Store(), {}
+        L = Learning(FakeApp())
+        L.finish({"answer": {"raw": "PLAY:\n- Count the crackback\nDRAFT:\n- Stay open\nDECKS:\n- Auras is best\nCHANGED: first"}}, 5.0)
+        self.assertIn("Count the crackback", L.prompt_text())
+        self.assertEqual(sections(L.playbook()["text"])["DRAFT"], ["Stay open"])
+        L.finish({"answer": {"raw": "nonsense"}}, 9.0)  # unparsable: the old playbook stays
+        self.assertEqual(L.playbook()["version"], 1)
+
+
 class Replays(unittest.TestCase):
     def run_fixture(self, name):
         from mtgai.app import App, load_config

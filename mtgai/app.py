@@ -16,6 +16,7 @@ from collections import Counter, deque
 from pathlib import Path
 
 from . import adherence, analysis, economy, llm, prompts
+from .learning import Learning
 from .cards import CardDB, norm
 from .collection import BASIC_NAMES, Collection
 from .images import Images
@@ -173,6 +174,7 @@ class App:
         self.advice: dict | None = None
         self.history: deque = deque(maxlen=12)
         self.game_advice: dict[str, list[dict]] = {}  # game id -> its finished recommendations (advice tracking)
+        self.learning = Learning(self)  # lessons from reviews -> a personal playbook in every prompt
         self.done_keys: set = set()
         self._screen_wait: dict = {}  # human-draft pick -> when its pack was first missing from the log
         self.current: Job | None = None
@@ -215,6 +217,7 @@ class App:
                 self.live = True
                 self.recorder.live = True
                 log.info("caught up with the log; live")
+                threading.Thread(target=self._learning_start, daemon=True, name="learning").start()
                 d = self.drafts.draft
                 if d is not None and d.complete:
                     self.done_keys.add(("deck", d.key))  # don't re-advise a draft finished before startup
@@ -359,7 +362,10 @@ class App:
             if key not in self.done_keys:
                 self.done_keys.add(key)
                 self.submit(Job(key, "review", f"Review of game {s['game_no']}", prompts.review_prompt(s, s["analysis"]),
-                                context={"turn": s["turn"], "decision": "review"}))
+                                context={"turn": s["turn"], "decision": "review", "learn": {
+                                    "event": s.get("event"), "format": s.get("format"), "turn": s.get("turn"),
+                                    "won": any("Game: you won" in r for r in s.get("result") or []),
+                                    "opp": ((s.get("analysis") or {}).get("archetype") or {}).get("name")}}))
             return
         key, label = self.game_trigger(s)
         if key is None or key in self.done_keys:
@@ -503,6 +509,16 @@ class App:
             return
         self.done_keys.add(key)
         self.limited_job(sealed["course"], "Sealed deck build", sealed["event"], sealed["set"], sealed["pool"], done_key=key)
+
+    def _learning_start(self) -> None:
+        """Seed lessons from earlier reviews on first run, then bring the playbook up to date."""
+        try:
+            n = self.learning.backfill(self.advice_log)
+            if n:
+                log.info("learning: seeded %d lessons from earlier reviews", n)
+            self.learning.maybe_update()
+        except Exception:
+            log.exception("learning start failed")
 
     def latest_pool(self):
         """(label, event, set, pool grpIds) of your most recent draft or sealed pool: the live one, else the saved one."""
@@ -701,7 +717,8 @@ class App:
                self.provider.label(), "context": job.context}
         self.set_advice(adv)
         limited = job.context.get("limited")
-        system = (prompts.BUILD_SYSTEM if limited else prompts.SYSTEM) + prompts.knowledge(Path(self.cfg["knowledge_dir"]))
+        system = (prompts.BUILD_SYSTEM if limited else prompts.SYSTEM) + prompts.knowledge(Path(self.cfg["knowledge_dir"])) \
+            + self.learning.prompt_text()
         if limited:
             self._limited_report(job, {"label": job.label, "status": "thinking", "started": t0})
         try:
@@ -724,6 +741,11 @@ class App:
             adv.update(status="error", error=str(e), seconds=round(time.time() - t0, 1))
         self.set_advice(adv, final=True)
         self._log_advice(job, adv)
+        if job.kind == "review" and adv.get("status") == "done" and job.context.get("learn"):
+            try:
+                self.learning.add_game_review(job.context["learn"], adv.get("answer") or {})
+            except Exception:
+                log.exception("saving the lesson failed")
         if limited:
             rep = {k: adv.get(k) for k in ("label", "status", "answer", "seconds", "provider", "error")}
             rep["at"] = time.strftime("%Y-%m-%d %H:%M")
@@ -836,7 +858,9 @@ class App:
             rep = {"label": job.label, "status": "thinking", "started": t0, "provider": self.provider.label()}
             self.reports[job.report] = rep
             self.hub.publish("report", {"key": job.report, "report": rep})
-            system = (job.context.get("system") or prompts.SYSTEM) + prompts.knowledge(Path(self.cfg["knowledge_dir"]))
+            system = job.context.get("system") or prompts.SYSTEM
+            if not job.context.get("no_knowledge"):
+                system += prompts.knowledge(Path(self.cfg["knowledge_dir"])) + self.learning.prompt_text()
             try:
                 llm._usage.value = None
                 text = self.provider.ask(system, job.prompt, cancel=job.cancel, timeout=max(self.cfg.get("timeout", 90), 180))
@@ -858,10 +882,20 @@ class App:
                     rep["checks"] = self.check_cards(rep["answer"].get("raw") or "", job.report)
                 except Exception:
                     log.exception("card check failed")
+            if rep.get("status") == "done":
+                try:
+                    if job.report == "playbook":
+                        self.learning.finish(rep, job.context.get("through") or time.time())
+                    elif job.report.startswith("draftreview:"):
+                        self.learning.add_draft_review(job.label.split(": ", 1)[-1], rep.get("answer") or {})
+                except Exception:
+                    log.exception("learning update failed")
             self.reports[job.report] = rep
             self.store.put(f"report:{job.report}", rep)
             self.hub.publish("report", {"key": job.report, "report": rep})
             self._log_advice(job, rep)
+            if job.report == "playbook":
+                self.hub.publish("data", {"areas": ["history"]})
 
     def check_cards(self, text: str, key: str) -> list[dict]:
         """Cards the AI suggests adding: do they exist, do you own them, are they legal in the format?"""
@@ -1229,7 +1263,8 @@ class App:
     def history_view(self) -> dict:
         return {"summary": self.stats.summary(), "insights": self.stats.insights(), "drafts": self.stats.drafts(),
                 "draft_replays": self.drafts_list(), "ranks": self.stats.rank_history(), "matches": self.stats.match_rows()[:300], "note": self.backfill_note,
-                "advice_tracking": self.adherence_view(), "concessions": self.concessions_view()}
+                "advice_tracking": self.adherence_view(), "concessions": self.concessions_view(),
+                "learning": self.learning.view()}
 
     def publish_data(self) -> None:
         """Tell the panel's history/deck/economy tabs to refetch when the database changed."""
