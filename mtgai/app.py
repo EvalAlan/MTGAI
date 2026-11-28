@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 import logging
 import shutil
 import subprocess
@@ -41,7 +42,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DEFAULTS = {
     "provider": "codex",               # codex | claude | agy | none
     "codex": {"model": None, "effort": "low"},
-    "claude": {"model": "sonnet"},
+    "claude": {"model": "sonnet", "effort": "low"},  # low: about a third fewer output tokens, faster
     "agy": {"model": "gemini-3.8-flash-low"},  # see `agy models`
     "host": "127.0.0.1",
     "port": 47380,
@@ -56,6 +57,7 @@ DEFAULTS = {
     "overlay": {"edge": "right", "width": 420, "output": None, "opacity": 0.96},  # Pop out (None output = screenshot_output); see overlay.DEFAULTS
     "auto_update": {"meta": ["Standard"], "new_card_images": True},  # Settings → Data & downloads
     "auto_screen_draft": True,
+    "follow_plan": True,               # attack step / planned targets reuse this turn's advice instead of a new AI call
     "knowledge_dir": str(ROOT / "knowledge"),
     "timeout": 90,
 }
@@ -78,7 +80,7 @@ def save_config(cfg: dict, path: Path | None = None) -> None:
     p = path or CONFIG
     p.parent.mkdir(parents=True, exist_ok=True)
     keep = {k: cfg[k] for k in ("provider", "codex", "claude", "agy", "auto", "triggers", "screenshot_output",
-                                "auto_screen_draft", "port", "overlay", "auto_update") if k in cfg}
+                                "auto_screen_draft", "port", "overlay", "auto_update", "follow_plan") if k in cfg}
     tmp = p.with_suffix(".tmp")
     tmp.write_text(json.dumps(keep, indent=2))
     tmp.replace(p)
@@ -337,6 +339,16 @@ class App:
         if key is None or key in self.done_keys:
             return
         self.done_keys.add(key)
+        plan = self.follow_plan(s)
+        if plan:
+            adv = {"label": label, "kind": "game", "status": "done", "started": time.time(), "seconds": 0,
+                   "provider": "this turn's plan (no AI call)", "planned": True,
+                   "context": {"turn": s["turn"], "decision": label, "game": self._game_id(s)},
+                   "answer": {"do": plan["do"], "why": f"Already covered by this turn's advice ({plan['src']}). "
+                                                        "Press Ask now for a fresh look.", "raw": plan["do"]}}
+            self.set_advice(adv, final=True)
+            log.info("followed the plan: %s", label)
+            return
         self.submit(Job(key, "game", label, prompts.game_prompt(s, s["analysis"], self.turn_advice(s)),
                         context={"turn": s["turn"], "decision": label, "game": self._game_id(s)}))
 
@@ -344,8 +356,8 @@ class App:
     def _game_id(s: dict) -> str:
         return f"{s.get('match_id')}#{s.get('game_no')}"
 
-    def turn_advice(self, s: dict) -> list[str]:
-        """Finished advice from earlier in this turn, oldest first, so answers stay consistent."""
+    def _turn_plans(self, s: dict) -> list[tuple[str, str]]:
+        """(label, DO) of finished advice from earlier in this turn of this game, oldest first."""
         gid = self._game_id(s)
         with self.lock:
             hist = list(self.history)
@@ -354,8 +366,35 @@ class App:
             c = a.get("context") or {}
             do = (a.get("answer") or {}).get("do") if a.get("status") == "done" else None
             if do and a.get("kind") == "game" and c.get("game") == gid and c.get("turn") == s.get("turn"):
-                out.append(f"{a['label']}: {do}")
+                out.append((a["label"], do))
         return out[-4:]
+
+    def turn_advice(self, s: dict) -> list[str]:
+        """Finished advice from earlier in this turn, oldest first, so answers stay consistent."""
+        return [f"{lab}: {do}" for lab, do in self._turn_plans(s)]
+
+    def follow_plan(self, s: dict) -> dict | None:
+        """A decision this turn's advice already answered: the attack step after a main-phase plan that covered
+        combat, or a target/choice whose source and pick the plan named. Saves an AI call."""
+        if not self.cfg.get("follow_plan", True):
+            return None
+        p = s.get("pending") or {}
+        t = p.get("type")
+        plans = self._turn_plans(s)
+        if t == "DeclareAttackersReq":
+            for lab, do in reversed(plans):
+                if lab.startswith(("Precombat", "Asked")) and re.search(r"\b(attack|combat|swing)", do, re.I):
+                    return {"do": do, "src": lab}
+        elif t in ("SelectTargetsReq", "SelectNReq"):
+            src = (p.get("source") or "").split(" (", 1)[0].split(",")[0]
+            names = {o["name"].split(" (", 1)[0] for o in p.get("options", []) if o.get("name")}
+            for lab, do in reversed(plans):
+                if not src or src not in do:
+                    continue
+                hits = [n for n in names if n.split(",")[0] != src and n.split(",")[0] in do]
+                if len(hits) == 1:
+                    return {"do": f"{hits[0]}, as planned: {do}", "src": lab}
+        return None
 
     def sideboard_view(self, sb: dict) -> dict:
         names = lambda ids: [self.db.card(x)["name"] for x in ids]
@@ -470,6 +509,11 @@ class App:
             self.next_job = job
             self.job_cv.notify()
         log.info("queued: %s", job.label)
+
+    def set_follow_plan(self, on: bool) -> None:
+        self.cfg["follow_plan"] = bool(on)
+        save_config(self.cfg, self.config_path)
+        self.publish_status()
 
     def set_auto_update(self, meta: list | None = None, new_card_images: bool | None = None) -> None:
         from .meta import FORMATS
@@ -1181,6 +1225,7 @@ class App:
     def status(self) -> dict:
         return {"log": str(self.log_path) if self.log_path else None, "live": self.live, "provider": self.cfg["provider"],
                 "provider_label": self.provider.label(), "auto": self.cfg.get("auto"), "triggers": self.cfg["triggers"],
+                "follow_plan": self.cfg.get("follow_plan", True),
                 "view": self.view, "version": self.version()}
 
     def version(self) -> str:

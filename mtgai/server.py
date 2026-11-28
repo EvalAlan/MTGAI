@@ -200,6 +200,8 @@ def make_handler(app):
                     return self._json({"ok": True})
                 jobs = [j for j in body.get("jobs") or [] if isinstance(j, str)]
                 return self._json({"ok": True, "queued": app.downloads.submit(jobs)})
+            elif path == "/api/follow_plan" and isinstance(body.get("on"), bool):
+                app.set_follow_plan(body["on"])
             elif path == "/api/auto_update":
                 app.set_auto_update(body["meta"] if isinstance(body.get("meta"), list) else None,
                                     body["new_card_images"] if isinstance(body.get("new_card_images"), bool) else None)

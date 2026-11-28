@@ -9,7 +9,7 @@ provider, auto advice or triggers in the panel writes it. Any key you leave out 
 {
   "provider": "codex",
   "codex": {"model": null, "effort": "low"},
-  "claude": {"model": "sonnet"},
+  "claude": {"model": "sonnet", "effort": "low"},
   "agy": {"model": "gemini-3.8-flash-low"},
   "host": "127.0.0.1",
   "port": 47380,
@@ -32,11 +32,12 @@ provider, auto advice or triggers in the panel writes it. Any key you leave out 
 | --- | --- | --- |
 | `provider` | `"codex"` | `codex`, `claude`, `agy` (Antigravity) or `none` (no AI calls). |
 | `codex.model` / `codex.effort` | `null` / `"low"` | Model and reasoning effort passed to `codex exec`. `null` = the CLI's default model. |
-| `claude.model` | `"sonnet"` | Model passed to `claude -p`. |
+| `claude.model` / `claude.effort` | `"sonnet"` / `"low"` | Model and effort passed to `claude -p`. Low effort measured about a third fewer output tokens and faster answers with similar advice; `null` = Claude's default. |
 | `agy.model` | `"gemini-3.8-flash-low"` | Model passed to `agy -p`; `agy models` lists them (Gemini, plus Claude and GPT-OSS models through Antigravity). The low-effort Flash model answers in about 5 s; medium and high are slower but more careful. |
 | `host` / `port` | `127.0.0.1` / `47380` | Where the panel listens. Keep `127.0.0.1` unless you know why: the panel has no login. |
 | `auto` | `true` | Ask the AI automatically at the triggers below. Off = only when you press **Ask now**. |
 | `triggers.*` | all `true` | `mulligan` (and play/draw), `main` (your main phases), `attack`, `block`, `targets`, `choices` (scry, surveil, etc.), `response` (opponent spells/attacks), `draft` (each pick), `deck` (deck build after a draft), `sealed`, `sideboard` (Bo3), `review` (after each game). |
+| `follow_plan` | `true` | At the attack step, and for a target or choice this turn's advice already named, show that plan instead of asking the AI again (about 1 in 6 questions in real games). **Ask now** still asks. |
 | `read_memory` | `true` | Read the collection and set mastery from Arena's memory while it runs. |
 | `scry_import` | `true` | Import history from Scry 2's archive at startup if it's installed. |
 | `screenshot_output` | `null` | `grim` output name of the monitor Arena is on (e.g. `"DP-2"`). `null` = capture all outputs. |

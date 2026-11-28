@@ -633,6 +633,7 @@ class TurnMemory(unittest.TestCase):
         from mtgai.app import App
         fake = type("F", (), {})()
         fake.lock, fake.history, fake._game_id = threading.Lock(), deque(maxlen=12), App._game_id
+        fake._turn_plans = lambda s: App._turn_plans(fake, s)
         s = {"match_id": "m", "game_no": 1, "turn": 13}
         def adv(label, turn, game="m#1", status="done"):
             return {"label": label, "kind": "game", "status": status, "answer": {"do": label + " plan"},
@@ -641,6 +642,28 @@ class TurnMemory(unittest.TestCase):
                   adv("cancelled", 13, status="superseded"), adv("second", 13)):
             fake.history.appendleft(a)
         self.assertEqual(App.turn_advice(fake, s), ["first: first plan", "second: second plan"])
+
+    def test_follow_plan(self):
+        import threading
+        from collections import deque
+        from mtgai.app import App
+        fake = type("F", (), {})()
+        fake.lock, fake.history, fake._game_id, fake.cfg = threading.Lock(), deque(maxlen=12), App._game_id, {}
+        fake._turn_plans = lambda s: App._turn_plans(fake, s)
+        plan = lambda label, do: {"label": label, "kind": "game", "status": "done", "answer": {"do": do},
+                                  "context": {"turn": 9, "game": "m#1"}}
+        fake.history.appendleft(plan("Precombat main, turn 9", "Cast Plasma Cascade on Worf, then attack with Dahar Master."))
+        base = {"match_id": "m", "game_no": 1, "turn": 9}
+        atk = {**base, "pending": {"type": "DeclareAttackersReq"}}
+        self.assertIn("attack with Dahar Master", App.follow_plan(fake, atk)["do"])
+        tgt = {**base, "pending": {"type": "SelectTargetsReq", "source": "Plasma Cascade (yours)",
+                                   "options": [{"name": "Worf, Honor-Bound Warrior (opponent's)"}, {"name": "Horta (yours)"}]}}
+        self.assertTrue(App.follow_plan(fake, tgt)["do"].startswith("Worf, Honor-Bound Warrior"))
+        other = {**tgt, "pending": {**tgt["pending"], "source": "Guidance Failure"}}
+        self.assertIsNone(App.follow_plan(fake, other))       # the plan didn't mention this spell
+        self.assertIsNone(App.follow_plan(fake, {**atk, "turn": 10}))  # a new turn needs a new plan
+        fake.cfg = {"follow_plan": False}
+        self.assertIsNone(App.follow_plan(fake, atk))
 
 
 if __name__ == "__main__":
