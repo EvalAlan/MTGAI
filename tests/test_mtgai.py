@@ -286,6 +286,34 @@ class LearningTests(unittest.TestCase):
         self.assertEqual(L.playbook()["version"], 1)
 
 
+class SetWatch(unittest.TestCase):
+    def test_new_set_queues_ratings_and_meta(self):
+        from unittest import mock
+        from mtgai.downloads import Downloads
+
+        class Store(dict):
+            def get(self, k, d=None): return dict.get(self, k, d)
+            def put(self, k, v): self[k] = v
+
+        class DB:
+            path = Path("/x/Raw_CardDatabase_1.mtga")
+            sets = ["TRK", "FRA"]
+            def q(self, sql, args=()): return [(s, 300) for s in self.sets]
+
+        class Hub:
+            def publish(self, *a): pass
+
+        app = type("A", (), {"store": Store(), "db": DB(), "hub": Hub(), "state": {}, "cfg": {"auto_update": {"meta": ["Standard"]}}})()
+        d = Downloads(app)
+        with mock.patch("mtgai.paths.find_card_db", return_value=DB.path), mock.patch.object(d, "submit") as sub:
+            self.assertEqual(d.watch_sets(), [])          # first run only remembers
+            app.db.sets = ["TRK", "FRA", "ZZZ"]
+            self.assertEqual(d.watch_sets(), ["ZZZ"])
+            sub.assert_called_with(["ratings:ZZZ", "meta:Standard"])
+            self.assertEqual(app.store["notice"]["sets"], ["ZZZ"])
+            self.assertEqual(d.watch_sets(), [])          # announced once
+
+
 class Replays(unittest.TestCase):
     def run_fixture(self, name):
         from mtgai.app import App, load_config

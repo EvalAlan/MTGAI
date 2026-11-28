@@ -58,11 +58,14 @@ def make_handler(app):
                 self._send(200, (WEB / "panel.html").read_bytes(), "text/html; charset=utf-8")
             elif path == "/api/state":
                 self._json(app.full())
-            elif path in ("/api/history", "/api/decks", "/api/deck", "/api/economy", "/api/collection", "/api/drafts", "/api/draft"):
+            elif path in ("/api/history", "/api/decks", "/api/deck", "/api/economy", "/api/collection", "/api/drafts", "/api/draft",
+                          "/api/home"):
                 qs = {k: v[0] for k, v in parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "").items()}
                 try:
                     if path == "/api/history":
                         out = app.history_view()
+                    elif path == "/api/home":
+                        out = app.home()
                     elif path == "/api/decks":
                         out = {"decks": app.decks.listing()}
                     elif path == "/api/deck":
@@ -209,6 +212,9 @@ def make_handler(app):
                     return self._json({"ok": True, **app.seventeen(body["action"], body.get("token"))})
                 except (ValueError, RuntimeError, OSError) as e:
                     return self._json({"ok": False, "error": str(e)})
+            elif path == "/api/notice":
+                app.store.put("notice", None)
+                return self._json({"ok": True})
             elif path == "/api/playbook" and body.get("action") in ("update", "reset"):
                 if body["action"] == "reset":
                     app.learning.reset()

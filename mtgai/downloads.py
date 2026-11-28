@@ -6,7 +6,9 @@ One job runs at a time (the sites are free services; MTGGoldfish pages are 1.5 s
 from __future__ import annotations
 
 import logging
+import os
 import re
+import subprocess
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -78,12 +80,50 @@ class Downloads:
         """Hourly: queue the auto-updated meta formats whose lists are over a day old."""
         self.app.stop.wait(90)
         while not self.app.stop.is_set():
+            try:
+                self.watch_sets()
+            except Exception:
+                log.exception("set watch failed")
             for fmt in self.auto_formats():
                 d = self.app.store.get(f"meta:{fmt}") or {}
                 failed = time.time() - self.app.meta._err_at.get(fmt, 0) < META_MAX_AGE  # e.g. no recent decks
                 if time.time() - d.get("fetched", 0) > META_MAX_AGE and not failed:
                     self.submit([f"meta:{fmt}"])
             self.app.stop.wait(3600)
+
+    # ── new expansions ───────────────────────────────────────────────────────
+    def watch_sets(self) -> list[str]:
+        """Arena patches its card database for every new set. Hourly: reload MTGAI if the database file changed
+        (when you're not mid-game), and when a set appears that wasn't there before, fetch its 17lands ratings,
+        refresh the meta decks it will shake up, and tell you in the panel."""
+        app = self.app
+        from .paths import find_card_db
+        path = find_card_db()
+        if path and app.db.path and path != app.db.path:
+            log.info("Arena's card database changed (%s); restarting to load it", path.name)
+            app.store.put("notice", {"kind": "update", "at": time.time(),
+                                     "text": "Arena updated its card database; MTGAI reloaded it."})
+            if not app.state.get("game") and not app.state.get("draft") and os.environ.get("INVOCATION_ID"):
+                subprocess.Popen(["systemctl", "--user", "restart", "mtgai"], start_new_session=True)
+            return []
+        rows = app.db.q("select ExpansionCode, count(*) from Cards where IsToken=0 and IsPrimaryCard=1 "
+                        "group by ExpansionCode having count(*) >= 150")
+        now = sorted(r[0] for r in rows if r[0])
+        known = app.store.get("known_sets")
+        if known is None:  # first run: remember what's there, announce nothing
+            app.store.put("known_sets", now)
+            return []
+        new = [s for s in now if s not in known]
+        if not new:
+            return []
+        app.store.put("known_sets", now)
+        log.info("new set(s) in Arena: %s", ", ".join(new))
+        self.submit([f"ratings:{s}" for s in new] + [f"meta:{f}" for f in self.auto_formats()])
+        app.store.put("notice", {"kind": "set", "sets": new, "at": time.time(),
+                                 "text": f"New in Arena: {', '.join(new)}. MTGAI is fetching its 17lands ratings (they fill "
+                                         "in over the first days of drafting) and refreshing the meta decks."})
+        app.hub.publish("data", {"areas": ["notice"]})
+        return new
 
     def new_cards(self, names: list[str]) -> None:
         """Cards that just entered the collection: queue their pictures (the printing the panel shows)."""

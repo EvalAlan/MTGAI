@@ -174,6 +174,7 @@ class App:
         self.advice: dict | None = None
         self.history: deque = deque(maxlen=12)
         self.game_advice: dict[str, list[dict]] = {}  # game id -> its finished recommendations (advice tracking)
+        self.draft_done_at: dict = {}  # draft key -> when it finished (the Live tab shows its build for a while)
         self.learning = Learning(self)  # lessons from reviews -> a personal playbook in every prompt
         self.done_keys: set = set()
         self._screen_wait: dict = {}  # human-draft pick -> when its pack was first missing from the log
@@ -323,8 +324,12 @@ class App:
         if not pool and d.event in self.drafts.course_pools:
             pool = self.drafts.course_pools[d.event]
         live = d.live_pack()
+        if d.key not in self.draft_done_at:
+            self.draft_done_at[d.key] = None if d.complete else 0  # None: it was already over when first seen
+        elif d.complete and self.draft_done_at[d.key] == 0:
+            self.draft_done_at[d.key] = time.time()  # finished just now
         out = {"event": d.event, "set": d.set, "kind": "Quick Draft (bots)" if d.kind == "bot" else "human pod",
-               "complete": d.complete, "pool": [self.db.card(x)["name"] for x in pool],
+               "complete": d.complete, "done_at": self.draft_done_at.get(d.key), "pool": [self.db.card(x)["name"] for x in pool],
                "pool_summary": analysis.pool_summary(self.db, pool, ratings),
                "ratings_status": self.ratings.status(d.set), "next": d.next_pick(), "pack": None, "pick": None,
                "source": None, "analysis": None, "key": d.key, "pool_ids": list(pool),
@@ -1445,6 +1450,36 @@ class App:
 
     def publish_state(self) -> None:
         self.hub.publish("state", self.state)
+
+    def home(self) -> dict:
+        """The Live tab between games: season, rewards left, tokens, form, playbook and data freshness."""
+        def build():
+            e = self.economy()
+            sm = self.stats.summary()
+            meta = []
+            for f in self.downloads.auto_formats() or ["Standard"]:
+                d = self.store.get(f"meta:{f}") or {}
+                meta.append({"format": f, "fetched": d.get("fetched"), "decks": len(d.get("decks") or []),
+                             "top": [x.get("name") for x in (d.get("decks") or [])[:3]]})
+            sets = self.downloads._latest_sets()
+            rated = []
+            for s in sets[-2:][::-1]:
+                r = self.ratings.get(s)
+                if r:
+                    from .ratings import quality
+                    q = quality(r)
+                    rated.append({"set": s, "rated": q[0], "cards": len(r.get("cards") or {}), "games": q[1]})
+            at = self.adherence_view()
+            cv = self.concessions_view()
+            return {"season": e.get("season"), "rank": e.get("rank"), "mastery": e.get("mastery"),
+                    "periodic": e.get("periodic"), "quests": e.get("quests"), "token_plan": e.get("token_plan"),
+                    "form": {"last10": sm.get("last10"), "total": sm.get("total"), "streak": sm.get("streak")},
+                    "best_deck": next((i for i in self.stats.insights() if i["title"] == "Best deck lately"), None),
+                    "advice": {"followed": at.get("followed"), "checked": at.get("checked")},
+                    "concessions": {"n": cv.get("n"), "open": (cv.get("by") or {}).get("open")},
+                    "playbook": self.learning.view(), "meta": meta, "ratings": rated,
+                    "notice": self.store.get("notice")}
+        return self.stats.cached("home", build)
 
     def full(self) -> dict:
         with self.lock:

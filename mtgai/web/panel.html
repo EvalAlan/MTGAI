@@ -6,30 +6,45 @@
 <title>MTGAI</title>
 <style>
 :root {
-  --bg: #0f1115; --panel: #171a21; --panel2: #1e222b; --line: #2a2f3a;
-  --text: #e7e9ee; --muted: #9aa3b2; --dim: #6b7383;
-  --accent: #7cc4ff; --good: #6fd08c; --warn: #ffbf5a; --bad: #ff7a7a;
+  --bg: #0b0d12; --panel: #141821; --panel2: #1b2029; --line: #262c38; --line2: #323a49;
+  --text: #e9ecf2; --muted: #9ba4b5; --dim: #687184;
+  --accent: #7cc4ff; --accent2: #a78bfa; --good: #6fd08c; --warn: #ffbf5a; --bad: #ff7a7a;
+  --shadow: 0 1px 0 rgba(255,255,255,.035) inset, 0 10px 30px -12px rgba(0,0,0,.55);
+  --radius: 14px;
   --W: #f3ecd2; --U: #6bb6ff; --B: #b9a6c9; --R: #ff8a6b; --G: #6fd08c; --C: #c9ccd3;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--text);
-  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-header { display: flex; gap: 12px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line);
-  background: var(--panel); position: sticky; top: 0; z-index: 2; flex-wrap: wrap; }
-header h1 { font-size: 16px; margin: 0 8px 0 0; letter-spacing: .3px; }
+  font: 15px/1.5 Inter, "Inter Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased; font-feature-settings: "cv11", "ss01"; }
+body { background: radial-gradient(1200px 500px at 15% -10%, rgba(124,196,255,.07), transparent 60%),
+  radial-gradient(900px 400px at 100% 0%, rgba(167,139,250,.06), transparent 60%), var(--bg); background-attachment: fixed; min-height: 100vh; }
+a { color: var(--accent); text-decoration: none; } a:hover { text-decoration: underline; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+::selection { background: rgba(124,196,255,.3); }
+* { scrollbar-width: thin; scrollbar-color: var(--line2) transparent; }
+header { display: flex; gap: 12px; align-items: center; padding: 10px 18px; border-bottom: 1px solid var(--line);
+  background: rgba(20,24,33,.82); backdrop-filter: blur(12px); position: sticky; top: 0; z-index: 2; flex-wrap: wrap; }
+header h1 { font-size: 17px; margin: 0 8px 0 0; letter-spacing: .02em; display: flex; align-items: center; gap: 8px; font-weight: 700; }
+header h1 .mark { width: 22px; height: 22px; flex: none; }
+header h1 .ai { background: linear-gradient(90deg, var(--accent), var(--accent2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--dim); display: inline-block; }
 .dot.live { background: var(--good); box-shadow: 0 0 8px var(--good); }
 .pill { padding: 2px 10px; border-radius: 999px; background: var(--panel2); color: var(--muted); font-size: 13px; }
 .spacer { flex: 1; }
-button, select { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px;
-  padding: 6px 12px; font: inherit; cursor: pointer; }
+button, select { background: var(--panel2); color: var(--text); border: 1px solid var(--line2); border-radius: 9px;
+  padding: 6px 13px; font: inherit; font-size: 14px; cursor: pointer; transition: border-color .15s, background .15s, transform .05s; }
 button:hover, select:hover { border-color: var(--accent); }
-button.primary { background: #1d3550; border-color: #2d5a85; }
+button:active { transform: translateY(1px); }
+button:disabled { opacity: .45; cursor: default; transform: none; border-color: var(--line); }
+button.primary { background: linear-gradient(180deg, #24476b, #1b3652); border-color: #3a6d9e; color: #f2f8ff; }
+button.primary:hover { background: linear-gradient(180deg, #2a5482, #1f3f60); }
 label.tog { display: flex; gap: 6px; align-items: center; color: var(--muted); cursor: pointer; }
 main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; padding: 16px; max-width: 1400px; margin: 0 auto; }
 @media (max-width: 900px) { main { grid-template-columns: 1fr; padding: 12px 16px; } }
-section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin-bottom: 16px; overflow-wrap: break-word; min-width: 0; }
-section h2 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); font-weight: 600; }
+section { background: linear-gradient(180deg, rgba(255,255,255,.018), transparent 40%), var(--panel); border: 1px solid var(--line);
+  border-radius: var(--radius); padding: 16px 18px; margin-bottom: 16px; overflow-wrap: break-word; min-width: 0; box-shadow: var(--shadow); }
+section h2 { margin: 0 0 12px; font-size: 12px; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); font-weight: 650; }
 #advice .label { color: var(--muted); font-size: 13px; display: flex; gap: 10px; align-items: center; }
 #advice .do { font-size: 26px; font-weight: 650; margin: 8px 0 10px; line-height: 1.25; }
 #advice .row { margin: 6px 0; }
@@ -42,6 +57,23 @@ section h2 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; lette
 @keyframes spin { to { transform: rotate(360deg); } }
 .notes div { padding: 3px 0; }
 .notes .hot { color: var(--warn); font-weight: 600; }
+.hero { background: linear-gradient(135deg, rgba(124,196,255,.10), rgba(111,208,140,.06) 60%, transparent), var(--panel); }
+.hero-row { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; justify-content: space-between; }
+.hero-t { font-size: 24px; font-weight: 650; letter-spacing: -.01em; }
+.hero-stats { display: flex; flex-wrap: wrap; gap: 22px; }
+.hero-stats .k, .tile .k { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.hero-stats .v { font-size: 18px; font-weight: 600; margin-top: 2px; }
+.homegrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+.homegrid.two { grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
+.homegrid > section { margin-bottom: 16px; }
+.big { font-size: 26px; font-weight: 650; letter-spacing: -.01em; }
+.big .sub { font-size: 14px; font-weight: 400; letter-spacing: 0; }
+.qrow { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.qrow:last-child { border-bottom: 0; } .qrow > .sub:last-child { white-space: nowrap; }
+.tips { margin: 6px 0 0; padding-left: 18px; } .tips li { margin: 5px 0; line-height: 1.45; }
+.notice { border-color: var(--accent); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.notice .nk { background: var(--accent); color: #0b1220; border-radius: 6px; padding: 2px 8px; font-size: 12px; font-weight: 650; }
+button.lnk { background: none; border: 0; color: var(--accent); padding: 0; margin-left: auto; cursor: pointer; }
 .pbgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin-top: 10px; }
 .pbcol { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
 .pbh { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
@@ -58,7 +90,7 @@ tr.best td:first-child { box-shadow: inset 3px 0 0 var(--good); }
 .cost { color: var(--muted); font-size: 13px; white-space: nowrap; }
 .sub { color: var(--muted); font-size: 13px; }
 .lifes { display: flex; gap: 16px; flex-wrap: wrap; }
-.life { flex: 1; min-width: 200px; background: var(--panel2); border-radius: 10px; padding: 10px 12px; }
+.life { flex: 1; min-width: 200px; background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
 .life .n { font-size: 30px; font-weight: 700; }
 .board { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 @media (max-width: 700px) { .board { grid-template-columns: 1fr; } }
@@ -95,22 +127,23 @@ body.mini #popout { display: none; }
 /* ?anon (screenshots): blur the wallet, records and win rates */
 body.anon #acct, body.anon #today > div:not(.sub), body.anon .priv:not(.tile), body.anon .tile.priv .v, body.anon .tile.priv .s,
 body.anon :is(#p-history, #p-decks, .pv) :is(td.num, td .bar, td > span.sub), body.anon #mtable td:nth-child(5), body.anon #mtable td:nth-child(6) { filter: blur(7px); }
-nav { display: flex; gap: 4px; padding: 0 16px; background: var(--panel); border-bottom: 1px solid var(--line);
+nav { display: flex; gap: 4px; padding: 8px 18px; background: rgba(20,24,33,.6); border-bottom: 1px solid var(--line);
   overflow-x: auto; }
-nav a { padding: 9px 14px; color: var(--muted); text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap; }
-nav a.on { color: var(--text); border-bottom-color: var(--accent); }
+nav a { padding: 7px 14px; color: var(--muted); text-decoration: none; border-radius: 9px; white-space: nowrap; transition: background .15s, color .15s; }
+nav a:hover { background: var(--panel2); color: var(--text); text-decoration: none; }
+nav a.on { color: var(--text); background: var(--panel2); box-shadow: inset 0 0 0 1px var(--line2), inset 0 -2px 0 var(--accent); }
 nav a .badge { font-size: 11px; background: #3a2a10; color: var(--warn); border-radius: 8px; padding: 0 6px; margin-left: 4px; }
 .page { display: none; } .page.on { display: block; }
 .wrap { padding: 16px; max-width: 1400px; margin: 0 auto; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
-.tile { background: var(--panel2); border-radius: 10px; padding: 10px 12px; }
+.tile { background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
 .tile .k { font-size: 12px; color: var(--muted); }
 .tile .v { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .tile .s { font-size: 12px; color: var(--dim); }
 .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
 .grid-deck { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 16px; }
 @media (max-width: 1000px) { .grid2, .grid-deck { grid-template-columns: 1fr; } }
-.ins { padding: 8px 10px; border-radius: 8px; background: var(--panel2); margin-bottom: 8px; border-left: 3px solid var(--accent); }
+.ins { padding: 9px 12px; border-radius: 10px; background: var(--panel2); margin-bottom: 8px; border-left: 3px solid var(--accent); }
 .ins.good { border-left-color: var(--good); } .ins.warn { border-left-color: var(--warn); }
 .ins b { display: block; }
 .won { color: var(--good); } .lost { color: var(--bad); }
@@ -137,7 +170,7 @@ svg text { fill: var(--muted); font-size: 11px; }
   border: 1px solid var(--line); border-radius: 7px; color: var(--text); overflow: hidden; }
 .cc img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 4.8% / 3.5%; display: block;
   transition: transform .15s; }
-.cc:hover img { transform: translateY(-3px); }
+.cc:hover img { transform: translateY(-4px); box-shadow: 0 10px 22px -8px rgba(0,0,0,.7); }
 .cc.tapped img { transform: rotate(90deg) scale(.72); }
 .cc .badge { position: absolute; top: 5px; right: 5px; background: rgba(0,0,0,.8); color: #fff; border-radius: 7px;
   padding: 0 7px; font-size: 13px; font-weight: 700; z-index: 1; }
@@ -197,13 +230,15 @@ svg text { fill: var(--muted); font-size: 11px; }
 .dl .row button { padding: 0 7px; line-height: 20px; border-radius: 6px; }
 .dl h4 { margin: 10px 0 4px; font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .6px; }
 textarea { width: 100%; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px; font: 13px/1.4 ui-monospace, monospace; }
-input[type=text], input[type=password] { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font: inherit; }
+input[type=text], input[type=password], input[type=search] { background: var(--panel2); color: var(--text); border: 1px solid var(--line2); border-radius: 9px; padding: 6px 10px; font: inherit; }
+input:focus, select:focus, textarea:focus { border-color: var(--accent); outline: none; }
+body.idle #advice.blank, body.idle #today { display: none; }
 </style>
 </head>
 <body>
 <header>
   <span class="dot" id="dot"></span>
-  <h1>MTGAI</h1>
+  <h1><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="mg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7cc4ff"/><stop offset="1" stop-color="#a78bfa"/></linearGradient></defs><path d="M12 2.5 20.5 7v10L12 21.5 3.5 17V7z" fill="none" stroke="url(#mg)" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 7.2l1.5 3.3 3.3 1.5-3.3 1.5L12 16.8l-1.5-3.3L7.2 12l3.3-1.5z" fill="url(#mg)"/></svg><span>MTG<span class="ai">AI</span></span></h1>
   <span class="pill" id="viewpill">idle</span>
   <span class="acct" id="acct"></span>
   <span class="sub" id="note"></span>
@@ -652,14 +687,31 @@ function archetypeBox(r) {
 function miniContext(st) {
   let h = "";
   if (st.sideboard) h += `<section><div class="mrow"><b>Sideboarding</b> for game ${esc(st.sideboard.next_game || "")}: see the advice above; the full list is in the full panel.</div></section>`;
-  if (st.view === "game" && st.game) h += miniGame(st.game);
-  else if (st.view === "draft" && st.draft) h += miniDraft(st.draft);
-  else if (!st.sealed) h += `<section><div class="empty">Waiting for a game or draft…</div></section>`;
+  const oldDraft = st.view === "draft" && st.draft && st.draft.complete && !(st.draft.done_at && Date.now() / 1000 - st.draft.done_at < 3 * 3600);
+  if (st.view === "game" && st.game && !st.game.over) h += miniGame(st.game);
+  else if (st.view === "draft" && st.draft && !oldDraft) h += miniDraft(st.draft);
+  else if (!st.sealed) {
+    if (st.view === "game" && st.game) h += `<section><div class="mrow"><b class="${(st.game.result || []).some((r) => /Game: you won/.test(r)) ? "won" : "lost"}">${esc((st.game.result || []).join(" · ") || "Game over")}</b></div></section>`;
+    h += miniHome(cache.home);
+    if (!cache.home || Date.now() - (cache.homeAt || 0) > 60000) setTimeout(async () => { await loadHome(); lastSig = ""; renderContext(); }, 0);
+  }
   if (st.sealed) {
     const r = S.reports[st.sealed.build_key] || st.sealed.build, d = r && r.build && r.build.deck;
     h += `<section><div class="mrow"><b>Sealed pool</b>${d ? ` · AI deck: ${esc(d.name)}` : r ? " · building the deck…" : ""}</div><div class="sub">The deck list is in the full panel.</div></section>`;
   }
   return h;
+}
+function miniHome(d) {
+  if (!d) return `<section><div class="empty">Waiting for a game or draft…</div></section>`;
+  const per = d.periodic || {}, dl = per.daily || {}, se = d.season || {};
+  const left = (dl.items || []).filter((i) => !i.done).length;
+  const q = ((d.quests || {}).quests || [])[0];
+  const tips = [];
+  for (const line of ((d.playbook || {}).playbook || "").split("\n")) if (/^\s*[-•*]/.test(line) && tips.length < 2) tips.push(line.replace(/^\s*[-•*]\s*/, ""));
+  return `<section id="minihome"><div class="mrow"><b>Between games</b> <span class="sub">· season ends in ${esc(se.ends_in || "?")}</span></div>
+    ${dl.items ? `<div class="mrow">${esc(left)} daily win rewards left <span class="sub">· ${resetIn(per.daily_reset_in)}</span></div>` : ""}
+    ${q ? `<div class="mrow">Quest: ${esc(q.text || q.title)} <span class="sub">${esc(q.progress)}/${esc(q.goal)}</span></div>` : ""}</section>
+    ${tips.length ? `<section><div class="sub">From your playbook</div><ul class="tips">${tips.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></section>` : ""}`;
 }
 function tokenPlan(list) {
   return (list || []).map((tp) => `<div class="pv" style="margin-bottom:14px"><h2>Best use of your ${esc(tp.count)} ${esc(tp.label)}${tp.count > 1 ? "s" : ""}</h2>
@@ -758,7 +810,67 @@ function renderSealed(se) {
     <div style="margin-top:6px">${nameChips(se.pool)}</div></section>`;
 }
 
-let lastSig = "";
+// ── home: the Live tab between games ─────────────────────────────────────
+async function loadHome() {
+  try { cache.home = await getJSON("/api/home"); cache.homeAt = Date.now(); } catch (e) { return; }
+  if ($("home")) { $("home").innerHTML = homeView(cache.home); bindHome(); }
+}
+function homeView(d) {
+  if (!d) return `<section class="hero"><div class="hero-t">Ready when you are</div><div class="sub">Loading your day…</div></section>`;
+  const r = d.rank || {}, se = d.season || {}, m = d.mastery || {}, per = d.periodic || {}, f = d.form || {};
+  const dl = (per.daily || {}), wk = (per.weekly || {});
+  const left = (x) => (x.items || []).filter((i) => !i.done).length;
+  const gold = (x) => (x.items || []).filter((i) => !i.done).reduce((a, i) => a + (i.gold || 0), 0);
+  const rk = (c, l) => c ? `${esc(c)} ${esc(l ?? "")}` : "—";
+  const n = d.notice;
+  let h = n && n.text ? `<section class="notice"><span class="nk">${n.kind === "set" ? "New set" : "Update"}</span> ${esc(n.text)} <button class="lnk" id="ndismiss">Dismiss</button></section>` : "";
+  h += `<section class="hero"><div class="hero-row">
+      <div><div class="hero-t">Ready when you are</div><div class="sub">Start a game or draft in Arena and this page switches to it.</div></div>
+      <div class="hero-stats">
+        <div><div class="k">Season ends</div><div class="v">${esc(se.ends_in || "—")}</div></div>
+        <div><div class="k">Constructed</div><div class="v">${rk(r.c_class, r.c_level)}</div></div>
+        <div><div class="k">Limited</div><div class="v">${rk(r.l_class, r.l_level)}</div></div>
+        ${m.level ? `<div><div class="k">Mastery ${esc(m.set || "")}</div><div class="v">Level ${esc(m.level)}</div></div>` : ""}
+      </div></div></section>`;
+  const tp = (d.token_plan || [])[0];
+  const q = ((d.quests || {}).quests || []);
+  h += `<div class="homegrid">
+    <section><h2>Free rewards left</h2>
+      ${dl.items ? `<div class="big">${esc(left(dl))}<span class="sub"> of ${esc(dl.total)} daily wins</span></div><div class="sub"><span class="gold">${num(gold(dl))} gold</span> still to earn · ${resetIn(per.daily_reset_in)}</div>` : '<div class="empty">Log in to Arena to load.</div>'}
+      ${wk.items ? `<div style="margin-top:8px"><b>${esc(left(wk))}</b> <span class="sub">of ${esc(wk.total)} weekly wins left · ${resetIn(per.weekly_reset_in)}</span></div>` : ""}
+      ${q.length ? `<div style="margin-top:8px">${q.map((x) => `<div class="qrow"><span>${esc(x.text || x.title)}</span><span class="sub">${esc(x.progress)}/${esc(x.goal)}</span></div><div class="bar"><div style="width:${Math.min(100, 100 * (x.progress || 0) / (x.goal || 1))}%"></div></div>`).join("")}</div>` : ""}
+    </section>
+    <section><h2>Your form</h2>
+      <div class="big priv">${f.last10 ? `${esc(f.last10.w)}-${esc(f.last10.l)}` : "—"}<span class="sub"> last 10</span></div>
+      <div class="sub priv">${f.total ? `${esc(f.total.wr)}% over ${esc(f.total.n)} matches` : ""}${f.streak && f.streak.n >= 2 ? ` · ${esc(f.streak.n)}-match ${f.streak.won ? "win" : "losing"} streak` : ""}</div>
+      ${d.best_deck ? `<div style="margin-top:8px" class="priv">${esc(d.best_deck.text)}</div>` : ""}
+      ${d.advice && d.advice.checked ? `<div class="sub priv" style="margin-top:6px">You follow ${Math.round(100 * d.advice.followed / d.advice.checked)}% of the advice${d.concessions && d.concessions.open ? ` · ${esc(d.concessions.open)} concession(s) weren't clearly lost` : ""}</div>` : ""}
+      <div class="sub" style="margin-top:8px"><a href="#history">History →</a></div>
+    </section>
+    ${tp ? `<section><h2>Your ${esc(tp.count)} ${esc(tp.label)}${tp.count > 1 ? "s" : ""}</h2><div class="big">${esc(tp.best)}<span class="sub"> · ${esc(tp.set || "")}</span></div>
+      <div class="sub">${esc((tp.options.find((o) => o.event === tp.best) || {}).ev_gems ?? "")} gems and ${esc((tp.options.find((o) => o.event === tp.best) || {}).ev_packs ?? "")} packs back on average at your win rate.</div>
+      <div class="sub" style="margin-top:8px"><a href="#economy">Gold &amp; rewards →</a></div></section>` : ""}
+  </div>`;
+  const pb = d.playbook || {};
+  const tips = [];
+  for (const line of (pb.playbook || "").split("\n")) if (/^\s*[-•*]/.test(line) && tips.length < 4) tips.push(line.replace(/^\s*[-•*]\s*/, ""));
+  h += `<div class="homegrid two">
+    <section><h2>From your playbook ${pb.version ? `<span class="sub">v${esc(pb.version)}</span>` : ""}</h2>
+      ${tips.length ? `<ul class="tips">${tips.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : '<div class="empty">Builds after a few reviewed games.</div>'}
+      <div class="sub" style="margin-top:6px">Learned from ${esc(pb.lessons || 0)} reviews${pb.pending ? ` · ${esc(pb.pending)} new since the last update` : ""} · <a href="#history">full playbook →</a></div></section>
+    <section><h2>Data</h2>
+      ${(d.meta || []).map((x) => `<div class="qrow"><span>${esc(x.format)} meta: ${esc(x.decks)} decks${x.top.length ? ` <span class="sub">· ${esc(x.top.join(", "))}</span>` : ""}</span><span class="sub">${ago(x.fetched)}</span></div>`).join("")}
+      ${(d.ratings || []).filter((x, i) => i === 0 || x.rated).map((x) => `<div class="qrow"><span>17lands ${esc(x.set)}: ${esc(x.rated)} of ${esc(x.cards)} cards rated</span><span class="sub">${num(x.games)} games</span></div>`).join("")}
+      <div class="sub" style="margin-top:6px">Kept fresh automatically; new sets are picked up within the hour. <a href="#settings">Data &amp; downloads →</a></div></section>
+  </div>`;
+  return h;
+}
+const resetIn = (x) => !x ? "" : x === "now" ? "resetting now" : "resets in " + esc(x);
+function bindHome() {
+  if ($("ndismiss")) $("ndismiss").onclick = async () => { await post("/api/notice", {}); cache.home = null; loadHome(); };
+}
+
+let lastSig = "", showDraft = false;
 function renderContext() {
   const st = S.state || {};
   const a = S.advice || {};
@@ -766,14 +878,28 @@ function renderContext() {
   if (sig === lastSig) return;
   lastSig = sig;
   $("viewpill").textContent = st.sideboard ? "sideboarding" : (st.view || "idle");
-  if (MINI) { $("context").innerHTML = miniContext(st); return; }
+  if (MINI) {
+    $("context").innerHTML = miniContext(st);
+    document.body.classList.toggle("idle", !!$("minihome"));
+    $("advice").classList.toggle("blank", !S.advice);
+    return;
+  }
   let h = "";
   if (st.sideboard) h += renderSideboard(st.sideboard);
-  if (st.view === "game" && st.game) h += renderGame(st.game);
+  const finished = st.view === "game" && st.game && st.game.over && !st.sideboard;
+  if (finished) h += `<section class="lastgame"><span class="${(st.game.result || []).some((r) => /Game: you won/.test(r)) ? "won" : "lost"}"><b>${esc((st.game.result || []).join(" · ") || "Game over")}</b></span> <span class="sub">${esc(st.game.event || "")} · turn ${esc(st.game.turn)}</span> <button class="lnk" id="showlast">Show the final board</button></section><div id="home">${homeView(cache.home)}</div>`;
+  else if (st.view === "game" && st.game) h += renderGame(st.game);
+  else if (st.view === "draft" && st.draft && st.draft.complete && !(st.draft.done_at && Date.now() / 1000 - st.draft.done_at < 3 * 3600) && !showDraft)
+    h += `<section class="lastgame"><b>Last draft:</b> ${esc(st.draft.event)} <span class="sub">· ${esc(st.draft.pool.length)} cards</span> <button class="lnk" id="showdraft">Show the draft and deck build</button></section><div id="home">${homeView(cache.home)}</div>`;
   else if (st.view === "draft" && st.draft) h += renderDraft(st.draft);
-  else if (!st.sealed) h += `<section><h2>Waiting</h2><div class="empty">No game or draft yet. Start one in Arena; this page updates by itself.</div></section>`;
+  else if (!st.sealed) h += `<div id="home">${homeView(cache.home)}</div>`;
   if (st.sealed) h += renderSealed(st.sealed);
   $("context").innerHTML = h;
+  document.body.classList.toggle("idle", !!$("home"));
+  $("advice").classList.toggle("blank", !S.advice);
+  if ($("home")) { bindHome(); if (!cache.home || Date.now() - (cache.homeAt || 0) > 60000) loadHome(); }
+  if ($("showdraft")) $("showdraft").onclick = () => { showDraft = true; lastSig = ""; renderContext(); };
+  if ($("showlast")) $("showlast").onclick = () => { $("home").outerHTML = renderGame(st.game); $("showlast").remove(); };
   $("screen").style.display = st.view === "draft" && st.draft && !st.draft.complete && st.draft.kind === "human pod" ? "" : "none";
   renderAccount();
 }
@@ -1807,6 +1933,8 @@ function connect() {
     }
     else if (m.kind === "data" && (m.data.areas || []).includes("meta")) { if (page === "meta") loadMeta(true); }
     else if (m.kind === "data") {
+      cache.homeAt = 0;
+      if ($("home")) setTimeout(loadHome, 1500);
       clearTimeout(dataTimer);  // refetch the open tab, at most every few seconds
       dataTimer = setTimeout(() => { if (page !== "live" && page !== "settings") load(page, true); }, 2500);
     }
