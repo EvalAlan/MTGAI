@@ -11,8 +11,17 @@ open; `systemctl --user stop mtgai-overlay` closes it. (It's a Wayland layer-she
 opens a normal small browser window instead.) The overlay shows with just the advice, the turn
 and life totals, your hand (castable in green, advised in gold), warnings like lethal, the opponent's likely deck,
 and your library odds. In drafts it shows the top-ranked cards of the pack. It updates live like the full panel;
-**full panel ↗** opens the rest. You can also open it directly at `http://127.0.0.1:47380/?mini` (as a normal window), or bind
-`python3 -m mtgai.overlay` (run from the MTGAI folder) to a keyboard shortcut to toggle the overlay. Edge, width,
+**full panel ↗** opens the rest. You can also open it directly at `http://127.0.0.1:47380/?mini` (as a normal window), or toggle the
+overlay with a keyboard shortcut bound to `mtgai overlay` (the launcher from [install](install.md); without it,
+`python3 -m mtgai overlay` in the MTGAI folder). In COSMIC: Settings → Keyboard → Custom shortcuts, or add to
+`~/.config/cosmic/com.system76.CosmicSettings.Shortcuts/v1/custom`:
+
+```ron
+{
+    (modifiers: [Super, Shift], key: "m"): Spawn("/home/you/.local/bin/mtgai overlay"),
+}
+```
+ Edge, width,
 monitor and opacity are set under `overlay` in the [configuration](configuration.md).
 
 <img src="images/mini-game.jpg" width="300" alt="Mini panel in a game"> <img src="images/mini-draft.jpg" width="300" alt="Mini panel in a draft">

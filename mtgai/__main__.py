@@ -4,6 +4,7 @@
   python3 -m mtgai --log FILE      follow a different log (e.g. a replay)
   python3 -m mtgai --provider none no AI calls (dry run)
   python3 -m mtgai state           print the current game/draft once and exit
+  python3 -m mtgai overlay         open the on-top mini panel, or hide/show it (bind this to a key)
 """
 from __future__ import annotations
 
@@ -22,7 +23,7 @@ from .logtail import iter_file, unwrap
 
 def main() -> None:
     ap = argparse.ArgumentParser(prog="mtgai", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", nargs="?", default="run", choices=["run", "state"])
+    ap.add_argument("cmd", nargs="?", default="run", choices=["run", "state", "overlay"])
     ap.add_argument("--log", help="Player.log to follow (default: auto-detect)")
     ap.add_argument("--config", help="config file (default ~/.config/mtgai/config.json)")
     ap.add_argument("--provider", choices=["codex", "claude", "agy", "none"], help="override the AI provider")
@@ -38,6 +39,12 @@ def main() -> None:
         cfg["provider"] = a.provider
     if a.port:
         cfg["port"] = a.port
+    if a.cmd == "overlay":
+        from .overlay import toggle
+        r = toggle(cfg)
+        if not r.get("ok"):
+            sys.exit(f"mtgai overlay: {r.get('error')}")
+        return
     app = App(cfg, Path(a.log) if a.log else None, cfg_path)
 
     if a.cmd == "state":

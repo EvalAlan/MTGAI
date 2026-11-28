@@ -52,7 +52,7 @@ DEFAULTS = {
     "read_memory": True,               # read the collection from Arena's memory (read-only)
     "db_path": None,                   # default ~/.local/share/mtgai/mtgai.db
     "screenshot_output": None,         # grim output Arena is on, e.g. "DP-2" (None = all outputs)
-    "overlay": {"edge": "right", "width": 420, "output": None, "opacity": 0.96},  # Pop out (None output = screenshot_output)
+    "overlay": {"edge": "right", "width": 420, "output": None, "opacity": 0.96},  # Pop out (None output = screenshot_output); see overlay.DEFAULTS
     "auto_screen_draft": True,
     "knowledge_dir": str(ROOT / "knowledge"),
     "timeout": 90,
@@ -468,52 +468,10 @@ class App:
             self.job_cv.notify()
         log.info("queued: %s", job.label)
 
-    OVERLAY_UNIT = "mtgai-overlay"
-
     def overlay(self) -> dict:
-        """Pop out: start the always-on-top mini panel, or hide/show it if it's already open. It runs in its own
-        systemd user unit (when available) so restarting or updating MTGAI leaves it open."""
-        o = {**DEFAULTS["overlay"], **(self.cfg.get("overlay") or {})}
-        out = o.get("output") or self.cfg.get("screenshot_output")
-        cmd = [sys.executable, "-m", "mtgai.overlay", "--edge", str(o["edge"]), "--width", str(int(o["width"])),
-               "--opacity", str(o["opacity"]), "--url", f"http://127.0.0.1:{self.cfg.get('port', 47380)}/?mini"]
-        if out:
-            cmd += ["--output", str(out)]
-        root = str(Path(__file__).resolve().parent.parent)
-        unit = self.OVERLAY_UNIT
-        run = lambda c, t=10: subprocess.run(c, capture_output=True, text=True, timeout=t)
-        try:
-            if shutil.which("systemd-run") and shutil.which("systemctl"):
-                if run(["systemctl", "--user", "is-active", "--quiet", unit]).returncode == 0:
-                    # Running: a second launch hands "activate" to it over D-Bus (it hides/shows itself) and exits.
-                    r = run(cmd, 15)
-                    return {"ok": True, "toggled": True} if r.returncode == 0 else \
-                        {"ok": False, "error": " ".join((r.stderr or r.stdout).strip().splitlines()[-1:]) or f"exit {r.returncode}"}
-                run(["systemctl", "--user", "reset-failed", unit])
-                r = run(["systemd-run", "--user", "--quiet", "--collect", f"--unit={unit}",
-                         f"--working-directory={root}", "--description=MTGAI mini panel overlay", *cmd])
-                if r.returncode != 0:
-                    return {"ok": False, "error": (r.stderr or "systemd-run failed").strip()}
-                time.sleep(2.5)
-                if run(["systemctl", "--user", "is-active", "--quiet", unit]).returncode == 0:
-                    return {"ok": True, "opened": True}
-                j = run(["journalctl", "--user", "-u", unit, "-n", "20", "--no-pager", "-o", "cat"]).stdout
-                tail = [ln for ln in j.splitlines() if ln.strip() and "Vulkan" not in ln][-3:]
-                return {"ok": False, "error": " ".join(tail) or "the overlay exited"}
-            # No systemd: a plain child process (closes when MTGAI restarts).
-            logf = STATE / "overlay.log"
-            with open(logf, "w") as fh:
-                p = subprocess.Popen(cmd, cwd=root, stdout=fh, stderr=fh, stdin=subprocess.DEVNULL, start_new_session=True)
-            try:
-                code = p.wait(timeout=2.5)
-            except subprocess.TimeoutExpired:
-                return {"ok": True, "opened": True}
-            if code == 0:
-                return {"ok": True, "toggled": True}
-            tail = [ln for ln in logf.read_text(errors="replace").splitlines() if ln.strip() and "Vulkan" not in ln][-3:]
-            return {"ok": False, "error": " ".join(tail) or f"exit {code}"}
-        except (OSError, subprocess.SubprocessError) as e:
-            return {"ok": False, "error": str(e)}
+        """Pop out: open the always-on-top mini panel, or hide/show it if it's open."""
+        from .overlay import toggle
+        return toggle(self.cfg)
 
     def ask_again(self) -> None:
         """Panel button: advise on whatever is on screen now, even if already advised."""

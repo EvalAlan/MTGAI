@@ -30,6 +30,7 @@ Options:
 | `--config FILE` | Use another config file. |
 | `-v` | Debug logging. |
 | `state` | `python3 -m mtgai state` prints the current game/draft once and exits. |
+| `overlay` | `python3 -m mtgai overlay` opens the on-top mini panel, or hides/shows it; bind it to a key. |
 
 Start MTGAI before or after Arena; it follows `Player.log` and survives Arena restarts.
 

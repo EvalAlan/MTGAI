@@ -10,10 +10,57 @@ from __future__ import annotations
 
 import argparse
 import os
+import shutil
+import subprocess
 import sys
+import time
+from pathlib import Path
 
 LIB = "/usr/lib/libgtk4-layer-shell.so"
 APP_ID = "io.github.evalalan.MTGAI.Overlay"
+UNIT = "mtgai-overlay"
+DEFAULTS = {"edge": "right", "width": 420, "output": None, "opacity": 0.96}
+
+
+def toggle(cfg: dict) -> dict:
+    """Open the overlay, or hide/show it if it's already open (Pop out and `mtgai overlay` both call this).
+    It runs in its own systemd user unit when available, so restarting or updating MTGAI leaves it open."""
+    o = {**DEFAULTS, **(cfg.get("overlay") or {})}
+    out = o.get("output") or cfg.get("screenshot_output")
+    cmd = [sys.executable, "-m", "mtgai.overlay", "--edge", str(o["edge"]), "--width", str(int(o["width"])),
+           "--opacity", str(o["opacity"]), "--url", f"http://127.0.0.1:{cfg.get('port', 47380)}/?mini"]
+    if out:
+        cmd += ["--output", str(out)]
+    root = str(Path(__file__).resolve().parent.parent)
+    run = lambda c, t=10: subprocess.run(c, capture_output=True, text=True, timeout=t, cwd=root)
+    last = lambda s: " ".join([ln for ln in (s or "").splitlines() if ln.strip() and "Vulkan" not in ln][-3:])
+    try:
+        if shutil.which("systemd-run") and shutil.which("systemctl"):
+            if run(["systemctl", "--user", "is-active", "--quiet", UNIT]).returncode == 0:
+                # Running: a second launch hands "activate" to it over D-Bus (it hides/shows itself) and exits.
+                r = run(cmd, 15)
+                return {"ok": True, "toggled": True} if r.returncode == 0 else \
+                    {"ok": False, "error": last(r.stderr or r.stdout) or f"exit {r.returncode}"}
+            run(["systemctl", "--user", "reset-failed", UNIT])
+            r = run(["systemd-run", "--user", "--quiet", "--collect", f"--unit={UNIT}",
+                     f"--working-directory={root}", "--description=MTGAI mini panel overlay", *cmd])
+            if r.returncode != 0:
+                return {"ok": False, "error": last(r.stderr) or "systemd-run failed"}
+            time.sleep(2.5)
+            if run(["systemctl", "--user", "is-active", "--quiet", UNIT]).returncode == 0:
+                return {"ok": True, "opened": True}
+            j = run(["journalctl", "--user", "-u", UNIT, "-n", "20", "--no-pager", "-o", "cat"]).stdout
+            return {"ok": False, "error": last(j) or "the overlay exited"}
+        # No systemd: a plain detached process.
+        p = subprocess.Popen(cmd, cwd=root, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                             stdin=subprocess.DEVNULL, start_new_session=True, text=True)
+        try:
+            code = p.wait(timeout=2.5)
+        except subprocess.TimeoutExpired:
+            return {"ok": True, "opened": True}
+        return {"ok": True, "toggled": True} if code == 0 else {"ok": False, "error": last(p.stderr.read()) or f"exit {code}"}
+    except (OSError, subprocess.SubprocessError) as e:
+        return {"ok": False, "error": str(e)}
 
 
 def _preload() -> None:
