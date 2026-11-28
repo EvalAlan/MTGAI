@@ -12,6 +12,9 @@ bodies are JSON.
 | GET | `/events` | Server-Sent Events. Message kinds: `full` (everything, on connect), `state` (game/draft snapshot), `status`, `advice` (current answer and recent history), `report` (a report changed), `data` (the database changed; `areas` says which). |
 | GET | `/api/state` | Status, state, advice, history and reports in one object. |
 | POST | `/api/ask` | Ask about the current spot now. |
+| GET | `/api/home` | The home screen: season, rank, mastery, rewards and quests left, token plan, form, best deck, advice-follow rate, concessions, playbook, meta and ratings freshness, `notice` (new set or card-database update). |
+| POST | `/api/notice` | Dismiss the current notice. |
+| POST | `/api/playbook` | `{"action": "update"}` rewrites the playbook from new lessons now; `{"action": "reset"}` forgets it (lessons are kept). |
 | GET | `/api/downloads` | Data & downloads status: current job and queue, per-format meta status, auto-updated formats, ratings per set, image cache, collection read. |
 | POST | `/api/downloads` | `{"jobs": ["meta:Historic", "ratings:TRK", "images:owned" \| "images:meta" \| "images:decks" \| "images:new", "collection"]}` queues downloads; `{"stop": true}` stops the current one and clears the queue. Progress arrives as `downloads` events. |
 | POST | `/api/auto_update` | `{"meta": ["Standard", ...]}` (formats kept fresh daily) and/or `{"new_card_images": true}`. |
@@ -28,7 +31,7 @@ bodies are JSON.
 
 | Method | Path | Returns |
 | --- | --- | --- |
-| GET | `/api/history` | Summary, insights, drafts, saved draft replays, rank history for the season (`ranks`), the last 300 matches. |
+| GET | `/api/history` | Summary, insights, drafts, saved draft replays, rank history for the season (`ranks`), the last 300 matches, `advice_tracking` (follow rates and record by follow band), `concessions` (by how lost the game was), `learning` (the playbook and recent lessons). |
 | GET | `/api/drafts` | Saved drafts: key, event, start, picks, record, review status. |
 | GET | `/api/draft?key=` | One draft, pick by pick: pack ranked by score, your pick and its rank, the AI advice; summary, record, deck played, review report. |
 | GET | `/api/decks` | Your Arena decks. |

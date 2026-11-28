@@ -12,6 +12,11 @@ second monitor) at **http://127.0.0.1:47380/** with:
 - **Gold & rewards**: what's left to earn today, event value at your win rate, and a spending plan.
 - **Your collection** and set mastery, read from the running game (read-only).
 - **Card images everywhere**, with hover previews and a card inspector.
+- **It learns from you**: every game and draft review adds a lesson, and MTGAI condenses them into a personal
+  **playbook** that goes into every later piece of advice. It also tracks how often you follow the advice and
+  how those games went, and how lost each game was when you conceded.
+- **It keeps itself current**: meta decks refresh daily, and a new Arena set is picked up within the hour
+  (its 17lands ratings, fresh meta decks, a notice in the panel).
 
 It only reads: Arena's log file, Arena's local card database, and (optionally) Arena's memory. It never
 clicks, types or changes anything in the game.
@@ -51,14 +56,14 @@ troubleshooting.
 
 | Tab | What you get |
 | --- | --- |
-| **Live** | The current game (life, board, hand, stack, decision) or draft pick as card images, with castable cards in green and the card the AI suggests in gold. Advice in four lines: **DO / WHY / WATCH / NEXT**. Also a deck tracker with draw odds, the opponent's meta archetype from the cards they show, opponent card predictions, mulligan land odds, Bo3 sideboarding, AI-built 40-card decks from your draft or Sealed pool, post-game reviews, and what's left to earn today. |
-| **History** | Your record overall, last 10, on the play vs on the draw, after a mulligan, short vs long games; by deck, event and opponent colors; daily chart; rank through the season; insights; drafts with pick-by-pick replays and an AI draft review; searchable match list. |
+| **Live** | Between games, a home screen: season countdown and ranks, rewards and quests left, what to spend tokens on, your form, your playbook and how fresh the data is. In a game or draft: the current game (life, board, hand, stack, decision) or draft pick as card images, with castable cards in green and the card the AI suggests in gold. Advice in four lines: **DO / WHY / WATCH / NEXT**. Also a deck tracker with draw odds, the opponent's meta archetype from the cards they show, opponent card predictions, mulligan land odds, Bo3 sideboarding, AI-built 40-card decks from your draft or Sealed pool, post-game reviews, and what's left to earn today. |
+| **History** | Your playbook (what MTGAI has learned about your play), advice tracking (how often you follow each kind of advice, and your record when you do), your concessions by how lost the game was, your record overall, last 10, on the play vs on the draw, after a mulligan, short vs long games; by deck, event and opponent colors; daily chart; rank through the season; insights; drafts with pick-by-pick replays and an AI draft review; searchable match list. |
 | **Decks** | Each Arena deck with record, play/draw split, curve and land-drop odds, per-card win rate (games you drew it vs didn't), matchups, cards you face most, missing cards and legality. AI deck review with every suggested card checked against your collection. |
 | **Deck builder** | Search all Arena cards by text, colors, type, mana value, rarity, set, format and ownership. Live curve, land-count advice and land-drop odds, legality, copy limits, Brawl color identity, and wildcards needed vs owned. Save, import Arena lists, export to Arena, Brawl commanders, AI review, and **✨ AI build**: the best deck from your collection for the colors, strategy, curve and card types you pick, plus upgrades priced in wildcards (in Brawl, around a commander you pick). |
 | **Meta decks** | Top archetypes per format (Standard, Historic, Explorer, Alchemy, Timeless, Brawl, Historic Brawl) with meta share, how much you own, wildcards needed by rarity, "craftable now", and your record against each. Open any list in the builder. |
 | **Gold & rewards** | Gold, gems, wildcards, vault, packs, tokens, set mastery, a 7-day gold chart, daily/weekly win rewards and quests left, event expected value at your own win rate, your event history, and an AI spending plan. |
 | **Collection** | Set completion by rarity, wildcards needed for your decks, which set's packs are most likely to give you cards you need, and a card browser. |
-| **Settings** | Turn each automatic AI trigger on or off. |
+| **Settings** | Turn each automatic AI trigger on or off; download and refresh meta decks, 17lands ratings, card images and your collection; optional 17lands upload. |
 
 **Pop out** opens a narrow **mini panel** as an overlay that stays on top of Arena, even fullscreen: the advice, life totals, your hand, the
 opponent's likely deck and your library odds, nothing else. In drafts it shows the top of the pack and the AI's pick.
@@ -77,6 +82,7 @@ Full guide: **[docs/features.md](docs/features.md)**.
 
 | | |
 | --- | --- |
+| ![Home: season, ranks, rewards left, token advice, your form, playbook highlights and data freshness](docs/images/home.jpg) | ![Your playbook: what MTGAI learned from your game and draft reviews, added to every piece of advice](docs/images/playbook.jpg) |
 | ![Meta decks: top archetypes with meta share, cards owned and wildcards needed, for Standard through Historic Brawl](docs/images/meta.jpg) | ![A meta deck in detail, missing copies dimmed](docs/images/meta-detail.jpg) |
 | **Meta decks**: archetypes priced in your wildcards | **Meta deck detail**: what you're missing |
 | ![Deck builder: card search with copies owned, deck stats, curve, land-count advice and the wildcards to craft it](docs/images/builder.jpg) | ![Decks: record, play/draw split and the visual decklist](docs/images/decks.jpg) |

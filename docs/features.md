@@ -234,6 +234,40 @@ Unsaved work is kept in the browser, so it survives a reload.
   costs, **Open in deck builder** and **Copy for Arena import**.
 - **Ask AI which deck to build**: weighs the meta, your collection, wildcards and results.
 
+### Home screen (Live tab, between games)
+
+When no game or draft is running, or the last one has finished, the Live tab shows your day:
+
+- the season countdown and your Constructed, Limited and mastery levels;
+- daily and weekly win rewards and quests left;
+- the best event for your entry tokens;
+- your recent form;
+- the top of your playbook;
+- how fresh the meta decks and 17lands ratings are;
+- a notice when Arena adds a new set.
+
+A finished draft keeps showing its deck build for three hours. After that the home screen takes over, with a link back to the draft. The mini panel has a compact version.
+
+### Your playbook: learning from your games (History tab)
+
+Every post-game review and draft review saves its lesson. After every 5 new lessons, the AI rewrites a short personal playbook, with up to 5 points each for playing, drafting and your decks. It works from:
+
+- the new lessons;
+- the old playbook;
+- your advice-tracking numbers;
+- your concession breakdown;
+- your record insights.
+
+The playbook is added to every later prompt: game advice, picks, deck builds and reviews. That way the advice adapts to your habits and to the decks that keep beating you. You can read it, update it now, or start over (your lessons are kept). On first run it's seeded from your earlier reviews.
+
+### New sets
+
+Every hour MTGAI checks Arena's card database. If Arena patched it, MTGAI reloads, unless you're in a game or draft. When a new set appears, MTGAI:
+
+- downloads its 17lands ratings, which fill in daily as people draft it;
+- refreshes the meta decks you keep updated;
+- shows a notice on the home screen.
+
 ### Advice tracking (History tab)
 
 After each game, MTGAI compares every in-game recommendation it can check with what you actually did. It checks:
