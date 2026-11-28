@@ -77,11 +77,11 @@ Full guide: **[docs/features.md](docs/features.md)**.
 
 | | |
 | --- | --- |
-| ![Meta decks: top archetypes with meta share, cards owned and wildcards needed](docs/images/meta.jpg) | ![A meta deck in detail, missing copies dimmed](docs/images/meta-detail.jpg) |
+| ![Meta decks: top archetypes with meta share, cards owned and wildcards needed, for Standard through Historic Brawl](docs/images/meta.jpg) | ![A meta deck in detail, missing copies dimmed](docs/images/meta-detail.jpg) |
 | **Meta decks**: archetypes priced in your wildcards | **Meta deck detail**: what you're missing |
-| ![Deck builder: card search with copies owned, deck list with curve and crafting cost](docs/images/builder.jpg) | ![Decks: record, play/draw split and the visual decklist](docs/images/decks.jpg) |
+| ![Deck builder: card search with copies owned, deck stats, curve, land-count advice and the wildcards to craft it](docs/images/builder.jpg) | ![Decks: record, play/draw split and the visual decklist](docs/images/decks.jpg) |
 | **Deck builder** | **Decks** |
-| ![Gold and rewards: wallet, mastery, free rewards, quests, tips and event value](docs/images/economy.jpg) | ![History: record, play/draw, mulligans, daily chart and insights](docs/images/history.jpg) |
+| ![Gold and rewards: wallet, mastery, free rewards, quests, tips and event value](docs/images/economy.jpg) | ![History: record, play/draw, mulligans, daily chart and the season rank chart](docs/images/history.jpg) |
 | **Gold & rewards** | **History** |
 | ![Draft pick: the pack ranked by 17lands win rate and color fit, with the AI's pick in gold](docs/images/draft.jpg) | ![After the draft: the AI-built 40-card deck from your pool, with curve and sideboard](docs/images/draft-deck.jpg) |
 | **Draft pick**: ranked pack and AI pick | **Draft deck**: 40 cards built from your pool |
