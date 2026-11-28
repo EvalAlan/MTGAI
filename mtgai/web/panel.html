@@ -1642,7 +1642,8 @@ function renderDownloads() {
       <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px">
         <div>${btn("images:decks", "Your decks' cards")}${note("images:decks")}</div>
         <div>${btn("images:meta", "Cards in the meta decks")}${note("images:meta")}</div>
-        <div>${btn("images:owned", "Every card you own")} <span class="sub">thousands of cards: about 85 KB each and 10+ minutes the first time</span>${note("images:owned")}</div></div>
+        <div>${btn("images:owned", "Every card you own")} <span class="sub">thousands of cards: about 85 KB each and 10+ minutes the first time</span>${note("images:owned")}</div>
+        <label class="tog"><input type="checkbox" id="autonewimg" ${v.auto_new_images ? "checked" : ""}> Download pictures of new cards automatically (packs, crafts, drafts)</label></div>
       <h2 style="margin-top:14px">Collection</h2>
       <div>${v.collection.cards ? esc(v.collection.cards) + " cards" : "not read yet"} · read ${v.collection.read_at ? when(v.collection.read_at + (v.collection.read_at.endsWith("Z") ? "" : "Z")) : "never"}</div>
       <div class="sub">${esc(v.collection.note || "")}</div>
@@ -1658,6 +1659,7 @@ document.addEventListener("click", async (e) => {
   loadDownloads();
 });
 document.addEventListener("change", (e) => {
+  if (e.target.id === "autonewimg") return post("/api/auto_update", { new_card_images: e.target.checked });
   const c = e.target.closest("[data-auto]");
   if (!c) return;
   post("/api/auto_update", { meta: [...document.querySelectorAll("[data-auto]:checked")].map((x) => x.dataset.auto) });

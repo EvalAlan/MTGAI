@@ -54,7 +54,7 @@ DEFAULTS = {
     "db_path": None,                   # default ~/.local/share/mtgai/mtgai.db
     "screenshot_output": None,         # grim output Arena is on, e.g. "DP-2" (None = all outputs)
     "overlay": {"edge": "right", "width": 420, "output": None, "opacity": 0.96},  # Pop out (None output = screenshot_output); see overlay.DEFAULTS
-    "auto_update": {"meta": ["Standard"]},  # meta formats kept fresh daily in the background (Settings)
+    "auto_update": {"meta": ["Standard"], "new_card_images": True},  # Settings → Data & downloads
     "auto_screen_draft": True,
     "knowledge_dir": str(ROOT / "knowledge"),
     "timeout": 90,
@@ -471,9 +471,13 @@ class App:
             self.job_cv.notify()
         log.info("queued: %s", job.label)
 
-    def set_auto_update(self, meta: list) -> None:
+    def set_auto_update(self, meta: list | None = None, new_card_images: bool | None = None) -> None:
         from .meta import FORMATS
-        self.cfg.setdefault("auto_update", {})["meta"] = [f for f in FORMATS if f in (meta or [])]
+        au = self.cfg.setdefault("auto_update", {})
+        if meta is not None:
+            au["meta"] = [f for f in FORMATS if f in meta]
+        if new_card_images is not None:
+            au["new_card_images"] = bool(new_card_images)
         save_config(self.cfg, self.config_path)
 
     def overlay(self) -> dict:
@@ -1051,7 +1055,12 @@ class App:
             raise RuntimeError("Arena isn't running")
         c = memreader.read_collection(pid)
         cards = {str(k): v for k, v in c["cards"].items()}
-        if cards != (self.store.get("collection") or {}).get("cards"):
+        before = (self.store.get("collection") or {}).get("cards")
+        if before:  # new cards since the last read (packs, crafts, drafts): fetch their pictures
+            fresh = {self.db.card(int(g))["name"] for g, n in cards.items() if n and not before.get(g)}
+            if fresh:
+                self.downloads.new_cards(sorted(fresh))
+        if cards != before:
             self.store.put("collection", {"ts": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime()), "cards": cards})
             self.recorder.changed.add("collection")
         self.coll.mem_checked = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime())

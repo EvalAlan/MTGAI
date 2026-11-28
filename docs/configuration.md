@@ -21,7 +21,7 @@ provider, auto advice or triggers in the panel writes it. Any key you leave out 
   "scry_import": true,
   "screenshot_output": null,
   "overlay": {"edge": "right", "width": 420, "output": null, "opacity": 0.96},
-  "auto_update": {"meta": ["Standard"]},
+  "auto_update": {"meta": ["Standard"], "new_card_images": true},
   "auto_screen_draft": true,
   "db_path": null,
   "timeout": 90
@@ -40,7 +40,7 @@ provider, auto advice or triggers in the panel writes it. Any key you leave out 
 | `read_memory` | `true` | Read the collection and set mastery from Arena's memory while it runs. |
 | `scry_import` | `true` | Import history from Scry 2's archive at startup if it's installed. |
 | `screenshot_output` | `null` | `grim` output name of the monitor Arena is on (e.g. `"DP-2"`). `null` = capture all outputs. |
-| `auto_update` | `{"meta": ["Standard"]}` | Meta formats updated daily in the background (set in Settings → Data & downloads). |
+| `auto_update` | `{"meta": ["Standard"], "new_card_images": true}` | Meta formats updated daily in the background, and whether new cards in your collection get their pictures fetched automatically (both set in Settings → Data & downloads). |
 | `overlay` | right, 420 px | The **Pop out** overlay: `edge` (`right`/`left`), `width` in pixels, `output` (monitor; `null` = `screenshot_output`), `opacity` (0.3–1). |
 | `auto_screen_draft` | `true` | In human drafts, screenshot automatically when a new pick starts. |
 | `db_path` | `null` | History database path. `null` = `~/.local/share/mtgai/mtgai.db`. |

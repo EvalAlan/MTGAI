@@ -253,7 +253,10 @@ Unsaved work is kept in the browser, so it survives a reload.
   - **Meta decks** per format: when each was last updated, **Update**, and **Keep fresh daily** (ticked formats
     update in the background once a day). If a source has no recent decks for a format, the reason is shown.
   - **17lands draft ratings**: the newest Standard sets and every cached set, with when they were downloaded.
-  - **Card images**: pre-download pictures for your decks' cards, the meta decks' cards, or every card you own.
+  - **Card images**: pre-download pictures for your decks' cards, the meta decks' cards, or every card you own
+    (about 3-4 cards a second; the first full run of a large collection takes 15-20 minutes). With **Download
+    pictures of new cards automatically** on (the default), cards that enter your collection (packs, crafts,
+    drafts) get their pictures fetched after the next collection read.
   - **Collection**: read it from Arena now instead of waiting for the 5-minute read.
 
 ## Card inspector

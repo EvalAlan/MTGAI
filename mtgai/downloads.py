@@ -9,6 +9,7 @@ import logging
 import re
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from collections import deque
 
 from .meta import FORMATS
@@ -26,6 +27,7 @@ class Downloads:
         self.last: dict[str, dict] = {}       # job -> {at, ok, note}
         self._cv = threading.Condition()
         self.cancel = threading.Event()
+        self.new_ids: set[int] = set()        # pictures to fetch for cards that just entered the collection
 
     # ── queue ────────────────────────────────────────────────────────────────
     def submit(self, jobs: list[str]) -> list[str]:
@@ -44,7 +46,7 @@ class Downloads:
     def _valid(j: str) -> bool:
         kind, _, arg = j.partition(":")
         return (kind == "meta" and arg in FORMATS) or (kind == "ratings" and arg.isalnum() and len(arg) <= 5) or \
-            j in ("images:owned", "images:meta", "images:decks", "collection")
+            j in ("images:owned", "images:meta", "images:decks", "images:new", "collection")
 
     def stop_current(self) -> None:
         with self._cv:
@@ -83,6 +85,17 @@ class Downloads:
                     self.submit([f"meta:{fmt}"])
             self.app.stop.wait(3600)
 
+    def new_cards(self, names: list[str]) -> None:
+        """Cards that just entered the collection: queue their pictures (the printing the panel shows)."""
+        if not (self.app.cfg.get("auto_update") or {}).get("new_card_images", True):
+            return
+        for n in names:
+            e = self.app.lib.by_name(n)
+            if e and not (self.app.images.dir / f"{e['id']}_0.jpg").is_file():
+                self.new_ids.add(int(e["id"]))
+        if self.new_ids:
+            self.submit(["images:new"])
+
     def auto_formats(self) -> list[str]:
         cfg = self.app.cfg.get("auto_update") or {}
         return [f for f in cfg.get("meta", []) if f in FORMATS]
@@ -93,6 +106,7 @@ class Downloads:
         kind, _, arg = job.partition(":")
         return {"meta": f"{arg} meta decks", "ratings": f"17lands {arg} ratings", "collection": "collection from Arena",
                 "images": {"owned": "images of cards you own", "meta": "images of meta deck cards",
+                           "new": "images of your new cards",
                            "decks": "images of your decks' cards"}.get(arg, "images")}[kind]
 
     def run(self, job: str) -> str:
@@ -126,7 +140,9 @@ class Downloads:
     def _image_ids(self, which: str) -> list[int]:
         lib, app = self.app.lib, self.app
         ids: list[int] = []
-        if which == "owned":
+        if which == "new":
+            ids, self.new_ids = list(self.new_ids), set()
+        elif which == "owned":
             app.coll.refresh()
             ids = [e["id"] for e in lib.index() if app.coll.available and app.coll.owned(e["name"])]
         elif which == "meta":
@@ -151,20 +167,29 @@ class Downloads:
         img = self.app.images
         todo = [g for g in ids if not (img.dir / f"{g}_0.jpg").is_file()]
         self.current.update(total=len(todo), done=0)
-        got = 0
-        for i, g in enumerate(todo):
+        got, done, lock = 0, 0, threading.Lock()
+
+        def one(g: int) -> None:
+            nonlocal got, done
             if self.cancel.is_set() or self.app.stop.is_set():
-                break
+                return
+            ok = False
             try:
-                if img.path(g):
-                    got += 1
+                if img.path(g):  # the Scryfall lookup inside is serialized and spaced 110 ms apart
+                    ok = True
                     for face in range(1, img.faces(g)):
                         img.path(g, face)
             except Exception:
                 pass
-            self.current["done"] = i + 1
-            if i % 10 == 0:
-                self.publish()
+            with lock:
+                got += ok
+                done += 1
+                self.current["done"] = done
+                if done % 10 == 0:
+                    self.publish()
+        # Overlap the image downloads (cards.scryfall.io) while lookups stay one at a time.
+        with ThreadPoolExecutor(max_workers=4, thread_name_prefix="img") as ex:
+            list(ex.map(one, todo))
         img.save()
         stopped = " (stopped)" if self.cancel.is_set() else ""
         return f"{got} new of {len(ids)} cards ({len(ids) - len(todo)} were already cached){stopped}"
@@ -192,6 +217,7 @@ class Downloads:
         coll = app.store.get("collection") or {}
         return {"current": self.current, "queue": list(self.queue), "last": self.last,
                 "auto_meta": self.auto_formats(), "meta": fmts, "ratings": sets,
+                "auto_new_images": (app.cfg.get("auto_update") or {}).get("new_card_images", True),
                 "images": {"cards": len(files), "mb": round(size / 1e6)},
                 "collection": {"read_at": coll.get("ts"), "cards": len(coll.get("cards") or {}),
                                "source": app.coll.source, "note": app.coll_note, "memory": app.cfg.get("read_memory", True)}}

@@ -13,8 +13,8 @@ bodies are JSON.
 | GET | `/api/state` | Status, state, advice, history and reports in one object. |
 | POST | `/api/ask` | Ask about the current spot now. |
 | GET | `/api/downloads` | Data & downloads status: current job and queue, per-format meta status, auto-updated formats, ratings per set, image cache, collection read. |
-| POST | `/api/downloads` | `{"jobs": ["meta:Historic", "ratings:TRK", "images:owned" \| "images:meta" \| "images:decks", "collection"]}` queues downloads; `{"stop": true}` stops the current one and clears the queue. Progress arrives as `downloads` events. |
-| POST | `/api/auto_update` | `{"meta": ["Standard", ...]}`: the meta formats kept fresh daily. |
+| POST | `/api/downloads` | `{"jobs": ["meta:Historic", "ratings:TRK", "images:owned" \| "images:meta" \| "images:decks" \| "images:new", "collection"]}` queues downloads; `{"stop": true}` stops the current one and clears the queue. Progress arrives as `downloads` events. |
+| POST | `/api/auto_update` | `{"meta": ["Standard", ...]}` (formats kept fresh daily) and/or `{"new_card_images": true}`. |
 | POST | `/api/overlay` | Start the on-top mini panel overlay, or hide/show it if it's running. Returns `{"ok", "opened"\|"toggled", "error"}`. |
 | POST | `/api/screen` | Screenshot Arena and read the draft pack. |
 | POST | `/api/provider` | `{"provider": "codex" \| "claude" \| "agy" \| "none"}` |
