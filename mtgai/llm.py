@@ -209,6 +209,10 @@ class Antigravity:
             except ValueError:
                 d = {}
             if d.get("status") == "SUCCESS" and d.get("response"):
+                u = d.get("usage") or {}
+                if u:
+                    _usage.value = {"input": u.get("input_tokens"), "cached": u.get("cache_read_tokens"),
+                                    "output": (u.get("output_tokens") or 0) + (u.get("thinking_tokens") or 0)}
                 return d["response"].strip()
             raise LLMError(_friendly(d.get("error") or stderr.strip()[-300:] or stdout.strip()[-300:]
                                      or f"agy exited {rc}"))
