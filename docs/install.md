@@ -84,10 +84,11 @@ The database schema is created and extended automatically.
 
 ```sh
 systemctl --user disable --now mtgai
-systemctl --user stop mtgai-overlay 2>/dev/null   # the Pop out overlay, if open
+systemctl --user stop mtgai-overlay mtgai-17lands 2>/dev/null   # the Pop out overlay and the 17lands uploader, if running
 rm ~/.config/systemd/user/mtgai.service ~/.local/bin/mtgai
 rm -rf ~/.local/share/mtgai ~/.local/state/mtgai ~/.cache/mtgai ~/.config/mtgai   # your data, if you want it gone
 rm -rf ~/.cache/mtga-draft                                                        # 17lands ratings cache
+rm -f ~/.mtga_follower.ini                                                        # 17lands client token, if you shared games
 ```
 
 ## Troubleshooting

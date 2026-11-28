@@ -89,8 +89,8 @@ Full guide: **[docs/features.md](docs/features.md)**.
 | **✨ AI build**: a deck from your collection, plus upgrades | **Collection** |
 | ![Draft replay: each pick with the pack ranked, your pick and the AI's advice, plus an AI review of the draft](docs/images/draft-replay.jpg) | ![Card inspector: rules text, copies owned, win rates and legality](docs/images/inspector.jpg) |
 | **Draft replay** and AI draft review | **Card inspector** |
-| ![Deck tracker: what's left in your library and the chance to draw each card type and card next](docs/images/live-library.jpg) | |
-| **Deck tracker**: your library and draw odds | |
+| ![Deck tracker: what's left in your library and the chance to draw each card type and card next](docs/images/live-library.jpg) | ![Which packs to buy: the chance one pack gives a rare or mythic your decks still need, per set](docs/images/packs.jpg) |
+| **Deck tracker**: your library and draw odds | **Which packs to buy** |
 
 Player names are hidden and gold, gems, wildcards, records and win rates are blurred in these screenshots
 (the panel's `?anon` mode).

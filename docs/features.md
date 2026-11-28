@@ -250,6 +250,9 @@ Unsaved work is kept in the browser, so it survives a reload.
 - **Which packs to buy**: for each set, the chance one pack's rare slot is a rare or mythic you still need for your
   recent decks, saved builder decks and the Standard meta decks you already own 60%+ of. Arena's duplicate
   protection is taken into account. When even the best set is a long shot, it says crafting is cheaper.
+
+  ![Which packs to buy](images/packs.jpg)
+
 - **Browse cards**: the same search as the deck builder, defaulting to cards you own. Click to inspect.
 
 ## Settings
@@ -265,6 +268,11 @@ Unsaved work is kept in the browser, so it survives a reload.
     pictures of new cards automatically** on (the default), cards that enter your collection (packs, crafts,
     drafts) get their pictures fetched after the next collection read.
   - **Collection**: read it from Arena now instead of waiting for the 5-minute read.
+- **Share your games with 17lands** (optional, off by default): installs 17lands' own open-source uploader
+  (`seventeenlands`, into MTGAI's data folder), saves your client token from 17lands.com/account where that client
+  reads it (`~/.mtga_follower.ini`, readable only by you), and runs it in the background (`mtgai-17lands`) on the
+  same Player.log. You get 17lands' personal stats pages and add to the public data draft ratings come from.
+  **Turn off** stops it.
 
 ## Card inspector
 

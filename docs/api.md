@@ -15,6 +15,8 @@ bodies are JSON.
 | GET | `/api/downloads` | Data & downloads status: current job and queue, per-format meta status, auto-updated formats, ratings per set, image cache, collection read. |
 | POST | `/api/downloads` | `{"jobs": ["meta:Historic", "ratings:TRK", "images:owned" \| "images:meta" \| "images:decks" \| "images:new", "collection"]}` queues downloads; `{"stop": true}` stops the current one and clears the queue. Progress arrives as `downloads` events. |
 | POST | `/api/auto_update` | `{"meta": ["Standard", ...]}` (formats kept fresh daily) and/or `{"new_card_images": true}`. |
+| GET | `/api/17lands` | 17lands upload status: `enabled`, `installed`, `version`, `token_set`, `token_hint` (last 4 characters), `running`, recent client `log`. |
+| POST | `/api/17lands` | `{"action": "token", "token": "..."}`, `{"action": "enable"}` or `{"action": "disable"}`. Installing is the download job `17lands:install`. |
 | POST | `/api/overlay` | Start the on-top mini panel overlay, or hide/show it if it's running. Returns `{"ok", "opened"\|"toggled", "error"}`. |
 | POST | `/api/screen` | Screenshot Arena and read the draft pack. |
 | POST | `/api/provider` | `{"provider": "codex" \| "claude" \| "agy" \| "none"}` |

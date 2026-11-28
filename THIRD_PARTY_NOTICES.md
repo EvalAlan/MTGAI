@@ -36,6 +36,8 @@ SOFTWARE.
 - **Scryfall** API for card images. Images are fetched on demand and cached locally; see
   [Scryfall's API terms](https://scryfall.com/docs/api).
 - **MTGGoldfish** public metagame pages for Standard in the Meta decks tab, read at most once a day.
+- **17lands' uploader** (`seventeenlands`, github.com/rconroy293/mtga-log-client) is installed and run, unmodified,
+  only if you turn on sharing in Settings.
 - **Aetherhub** public Arena metagame pages and deck downloads for Historic, Explorer, Alchemy, Timeless, Brawl and
   Historic Brawl in the Meta decks tab, read at most once a day per format. Credit for the data goes to Aetherhub and its tracker users.
 - **MTG Arena** local files (`Player.log`, card database, UI text) on your own machine.
