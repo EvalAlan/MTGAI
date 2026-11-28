@@ -14,8 +14,8 @@ from collections import Counter, deque
 from pathlib import Path
 
 from . import analysis, llm, prompts
-from .cards import CardDB
-from .collection import Collection
+from .cards import CardDB, norm
+from .collection import BASIC_NAMES, Collection
 from .images import Images
 from .library import Library
 from .meta import Meta
@@ -954,6 +954,33 @@ class App:
                             "cards": [f"{c['need']}x {c['name']}" for c in miss["cards"]][:10]})
         return out
 
+    def pack_advice(self, sets: list[str]) -> dict | None:
+        """Which set's packs are most likely to give you a rare/mythic your decks (and the Standard meta decks
+        you own 60%+ of) are missing."""
+        if not self.coll.available:
+            return None
+        lists = [json.loads(r[0] or "[]") for r in self.store.q("select main from decks where deleted=0 order by last_played desc limit 15")]
+        for b in self.lib.list_builds():
+            d = self.lib.get_build(b["id"]) or {}
+            lists.append([int(g) for g, n in d.get("main") or [] for _ in range(int(n))])
+        near = []
+        data = self.store.get("meta:Standard")
+        if data:
+            for d in self.meta._index("Standard", data)["decks"]:
+                gids = [c["id"] for c in d["main"].values() for _ in range(c["n"])]
+                nonbasic = sum(c["n"] for c in d["main"].values() if norm(c["name"]) not in BASIC_NAMES)
+                short = sum(c["need"] for c in self.coll.missing(gids)["cards"])
+                if nonbasic and short / nonbasic <= 0.4:
+                    lists.append(gids)
+                    near.append(d["a"]["name"])
+        wanted: dict[str, int] = {}
+        for gids in lists:
+            for c in self.coll.missing(gids)["cards"]:
+                if c["rarity"] in "RM":
+                    k = norm(c["name"])
+                    wanted[k] = max(wanted.get(k, 0), c["need"])
+        return {"sets": self.coll.pack_value(sets, wanted)[:8], "meta_decks": near, "wanted": len(wanted)}
+
     def collection_view(self) -> dict:
         def build():
             self.coll.refresh()
@@ -965,12 +992,12 @@ class App:
                     "wildcards": {"common": inv.get("wc_c"), "uncommon": inv.get("wc_u"), "rare": inv.get("wc_r"),
                                   "mythic": inv.get("wc_m")},
                     "sets": self.coll.set_completion(list(reversed(sets))) if self.coll.available else [],
-                    "goals": self.deck_goals()}
+                    "goals": self.deck_goals(), "packs": self.pack_advice(sets)}
         return self.stats.cached("collection", build)
 
     def history_view(self) -> dict:
         return {"summary": self.stats.summary(), "insights": self.stats.insights(), "drafts": self.stats.drafts(),
-                "draft_replays": self.drafts_list(), "matches": self.stats.match_rows()[:300], "note": self.backfill_note}
+                "draft_replays": self.drafts_list(), "ranks": self.stats.rank_history(), "matches": self.stats.match_rows()[:300], "note": self.backfill_note}
 
     def publish_data(self) -> None:
         """Tell the panel's history/deck/economy tabs to refetch when the database changed."""

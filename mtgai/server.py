@@ -95,7 +95,7 @@ def make_handler(app):
                     log.exception("api %s failed", path)
                     out = {"error": str(e)}
                 self._json(out)
-            elif path in ("/api/card", "/api/search", "/api/builds", "/api/build", "/api/build/from_deck", "/api/sets"):
+            elif path in ("/api/card", "/api/search", "/api/builds", "/api/build", "/api/build/from_deck", "/api/sets", "/api/commanders"):
                 qs = {k: v[0] for k, v in parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "").items()}
                 try:
                     if path == "/api/card":
@@ -106,6 +106,8 @@ def make_handler(app):
                         out = app.lib.detail(gid) if gid else {"error": "unknown card"}
                     elif path == "/api/search":
                         out = app.lib.search(qs)
+                    elif path == "/api/commanders":
+                        out = {"commanders": app.lib.commanders(qs.get("fmt", "Brawl"))}
                     elif path == "/api/sets":
                         out = {"sets": app.lib.sets(), "formats": [{"key": k, "label": l} for k, l in MAIN_FORMATS]}
                     elif path == "/api/builds":

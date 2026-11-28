@@ -70,6 +70,7 @@ details summary { cursor: pointer; color: var(--muted); }
 header .acct { display: flex; gap: 10px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
 header .acct b { color: var(--text); font-weight: 600; }
 .gold { color: #f2c94c; } .gems { color: #7fd3ff; }
+.tip { position: absolute; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 13px; pointer-events: none; white-space: nowrap; z-index: 3; }
 .pkstrip { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 8px; }
 .pkstrip .pk { min-width: 30px; padding: 3px 6px; font-size: 12px; }
 .pkstrip .pk.on { outline: 2px solid var(--accent); }
@@ -699,6 +700,71 @@ function dayChart(days) {
     <line x1="0" x2="${W}" y1="${mid + .5}" y2="${mid + .5}" stroke="var(--line)"/>
     <text x="0" y="${H - 2}">${esc(days[0].day)}</text><text x="${W}" y="${H - 2}" text-anchor="end">${esc(days[days.length - 1].day)}</text></svg>`;
 }
+// Rank through the season: a step line per format (validated dark-surface categorical slots 1 and 2).
+const RANK_SERIES = [["c", "Constructed", "#338ced"], ["l", "Limited", "#e76624"]];
+const RC = { W: 1300, H: 210, L: 78, R: 250, T: 12, B: 24 };
+function rankChart(r) {
+  if (!r || !r.points.length) return "";
+  const pts = r.points, t0 = Date.parse(pts[0].ts), t1 = Math.max(Date.now(), t0 + 3600e3);
+  const vs = pts.flatMap((p) => RANK_SERIES.map(([k]) => p[k] && p[k].v).filter((v) => v != null));
+  if (!vs.length) return "";
+  const y0 = Math.floor(Math.min(...vs) / 4) * 4, y1 = Math.max(Math.ceil((Math.max(...vs) + 0.01) / 4) * 4, y0 + 4);
+  const X = (ts) => RC.L + (Date.parse(ts) - t0) / (t1 - t0) * (RC.W - RC.L - RC.R);
+  const Y = (v) => RC.T + (y1 - v) / (y1 - y0) * (RC.H - RC.T - RC.B);
+  let g = "";
+  for (let v = y0; v <= y1; v += 4) {
+    g += `<line x1="${RC.L}" x2="${RC.W - RC.R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/>`;
+    if (v < y1) g += `<text x="${RC.L - 8}" y="${(Y(v) + Y(v + 4)) / 2 + 4}" text-anchor="end" fill="var(--muted)" font-size="12">${esc(r.classes[v / 4] || "")}</text>`;
+  }
+  const ends = [];
+  for (const [k, name, col] of RANK_SERIES) {
+    const s = pts.filter((p) => p[k]);
+    if (!s.length) continue;
+    let d = `M${X(s[0].ts)},${Y(s[0][k].v)}`;
+    for (let i = 1; i < s.length; i++) d += `H${X(s[i].ts)}V${Y(s[i][k].v)}`;
+    d += `H${RC.W - RC.R}`;
+    g += `<path d="${d}" fill="none" stroke="${col}" stroke-width="2"/>`;
+    s.forEach((p, i) => { if (i === 0 || p[k].v !== s[i - 1][k].v) g += `<circle cx="${X(p.ts)}" cy="${Y(p[k].v)}" r="4" fill="${col}" stroke="var(--panel)" stroke-width="2"/>`; });
+    ends.push({ y: Y(s[s.length - 1][k].v), name, col, label: s[s.length - 1][k].label });
+  }
+  ends.sort((a, b) => a.y - b.y);
+  for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 16) ends[i].y = ends[i - 1].y + 16;
+  for (const e of ends) g += `<line x1="${RC.W - RC.R + 6}" x2="${RC.W - RC.R + 18}" y1="${e.y}" y2="${e.y}" stroke="${e.col}" stroke-width="2"/><text x="${RC.W - RC.R + 24}" y="${e.y + 4}" fill="var(--text)" font-size="13">${esc(e.name)}: ${esc(e.label)}</text>`;
+  const day = (ts) => new Date(ts).toLocaleDateString([], { month: "short", day: "numeric" });
+  g += `<text x="${RC.L}" y="${RC.H - 4}" fill="var(--muted)" font-size="12">${esc(day(pts[0].ts))}</text><text x="${RC.W - RC.R}" y="${RC.H - 4}" text-anchor="end" fill="var(--muted)" font-size="12">now</text>`;
+  g += `<line id="rkx" x1="0" x2="0" y1="${RC.T}" y2="${RC.H - RC.B}" stroke="var(--muted)" stroke-width="1" visibility="hidden"/>`;
+  const legend = RANK_SERIES.map(([, n, c]) => `<span style="display:inline-flex;align-items:center;gap:6px;margin-right:14px"><span style="width:14px;height:3px;background:${c};border-radius:2px"></span>${esc(n)}</span>`).join("");
+  const rows = pts.map((p) => `<tr><td class="sub">${when(p.ts)}</td><td>${esc((p.c || {}).label || "—")}</td><td>${esc((p.l || {}).label || "—")}</td></tr>`).join("");
+  return `<section><h2>Rank this season (season ${esc(r.season)})</h2><div class="sub" style="margin-bottom:6px">${legend}</div>
+    <div id="rkwrap" style="position:relative"><svg id="rksvg" viewBox="0 0 ${RC.W} ${RC.H}" width="100%" role="img" aria-label="Constructed and Limited rank over the season">${g}</svg>
+    <div id="rktip" class="tip" hidden></div></div>
+    <details style="margin-top:6px"><summary class="sub">Table</summary><table><tr><th>When</th><th>Constructed</th><th>Limited</th></tr>${rows}</table></details></section>`;
+}
+function bindRankChart(r) {
+  const svg = $("rksvg"), tip = $("rktip"), xl = $("rkx");
+  if (!svg || !r) return;
+  const pts = r.points, t0 = Date.parse(pts[0].ts), t1 = Math.max(Date.now(), t0 + 3600e3);
+  const hide = () => { tip.hidden = true; xl.setAttribute("visibility", "hidden"); };
+  svg.addEventListener("pointerleave", hide);
+  svg.addEventListener("pointermove", (e) => {
+    const b = svg.getBoundingClientRect(), vx = (e.clientX - b.left) / b.width * RC.W;
+    if (vx < RC.L || vx > RC.W - RC.R) return hide();
+    const ts = t0 + (vx - RC.L) / (RC.W - RC.L - RC.R) * (t1 - t0);
+    let cur = pts[0];
+    for (const p of pts) if (Date.parse(p.ts) <= ts) cur = p;
+    xl.setAttribute("x1", vx); xl.setAttribute("x2", vx); xl.setAttribute("visibility", "visible");
+    tip.textContent = "";
+    const head = document.createElement("div"); head.className = "sub"; head.textContent = new Date(ts).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }); tip.appendChild(head);
+    for (const [k, n, c] of RANK_SERIES) {
+      const row = document.createElement("div"), sw = document.createElement("span");
+      sw.style.cssText = `display:inline-block;width:10px;height:3px;background:${c};margin-right:6px;vertical-align:middle`;
+      row.appendChild(sw); row.appendChild(document.createTextNode(`${n}: ${(cur[k] || {}).label || "—"}`)); tip.appendChild(row);
+    }
+    tip.hidden = false;
+    const px = e.clientX - b.left;
+    tip.style.left = Math.min(px + 12, b.width - tip.offsetWidth - 4) + "px"; tip.style.top = "8px";
+  });
+}
 function groupTable(rows, title, limit = 10) {
   if (!rows || !rows.length) return "";
   return `<table><tr><th>${esc(title)}</th><th class="num">Record</th><th>Win rate</th></tr>` + rows.slice(0, limit).map((r) =>
@@ -715,7 +781,7 @@ function renderHistoryPage() {
     <div class="tile priv"><div class="k">On the draw</div><div class="v">${esc(s.on_draw.wr ?? "—")}%</div><div class="s">${esc(s.on_draw.n)} games</div></div>
     <div class="tile priv"><div class="k">Kept 7</div><div class="v">${esc(s.kept7.wr ?? "—")}%</div><div class="s">${esc(s.kept7.n)} games</div></div>
     <div class="tile priv"><div class="k">After a mulligan</div><div class="v">${esc(s.mulled.wr ?? "—")}%</div><div class="s">${esc(s.mulled.n)} games</div></div>
-  </div><div class="priv" style="margin-top:12px">${dayChart(s.days)}</div></section>`;
+  </div><div class="priv" style="margin-top:12px">${dayChart(s.days)}</div></section>` + rankChart(d.ranks);
   if ((d.insights || []).length) h += `<section><h2>Insights</h2>${d.insights.map((i) => `<div class="ins priv ${esc(i.level)}"><b>${esc(i.title)}</b>${esc(i.text)}</div>`).join("")}</section>`;
   h += `<div class="grid2"><section><h2>By deck</h2>${groupTable(s.by_deck, "Deck")}</section>
     <section><h2>By opponent colors</h2>${groupTable(s.by_opp_colors, "Opponent")}</section></div>
@@ -735,6 +801,7 @@ function renderHistoryPage() {
     <div class="scroll"><table id="mtable"><tr><th>When</th><th>Event</th><th>Deck</th><th>Opponent</th><th>Result</th><th>Games</th></tr>${matchRows(d.matches || [], "")}</table></div>
     ${d.note ? `<div class="sub" style="margin-top:6px">${esc(d.note)}</div>` : ""}</section>`;
   $("p-history").innerHTML = h;
+  bindRankChart(d.ranks);
   renderReplay();
   $("mfilter").oninput = (e) => { $("mtable").innerHTML = `<tr><th>When</th><th>Event</th><th>Deck</th><th>Opponent</th><th>Result</th><th>Games</th></tr>` + matchRows(d.matches || [], e.target.value.toLowerCase()); };
 }
@@ -797,6 +864,13 @@ function matchRows(ms, f) {
 }
 
 // ── decks ────────────────────────────────────────────────────────────────
+// Land count vs the recommended one, and the land-drop odds that follow from it.
+function manaLine(m) {
+  if (!m) return "";
+  const off = m.recommended != null && Math.abs(m.lands - m.recommended) >= 3;
+  return `<div class="sub" style="margin-top:4px"><span class="${off ? "missing" : ""}" title="Frank Karsten's formula from the average mana value; cheap card draw and ramp let you play a land or two fewer">${esc(m.lands)} lands${m.recommended != null ? ` (Karsten's formula: about ${esc(m.recommended)})` : ""}</span>
+    · opening hand with 2–5 lands ${esc(m.open_2_5)}% · 3rd land on time ${esc(m.t3_play)}% on the play / ${esc(m.t3_draw)}% on the draw · 4th ${esc(m.t4_play)}% / ${esc(m.t4_draw)}%</div>`;
+}
 function curveChart(c) {
   const W = 300, H = 90, max = Math.max(1, ...c.curve);
   return `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="mana curve">` + c.curve.map((n, i) => {
@@ -843,14 +917,14 @@ function renderDecksPage() {
         ["Creatures", "Planeswalkers", "Spells", "Lands"].filter((k) => groups[k]).map((k) => `<div class="zone"><div class="sub">${k} (${cnt(groups[k])})</div><div class="crow">${groups[k].map((x) =>
           cardImg(x, { w: 112, badge: x.n + "×", cls: short(x) ? "dim" : "", badge2: short(x) ? `own ${x.owned}` : "", badge2Cls: "warn" })).join("")}</div></div>`).join("") +
         (sideList.length ? `<div class="zone"><div class="sub">Sideboard (${cnt(sideList)})</div><div class="crow">${sideList.map((x) => cardImg(x, { w: 90, badge: x.n + "×" })).join("")}</div></div>` : "") + `</section>`;
-      h += `<div class="grid2"><section><h2>Curve</h2>${curveChart(c)}<div class="sub">${esc(Object.entries(c.types || {}).map(([k, v]) => `${v} ${k}`).join(" · "))}</div>
+      h += `<div class="grid2"><section><h2>Curve</h2>${curveChart(c)}${manaLine(c.mana)}<div class="sub">${esc(Object.entries(c.types || {}).map(([k, v]) => `${v} ${k}`).join(" · "))}</div>
         <div class="sub">Pips: ${Object.entries(c.pips || {}).map(([k, v]) => `<span class="c-${esc(k)}">${esc(k)}</span> ${esc(v)}`).join(" · ")}</div></section>
         <section>${(d.opponents || []).length ? `<h2>Against</h2>${groupTable(d.opponents, "Opponent colors", 8)}` : '<h2>Against</h2><div class="empty">Not played yet.</div>'}</section></div>`;
     } else {
       h += `<div class="grid2"><section><h2>Decklist</h2>${(d.cards || []).map((x) => `<div class="card">${esc(x.n)}× ${cn(x.name, x.id)} <span class="cost">${esc(x.cost)}</span>${short(x) ? ` <span class="tag missing">own ${esc(x.owned)}</span>` : ""}</div>`).join("")}
         ${sideList.length ? `<div class="sub" style="margin-top:8px">Sideboard: ${sideList.map((x) => `${esc(x.n)}× ${cn(x.name, x.id)}`).join(", ")}</div>` : ""}
         ${(d.command || []).length ? `<div class="sub" style="margin-top:8px">Command zone: ${cnList(d.command)}</div>` : ""}</section>
-        <section><h2>Curve</h2>${curveChart(c)}<div class="sub">${esc(Object.entries(c.types || {}).map(([k, v]) => `${v} ${k}`).join(" · "))}</div>
+        <section><h2>Curve</h2>${curveChart(c)}${manaLine(c.mana)}<div class="sub">${esc(Object.entries(c.types || {}).map(([k, v]) => `${v} ${k}`).join(" · "))}</div>
         <div class="sub">Pips: ${Object.entries(c.pips || {}).map(([k, v]) => `<span class="c-${esc(k)}">${esc(k)}</span> ${esc(v)}`).join(" · ")}</div>
         ${(d.opponents || []).length ? `<h2 style="margin-top:14px">Against</h2>${groupTable(d.opponents, "Opponent colors", 8)}` : ""}</section></div>`;
     }
@@ -1007,6 +1081,7 @@ function renderDeckPanel() {
   if (a.size && count("main") + count("command") !== a.size && !(a.size === 60 && count("main") > 60)) warn.push(`${count("main") + count("command")} cards; ${B.format} decks need ${a.size}${a.size === 60 ? " or more" : ""}.`);
   if ((a.illegal || []).length) warn.push(`Not legal in ${B.format}: ${a.illegal.map((n) => cn(n)).join(", ")}`);
   if ((a.too_many || []).length) warn.push(`Too many copies: ${a.too_many.map((n) => cn(n)).join(", ")}`);
+  if ((a.off_color || []).length) warn.push(`Outside your commander's colors: ${a.off_color.map((n) => cn(n)).join(", ")}`);
   const miss = a.missing;
   const acct = (S.state || {}).account || {}, wc = acct.wc || [];
   const wcHave = { common: wc[0], uncommon: wc[1], rare: wc[2], mythic: wc[3] };
@@ -1025,7 +1100,7 @@ function renderDeckPanel() {
       <div class="tile"><div class="k">Lands</div><div class="v">${esc(c.lands ?? "—")}</div></div>
       <div class="tile"><div class="k">Avg MV</div><div class="v">${esc(c.avg_mv ?? "—")}</div></div>
       <div class="tile"><div class="k">Sideboard</div><div class="v">${count("side")}</div></div></div>
-    ${c.curve ? `<div style="margin-top:8px">${curveChart(c)}</div><div class="sub">Pips: ${Object.entries(c.pips || {}).map(([k, v]) => `<span class="c-${esc(k)}">${esc(k)}</span> ${esc(v)}`).join(" · ") || "—"}</div>` : ""}
+    ${c.curve ? `<div style="margin-top:8px">${curveChart(c)}</div>${manaLine(c.mana)}<div class="sub">Pips: ${Object.entries(c.pips || {}).map(([k, v]) => `<span class="c-${esc(k)}">${esc(k)}</span> ${esc(v)}`).join(" · ") || "—"}</div>` : ""}
     ${warn.map((w) => `<div class="ins warn" style="margin-top:8px">${w}</div>`).join("")}
     ${miss && miss.cards.length ? `<div class="ins" style="margin-top:8px"><b>To craft: ${Object.entries(miss.wildcards).map(([k, v]) => `<span class="${wcHave[k] != null && wcHave[k] < v ? "lost" : ""}">${v} ${k}</span>${wcHave[k] != null ? ` <span class="sub">(have ${wcHave[k]})</span>` : ""}`).join(", ")}</b>${miss.cards.map((m) => `${esc(m.need)}× ${cn(m.name)}`).join(", ")}</div>` : miss && count("main") ? `<div class="sub won" style="margin-top:8px">You own every card in this deck.</div>` : ""}
     <div class="dl" style="margin-top:6px">
@@ -1204,6 +1279,7 @@ function autobuildDialog() {
   modalBox(`<h3>AI deck build</h3><div class="sub">The AI builds the best deck it can from cards you own that are legal in the format, then suggests upgrades to craft with wildcards. Takes 20-90 seconds.</div>
     <div style="display:grid;grid-template-columns:120px 1fr;gap:10px;align-items:center;margin-top:12px">
       <span class="sub">Format</span><select id="abfmt">${meta.formats.map((f) => opt(f.key, f.label, ABP.format)).join("")}</select>
+      <span class="sub abcmd">Commander</span><div class="abcmd"><select id="abcmd"><option value="">Let the AI choose</option></select> <span class="sub" id="abcmdn"></span></div>
       <span class="sub">Colors</span><div>${[..."WUBRG"].map((c) => `<button class="cbtn ${ABP.colors.includes(c) ? "on" : ""} c-${c}" data-abcol="${c}">${c}</button>`).join(" ")} <span class="sub">none = let the AI pick</span></div>
       <span class="sub">Strategy</span><select id="abstrat">${[["any", "Strongest available"], ["aggro", "Aggro"], ["midrange", "Midrange"], ["control", "Control"], ["tempo", "Tempo"], ["ramp", "Ramp"], ["combo", "Combo / synergy"]].map(([v, l]) => opt(v, l, ABP.strategy)).join("")}</select>
       <span class="sub">Curve (MV)</span><select id="abcurve">${[["any", "Any"], ["low", "Low (avg ≤ 2)"], ["medium", "Medium (avg 2.5-3)"], ["high", "High (big spells welcome)"]].map(([v, l]) => opt(v, l, ABP.curve)).join("")}</select>
@@ -1214,11 +1290,23 @@ function autobuildDialog() {
     </div>
     <div style="display:flex;gap:8px;margin-top:14px"><button class="primary" id="abgo">Build my deck</button><button id="abclose">Cancel</button></div>`);
   for (const b of document.querySelectorAll("[data-abcol]")) b.onclick = () => b.classList.toggle("on");
+  const cmdRow = async () => {
+    const f = $("abfmt").value, brawl = /Brawl/.test(f);
+    for (const el of document.querySelectorAll(".abcmd")) el.style.display = brawl ? "" : "none";
+    if (!brawl) return;
+    const r = await getJSON("/api/commanders?fmt=" + enc(f));
+    const cs = r.commanders || [];
+    $("abcmd").innerHTML = `<option value="">Let the AI choose</option>` + cs.map((c) => `<option value="${esc(c.name)}"${c.name === ABP.commander ? " selected" : ""}>${esc(c.name)} (${esc(c.colors || "colorless")}) · ${esc(c.depth)} of your cards fit</option>`).join("");
+    $("abcmdn").textContent = cs.length ? `${cs.length} of your legendaries, deepest first` : "no legal commanders owned (or collection not read yet)";
+  };
+  $("abfmt").onchange = cmdRow;
+  cmdRow();
   $("abclose").onclick = () => $("modal").classList.remove("on");
   $("abgo").onclick = async () => {
     ABP = { format: $("abfmt").value, colors: [...document.querySelectorAll("[data-abcol].on")].map((b) => b.dataset.abcol).join(""),
       strategy: $("abstrat").value, curve: $("abcurve").value, types: [...document.querySelectorAll("[data-abtype]:checked")].map((c) => c.dataset.abtype),
-      focus: $("abfocus").value.trim(), wildcards: +$("abwc").value, sideboard: $("absb").checked };
+      focus: $("abfocus").value.trim(), wildcards: +$("abwc").value, sideboard: $("absb").checked,
+      commander: /Brawl/.test($("abfmt").value) ? $("abcmd").value : "" };
     try { localStorage.setItem("autobuild", JSON.stringify(ABP)); } catch (e) {}
     ABAPPLIED.clear();
     S.reports.autobuild = { label: "AI deck build", status: "queued" };
@@ -1287,7 +1375,7 @@ function limitedBuildBox(v, ident) {
     ${(b.issues || []).map((x) => `<div class="sub missing">• ${esc(x)}</div>`).join("")}
     <div style="display:flex;gap:8px;margin:10px 0;flex-wrap:wrap"><button data-lim="${esc(ident)}">Rebuild with options…</button><button data-limload="${esc(v.build_key)}">Open in deck builder</button>
       <span class="sub" style="align-self:center">Arena doesn't import decks into events: build it in Arena from this list.</span></div>
-    ${b.curve ? `<div style="max-width:340px">${curveChart(b.curve)}</div>` : ""}
+    ${b.curve ? `<div style="max-width:340px">${curveChart(b.curve)}</div>${manaLine(b.curve.mana)}` : ""}
     ${["Creatures", "Spells", "Lands"].filter((k) => groups[k]).map((k) => `<div class="zone"><div class="sub">${k} (${cnt(groups[k])})</div>${imgsOn ? `<div class="crow">${sortC(groups[k]).map((c) => cardImg(c, { w: 104, badge: c.n > 1 ? c.n + "×" : "" })).join("")}</div>` : `<div class="chips">${sortC(groups[k]).map((c) => `<span>${c.n}× ${cn(c.name, c.id)}</span>`).join("")}</div>`}</div>`).join("")}
     ${side.length ? `<details style="margin-top:10px"><summary>Sideboard: the rest of your pool (${cnt(side)})</summary>${imgsOn ? `<div class="crow" style="margin-top:6px">${side.map((c) => cardImg(c, { w: 80, badge: c.n > 1 ? c.n + "×" : "" })).join("")}</div>` : `<div class="chips">${side.map((c) => `<span>${c.n}× ${cn(c.name, c.id)}</span>`).join("")}</div>`}</details>` : ""}</section>`;
   return h;
@@ -1402,6 +1490,16 @@ async function renderCollectionPage() {
   h += `<section><h2>Standard set completion (playsets)</h2><table><tr><th>Set</th>${["C", "U", "R", "M"].map((r) => `<th>${r === "C" ? "Common" : r === "U" ? "Uncommon" : r === "R" ? "Rare" : "Mythic"}</th>`).join("")}</tr>` +
     (c.sets || []).map((s) => `<tr><td><a href="#collection" data-browse-set="${esc(s.set)}" style="color:var(--accent)" title="show this set's cards">${esc(s.set)}</a></td>${["C", "U", "R", "M"].map((r) => { const x = s.by_rarity[r]; if (!x) return "<td></td>"; const p = Math.round(100 * x.have / x.total);
       return `<td><div class="bar" title="${esc(x.have)}/${esc(x.total)} copies, ${esc(x.owned_any)}/${esc(x.unique)} cards owned"><div style="width:${p}%"></div></div><span class="sub">${p}% · ${esc(x.owned_any)}/${esc(x.unique)}</span></td>`; }).join("")}</tr>`).join("") + `</table></section>`;
+  const pk = c.packs;
+  if (pk && pk.sets && pk.sets.length) {
+    const best = pk.sets[0].chance;
+    h += `<section><h2>Which packs to buy</h2><div class="sub">The chance one pack's rare slot is a rare or mythic you still need, for
+      your recent decks, saved builder decks${pk.meta_decks.length ? " and the Standard meta decks you own 60%+ of (" + esc(pk.meta_decks.join(", ")) + ")" : ""}.
+      Arena's duplicate protection skips cards you already have 4 of.</div>
+      <table style="margin-top:6px"><tr><th>Set</th><th class="num">Chance per pack</th><th>Cards you need from it</th></tr>${pk.sets.map((r) =>
+        `<tr><td>${esc(r.set)}</td><td class="num">${esc(r.chance)}%</td><td>${r.need.map((x) => `${cn(x.name, x.id)} <span class="tag">${esc(x.rarity)}${x.copies > 1 ? " ×" + esc(x.copies) : ""}</span>`).join(", ")}</td></tr>`).join("")}</table>
+      ${best < 10 ? `<div class="sub" style="margin-top:6px">At ${esc(best)}% a pack at best, crafting these with wildcards is far cheaper than opening packs for them. Packs still fill the vault and the wildcard track.</div>` : ""}</section>`;
+  } else if (pk) h += `<section><h2>Which packs to buy</h2><div class="sub">Your recent decks and saved builder decks aren't missing any rares or mythics, so no set's packs stand out. Save a deck you're working towards in the deck builder to get advice.</div></section>`;
   if ((c.goals || []).length) h += `<section><h2>Wildcards to finish your decks</h2>${c.goals.map((g) => `<div class="card">${esc(g.deck)}: <span class="missing">${esc(Object.entries(g.wildcards).map(([k, v]) => `${v} ${k}`).join(", "))}</span><div class="t">${esc(g.cards.join(", "))}</div></div>`).join("")}</section>`;
   const reps = Object.entries(c.reports || {}).filter(([, r]) => r);
   if (reps.length) h += `<section><h2>Deck ideas</h2>${reps.map(([, r]) => reportBox(r)).join("")}</section>`;

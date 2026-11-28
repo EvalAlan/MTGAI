@@ -11,8 +11,10 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from .cards import CardDB, norm
+from .odds import mana_advice
 
 SCRY_DB = Path(os.path.expanduser("~/.local/share/scry_2/scry_2.db"))
+MYTHIC_RATE = 1 / 7.4  # share of Arena pack rare slots that are mythic
 RARITY_WC = {"C": "common", "U": "uncommon", "R": "rare", "M": "mythic"}
 BASIC_NAMES = {"plains", "island", "swamp", "mountain", "forest", "wastes"}
 
@@ -138,6 +140,24 @@ class Collection:
             out.append(row)
         return out
 
+    def pack_value(self, sets: list[str], wanted: dict[str, int]) -> list[dict]:
+        """Per set: the rares/mythics your decks still need, and the chance one pack's rare slot is one of them.
+        Arena packs have duplicate protection, so the slot only draws among cards you don't have 4 of yet."""
+        out = []
+        for code in sets:
+            cards = self.db.set_cards(code)
+            row = {"set": code, "need": [], "chance": 0.0}
+            slot = {}
+            for rar in "RM":
+                pool = [c for c in cards if c["rarity"] == rar and self.by_name.get(norm(c["name"]), 0) < 4]
+                need = [c for c in pool if wanted.get(norm(c["name"]))]
+                slot[rar] = len(need) / len(pool) if pool else 0.0
+                row["need"] += [{"name": c["name"], "id": c["id"], "rarity": rar, "copies": wanted[norm(c["name"])]} for c in need]
+            if row["need"]:
+                row["chance"] = round(100 * ((1 - MYTHIC_RATE) * slot["R"] + MYTHIC_RATE * slot["M"]), 1)
+                out.append(row)
+        return sorted(out, key=lambda r: -r["chance"])
+
     def owned_in(self, sets: list[str], rarities: str = "RM", colors: str | None = None) -> list[dict]:
         """Owned cards of the given rarities in these sets (for deck ideas)."""
         out = []
@@ -196,4 +216,4 @@ def curve(db: CardDB, gids: list[int]) -> dict:
     spells = len(gids) - lands
     avg = round(sum(db.card(g)["cmc"] for g in gids if "Land" not in db.card(g)["type"]) / spells, 2) if spells else 0
     return {"curve": [cur.get(i, 0) for i in range(8)], "types": dict(types), "lands": lands, "spells": spells,
-            "avg_mv": avg, "pips": dict(cols), "total": len(gids)}
+            "avg_mv": avg, "pips": dict(cols), "total": len(gids), "mana": mana_advice(len(gids), lands, avg)}

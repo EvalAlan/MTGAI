@@ -450,6 +450,34 @@ class Mastery(unittest.TestCase):
 
 
 @unittest.skipUnless(HAVE_DB, "MTGA card database not installed")
+class Odds(unittest.TestCase):
+    def test_hypergeometric(self):
+        from mtgai import odds
+        self.assertAlmostEqual(odds.at_least(60, 24, 7, 1), 1 - (36 * 35 * 34 * 33 * 32 * 31 * 30) / (60 * 59 * 58 * 57 * 56 * 55 * 54))
+        self.assertEqual(odds.at_least(10, 0, 3, 1), 0.0)
+        self.assertEqual(odds.at_least(10, 5, 3, 0), 1.0)
+        self.assertAlmostEqual(sum(odds.between(40, 17, 7, k, k) for k in range(8)), 1.0)
+
+    def test_land_counts(self):
+        from mtgai import odds
+        self.assertEqual(odds.recommended_lands(60, 3.0), 25)
+        self.assertEqual(odds.recommended_lands(40, 3.0), 17)
+        self.assertIsNone(odds.recommended_lands(100, 3.0))
+        k = odds.keep_odds(3, 33, 14)
+        self.assertEqual(k["t3_play"], 100)  # three lands in hand already
+        self.assertLess(odds.keep_odds(1, 33, 16)["t3_play"], 30)
+
+    def test_rank_history(self):
+        from mtgai.stats import Stats
+        st = Store(Path(tempfile.mkdtemp()) / "t.db")
+        st.x("insert into ranks(ts, season, c_class, c_level, c_step, l_class, l_level, l_step) values"
+             "('2026-11-01T00:00:00Z', 95, 'Bronze', 4, 0, 'Silver', 2, 3)")
+        r = Stats(st, None, None).rank_history()
+        self.assertEqual(r["season"], 95)
+        self.assertEqual(r["points"][0]["l"]["label"], "Silver 2 · 3 pips")
+        self.assertAlmostEqual(r["points"][0]["l"]["v"], 4 + 2 + 3 / 6, places=2)
+
+
 class MetaIdentify(unittest.TestCase):
     def test_event_format(self):
         from mtgai.meta import event_format
@@ -552,6 +580,14 @@ class Builder(unittest.TestCase):
         a = self.lib.analyze({"format": "Limited", **r["deck"]})
         self.assertEqual((a["size"], a["too_many"], a["illegal"]), (40, [], []))
         self.assertIn("Healer's Hawk", ab.limited_prompt(p, pool, None, "QuickDraft_X", "no ratings"))
+
+    def test_identity_and_off_color(self):
+        e = {"colors": "W", "cost": "{1}{W}", "text": "{2}{U}, {T}: Draw a card."}
+        self.assertEqual(self.lib.identity(e), {"W", "U"})
+        shock = self.lib.by_name("Shock")["id"]
+        hawk = self.lib.by_name("Healer's Hawk")["id"]
+        a = self.lib.analyze({"format": "Brawl", "main": [[shock, 1], [hawk, 1]], "command": [[hawk, 1]]})
+        self.assertEqual(a["off_color"], ["Shock"])
 
     def test_search(self):
         r = self.lib.search({"q": "lifelink flying", "colors": "W", "type": "Creature", "cmc": "1", "owned": ""})

@@ -51,13 +51,13 @@ troubleshooting.
 
 | Tab | What you get |
 | --- | --- |
-| **Live** | The current game (life, board, hand, stack, decision) or draft pick as card images, with castable cards in green and the card the AI suggests in gold. Advice in four lines: **DO / WHY / WATCH / NEXT**. Also opponent card predictions, Bo3 sideboarding, AI-built 40-card decks from your draft or Sealed pool, post-game reviews, and what's left to earn today. |
-| **History** | Your record overall, last 10, on the play vs on the draw, after a mulligan, short vs long games; by deck, event and opponent colors; daily chart; insights; drafts; searchable match list. |
-| **Decks** | Each Arena deck with record, play/draw split, curve, per-card win rate (games you drew it vs didn't), matchups, cards you face most, missing cards and legality. AI deck review with every suggested card checked against your collection. |
-| **Deck builder** | Search all Arena cards by text, colors, type, mana value, rarity, set, format and ownership. Live curve, legality, copy limits and wildcards needed vs owned. Save, import Arena lists, export to Arena, Brawl commanders, AI review, and **✨ AI build**: the best deck from your collection for the colors, strategy, curve and card types you pick, plus upgrades priced in wildcards. |
+| **Live** | The current game (life, board, hand, stack, decision) or draft pick as card images, with castable cards in green and the card the AI suggests in gold. Advice in four lines: **DO / WHY / WATCH / NEXT**. Also a deck tracker with draw odds, the opponent's meta archetype from the cards they show, opponent card predictions, mulligan land odds, Bo3 sideboarding, AI-built 40-card decks from your draft or Sealed pool, post-game reviews, and what's left to earn today. |
+| **History** | Your record overall, last 10, on the play vs on the draw, after a mulligan, short vs long games; by deck, event and opponent colors; daily chart; rank through the season; insights; drafts with pick-by-pick replays and an AI draft review; searchable match list. |
+| **Decks** | Each Arena deck with record, play/draw split, curve and land-drop odds, per-card win rate (games you drew it vs didn't), matchups, cards you face most, missing cards and legality. AI deck review with every suggested card checked against your collection. |
+| **Deck builder** | Search all Arena cards by text, colors, type, mana value, rarity, set, format and ownership. Live curve, land-count advice and land-drop odds, legality, copy limits, Brawl color identity, and wildcards needed vs owned. Save, import Arena lists, export to Arena, Brawl commanders, AI review, and **✨ AI build**: the best deck from your collection for the colors, strategy, curve and card types you pick, plus upgrades priced in wildcards (in Brawl, around a commander you pick). |
 | **Meta decks** | Top archetypes per format (Standard, Historic, Explorer, Alchemy, Timeless) with meta share, how much you own, wildcards needed by rarity, "craftable now", and your record against each. Open any list in the builder. |
 | **Gold & rewards** | Gold, gems, wildcards, vault, packs, tokens, set mastery, a 7-day gold chart, daily/weekly win rewards and quests left, event expected value at your own win rate, your event history, and an AI spending plan. |
-| **Collection** | Set completion by rarity, wildcards needed for your decks, and a card browser. |
+| **Collection** | Set completion by rarity, wildcards needed for your decks, which set's packs are most likely to give you cards you need, and a card browser. |
 | **Settings** | Turn each automatic AI trigger on or off. |
 
 Click any card image or underlined card name to open the **card inspector**: rules text, faces, copies

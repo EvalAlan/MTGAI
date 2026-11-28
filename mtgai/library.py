@@ -86,6 +86,34 @@ class Library:
             return True
         return bool(e["sets"] & set(fm.get("sets") or [])) and e["title"] not in set(fm.get("banned") or [])
 
+    @staticmethod
+    def identity(e: dict) -> set:
+        """Color identity: the card's colors plus every colored mana symbol in its cost and rules text."""
+        out = set(e.get("colors") or "")
+        for sym in re.findall(r"\{([^}]*)\}", (e.get("cost") or "") + " " + (e.get("text") or "")):
+            out |= set(sym) & set("WUBRG")
+        return out
+
+    def commanders(self, fmt_key: str, limit: int = 40) -> list[dict]:
+        """Owned legendary creatures/planeswalkers legal as Brawl commanders, ranked by how many of your owned,
+        legal cards fit their colors (the depth your collection gives that commander)."""
+        self.coll.refresh()
+        if not self.coll.available:
+            return []
+        fm = self.fmt(fmt_key)
+        owned = [(self.identity(e), e) for e in self.index() if self.is_legal(e, fm) and self.coll.owned(e["name"])
+                 and norm(e["name"]) not in BASIC_NAMES]
+        out = []
+        for ident, e in owned:
+            if "Legendary" not in e["type"] or not ("Creature" in e["type"] or "Planeswalker" in e["type"]):
+                continue
+            fit = [x for i, x in owned if i <= ident and x is not e]
+            out.append({"name": e["name"], "id": e["id"], "colors": "".join(c for c in "WUBRG" if c in ident),
+                        "rarity": e["rarity"], "depth": sum(1 for x in fit if x["kind"] != "Land"),
+                        "lands": sum(1 for x in fit if x["kind"] == "Land")})
+        out.sort(key=lambda c: (-c["depth"], c["name"]))
+        return out[:limit]
+
     def owned(self, name: str) -> int | None:
         return self.coll.owned(name) if self.coll.available else None
 
@@ -266,7 +294,18 @@ class Library:
             c = self.db.card(g)
             cards[str(g)] = {"name": c["name"], "cost": c["cost"], "cmc": c["cmc"], "type": c["type"],
                              "rarity": c["rarity"], "colors": c["colors"], "owned": self.owned(c["name"])}
+        off_color = []
+        if brawl and cmd:
+            ident = set()
+            for g in cmd:
+                e = self.by_name(self.db.card(g)["name"])
+                ident |= self.identity(e) if e else set(self.db.card(g)["colors"])
+            for n in sorted({self.db.card(g)["name"] for g in main}):
+                e = self.by_name(n)
+                if e and not self.identity(e) <= ident:
+                    off_color.append(n)
         return {"curve": curve(self.db, main), "count": len(main), "side": len(side), "command": len(cmd),
+                "off_color": off_color,
                 "illegal": legal(self.db, main + side + cmd, fm) if fm else [],
                 "missing": self.coll.missing(main + side + cmd) if self.coll.available else None,
                 "too_many": too_many, "cards": cards, "brawl": brawl,

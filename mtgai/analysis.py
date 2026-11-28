@@ -6,6 +6,7 @@ import re
 from collections import defaultdict
 
 from .cards import CardDB
+from .odds import keep_odds
 from .ratings import MIN_SAMPLE, rate
 
 # ── draft ───────────────────────────────────────────────────────────────────
@@ -162,6 +163,15 @@ def game_analysis(db: CardDB, s: dict, ratings: dict | None, limited: bool, set_
     if (me.get("life") or 0) > 0 and opp_power:
         notes.append(f"Their board has {opp_power} power vs your {me['life']} life "
                      f"(~{-(-me['life'] // opp_power)} turns unblocked).")
+
+    lib = s.get("library")
+    if ptype == "MulliganReq" and lib:
+        hand_lands = sum(1 for o in s.get("hand", []) if "Land" in o["type"] and "Creature" not in o["type"])
+        lib_lands = next((g["n"] for g in lib["groups"] if g["kind"] == "Land"), 0)
+        k = keep_odds(hand_lands, lib["size"], lib_lands)
+        notes.append(f"This hand has {hand_lands} land(s); {lib_lands} lands left in {lib['size']} cards. "
+                     f"3rd land drop on time: {k['t3_play']}% on the play, {k['t3_draw']}% on the draw; "
+                     f"4th: {k['t4_play']}% / {k['t4_draw']}%.")
 
     if ptype == "DeclareAttackersReq":
         atk = [by_id[i] for i in p.get("attackers", []) if i in by_id]

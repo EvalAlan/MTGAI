@@ -180,6 +180,27 @@ class Stats:
                 idx.append((fmt.get(r["match_id"], ("", "")), names, r["won"]))
         return idx
 
+    def rank_history(self) -> dict | None:
+        """Constructed and Limited rank through the current season, as ladder positions for a chart."""
+        rows = self.s.q("select ts, season, c_class, c_level, c_step, l_class, l_level, l_step, c_pct, l_pct from ranks "
+                        "where season=(select max(season) from ranks) order by ts, id")
+        if not rows:
+            return None
+        classes = ["Bronze", "Silver", "Gold", "Platinum", "Diamond", "Mythic"]
+
+        def pos(cls, level, step, pct):
+            if cls not in classes:
+                return None
+            i = classes.index(cls)
+            if cls == "Mythic":
+                return {"v": 20.0, "label": "Mythic" + (f" {pct:.0f}%" if pct else "")}
+            level = level or 4
+            return {"v": round(i * 4 + (4 - level) + min(step or 0, 5) / 6, 3),
+                    "label": f"{cls} {level}" + (f" · {step} pip{'s' if step != 1 else ''}" if step else "")}
+        pts = [{"ts": r["ts"], "c": pos(r["c_class"], r["c_level"], r["c_step"], r["c_pct"]),
+                "l": pos(r["l_class"], r["l_level"], r["l_step"], r["l_pct"])} for r in rows]
+        return {"season": rows[0]["season"], "points": pts, "classes": classes}
+
     def predict_opponent(self, seen_names: list[str], fmt: str | None, event: str | None, limit: int = 8) -> dict:
         """Cards that showed up alongside these in your past games against similar decks."""
         seen = {n for n in seen_names if n}

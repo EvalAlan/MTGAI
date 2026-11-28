@@ -42,7 +42,8 @@ class AutoBuilder:
                "focus": str(p.get("focus") or "")[:200],
                "wildcards": max(0, min(40, int(p.get("wildcards") or 0))),
                "sideboard": bool(p.get("sideboard")),
-               "splash": bool(p.get("splash", True))}
+               "splash": bool(p.get("splash", True)),
+               "commander": str(p.get("commander") or "")[:120]}
         return out
 
     def _meta_counts(self, fmt_key: str) -> Counter:
@@ -65,6 +66,9 @@ class AutoBuilder:
         self.coll.refresh()
         fm = self.lib.fmt(p["format"])
         cols = set(p["colors"])
+        cmd = self.lib.by_name(p["commander"]) if p.get("commander") and "Brawl" in p["format"] else None
+        if cmd:
+            cols = self.lib.identity(cmd)  # the commander's colors decide the pool
         meta = self._meta_counts(p["format"])
         words = [w for w in re.findall(r"[a-z']{3,}", p["focus"].lower())]
         spells, lands, upgrades = [], [], []
@@ -86,7 +90,7 @@ class AutoBuilder:
                 elif meta[n]:
                     upgrades.append((meta[n], e, owned))
                 continue
-            cc = set(e["colors"])
+            cc = self.lib.identity(e) if cmd else set(e["colors"])
             if cols and not cc <= cols:
                 continue
             if not cols and len(cc) > 2:
@@ -134,8 +138,10 @@ class AutoBuilder:
         size = 100 if p["format"] == "HistoricBrawlRanked" else 60
         inv = self.s.one("select wc_c, wc_u, wc_r, wc_m from inventory order by ts desc limit 1")
         wc = dict(zip(("common", "uncommon", "rare", "mythic"), inv)) if inv else {}
+        cmd_e = self.lib.by_name(p["commander"]) if p.get("commander") and brawl else None
+        colors = "".join(c for c in "WUBRG" if c in self.lib.identity(cmd_e)) if cmd_e else p["colors"]
         L = [f"Build the strongest {p['format']} deck you can for MTG Arena from cards I OWN (listed below).",
-             f"Colors: {p['colors'] or 'your choice (at most 2 colors unless the pool clearly supports more)'}.",
+             f"Colors: {colors or ('your choice (at most 2 colors unless the pool clearly supports more)' if not brawl else 'your choice, from the commander')}.",
              f"Strategy: {STRATEGIES[p['strategy']]}."]
         if CURVES[p["curve"]]:
             L.append(f"Curve: {CURVES[p['curve']]}.")
@@ -143,6 +149,9 @@ class AutoBuilder:
             L.append(f"Favor these card types: {', '.join(p['types'])}.")
         if p["focus"]:
             L.append(f"Focus / build around: {p['focus']}")
+        cmd = self.lib.by_name(p["commander"]) if p.get("commander") and brawl else None
+        if cmd:
+            L.append(f"Commander: {cmd['name']} (I own it; put it in the COMMANDER section). Build around it.")
         if brawl:
             L.append(f"Brawl: exactly {size} cards including 1 commander (a legendary creature or planeswalker I own, "
                      "in the COMMANDER section), singleton (1 copy of each non-basic card), all within the commander's colors.")

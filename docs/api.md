@@ -16,19 +16,19 @@ bodies are JSON.
 | POST | `/api/provider` | `{"provider": "codex" \| "claude" \| "agy" \| "none"}` |
 | POST | `/api/auto` | `{"on": true}` |
 | POST | `/api/trigger` | `{"name": "attack", "on": false}` |
-| POST | `/api/report` | `{"kind": "deck" \| "economy" \| "ideas" \| "build" \| "meta" \| "autobuild" \| "limited" \| "draftreview", "arg": ...}`. For `draftreview`, `arg` is a saved draft key. `arg` is the deck id, format, builder deck id or meta format; for `autobuild` it is `{format, colors, strategy, curve, types, focus, wildcards, sideboard}` and the report carries `build: {deck, upgrades, issues}`. For `limited` it is `{ident, colors, splash, strategy, curve, focus}` where `ident` is the draft key or sealed course id from the Live state (`build_key` = `limited:<ident>`). Returns `{"ok", "key"}`; the answer arrives as a `report` event. |
+| POST | `/api/report` | `{"kind": "deck" \| "economy" \| "ideas" \| "build" \| "meta" \| "autobuild" \| "limited" \| "draftreview", "arg": ...}`. For `draftreview`, `arg` is a saved draft key. `arg` is the deck id, format, builder deck id or meta format; for `autobuild` it is `{format, colors, strategy, curve, types, focus, wildcards, sideboard, commander}` and the report carries `build: {deck, upgrades, issues}`. For `limited` it is `{ident, colors, splash, strategy, curve, focus}` where `ident` is the draft key or sealed course id from the Live state (`build_key` = `limited:<ident>`). Returns `{"ok", "key"}`; the answer arrives as a `report` event. |
 
 ## History, decks, economy, collection
 
 | Method | Path | Returns |
 | --- | --- | --- |
-| GET | `/api/history` | Summary, insights, drafts, saved draft replays, the last 300 matches. |
+| GET | `/api/history` | Summary, insights, drafts, saved draft replays, rank history for the season (`ranks`), the last 300 matches. |
 | GET | `/api/drafts` | Saved drafts: key, event, start, picks, record, review status. |
 | GET | `/api/draft?key=` | One draft, pick by pick: pack ranked by score, your pick and its rank, the AI advice; summary, record, deck played, review report. |
 | GET | `/api/decks` | Your Arena decks. |
 | GET | `/api/deck?id=` | One deck in detail, plus its review report. |
 | GET | `/api/economy` | Wallet, trend, rewards, quests, events, ROI, season, rank, plan, mastery, deck goals, plan report. |
-| GET | `/api/collection` | Collection meta, set completion, deck goals, deck-idea reports. |
+| GET | `/api/collection` | Collection meta, set completion, deck goals, pack advice (`packs`), deck-idea reports. |
 
 ## Cards and the deck builder
 
@@ -39,6 +39,7 @@ bodies are JSON.
 | GET | `/api/card?id=` or `?name=` | Inspector data. |
 | GET | `/api/search` | Query: `q`, `colors` (e.g. `WU`), `mode` (`within`, `any`, `exact`), `type`, `cmc` (7 = 7+), `rarity` (e.g. `RM`), `set`, `fmt`, `owned` (`1` owned, `0` not owned, empty all), `sort` (`cmc`, `name`, `rarity`, `owned`), `offset`, `limit` (max 200). |
 | GET | `/api/sets` | Set codes for the filter and the main formats. |
+| GET | `/api/commanders?fmt=Brawl` | Your legal commanders, with color identity and how many of your owned, legal cards fit (`depth`, `lands`). |
 | GET | `/api/builds` | Saved builder decks. |
 | GET | `/api/build?id=` | One saved deck (and its review report). |
 | GET | `/api/build/from_deck?id=` | An Arena deck converted to a builder deck (not saved). |

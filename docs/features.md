@@ -24,7 +24,8 @@ Everywhere: hover a card image or an underlined card name for a large preview; c
   The card the advice names is shown beside it and outlined in **gold** in your hand.
 - **Quick read** (instant, no AI): lethal checks, the clock, attack and block math (first strike,
   deathtouch, flying/reach, trample), and in Limited the opponent's possible instant-speed tricks for
-  their open mana.
+  their open mana. At a mulligan: the chance this hand hits its 3rd and 4th land drops on time, on the
+  play and on the draw.
 - **Their deck** (Constructed): once the opponent has shown 2+ cards, MTGAI matches them against the cached
   meta lists for the format (MTGGoldfish, see [Meta decks](#meta-decks)) and names the archetype, with how many
   of their cards match, your record against it, and the rest of its list as card images. Rare cards that only
@@ -77,6 +78,8 @@ Daily and weekly win rewards left (and their gold), open quests and unused token
 - Tiles: all matches, last 10 and current streak, win rate on the play vs on the draw, kept 7 vs after a
   mulligan.
 - Daily wins/losses chart.
+- **Rank this season**: Constructed and Limited rank as a step chart (hover for the rank at any time; a table
+  view underneath).
 - **Insights**: plain-language findings from your numbers (for example a big play/draw gap, mulligan
   results, your toughest matchup).
 - Record by deck, by opponent colors and by event; short vs long games.
@@ -94,7 +97,8 @@ Daily and weekly win rewards left (and their gold), open quests and unused token
 - All your Arena decks (filter by name or format; unplayed precons hidden by default).
 - For the selected deck:
   - record and play/draw split;
-  - lands and average mana value;
+  - lands and average mana value, the land count Frank Karsten's formula suggests for that curve, and the odds of a
+    2–5-land opening hand and of hitting your 3rd and 4th land drops on the play and on the draw;
   - curve, card types and color pips;
   - your record against each opponent color pair.
 - **Decklist** as card images grouped by type, with copies you don't own dimmed.
@@ -119,8 +123,9 @@ Daily and weekly win rewards left (and their gold), open quests and unused token
   - name and format;
   - card count against the format's size, lands, average mana value, sideboard size;
   - curve and pips;
-  - warnings for deck size, cards not legal in the format, and more than 4 copies (1 in Brawl), with basic
-    lands and "any number" cards exempt;
+  - warnings for deck size, cards not legal in the format, more than 4 copies (1 in Brawl), with basic
+    lands and "any number" cards exempt, and in Brawl cards outside the commander's colors;
+  - the same land-count advice and land-drop odds as the Decks tab;
   - **To craft**: the wildcards needed by rarity, next to how many you have.
 - Rows have **−/+**, **→SB / →MD**, and in Brawl formats **★** to make a card the commander.
 - **Save**, **Open saved deck**, **New**, **Delete**.
@@ -135,6 +140,9 @@ Daily and weekly win rewards left (and their gold), open quests and unused token
   - The AI gets your owned, legal, on-color cards, ranked for the request (cards seen in current meta lists,
     focus and type matches, curve fit, rarity) and capped at about 260 cards plus your lands.
   - It also gets a list of strong cards you don't own, taken from the current meta lists.
+  - **Brawl and Historic Brawl**: pick a commander from your own legendaries (listed with how many of your cards
+    fit their colors) or let the AI choose; the commander's colors decide the card pool. MTGGoldfish's Brawl
+    page is Magic Online data, not Arena, so there are no Brawl meta decks.
   - It returns a full deck plus 3-8 upgrades priced in wildcards.
   - MTGAI checks the deck: unknown cards are dropped, copies you don't own and illegal cards are flagged, and
     the deck is topped up or trimmed to size with basic lands.
@@ -198,6 +206,9 @@ Unsaved work is kept in the browser, so it survives a reload.
 - Unique cards and copies, wildcards, and when the collection was last read.
 - **Set completion** for the sets in Standard, by rarity (playsets and unique cards). Click a set to browse it.
 - **Wildcards to finish your decks**, and saved deck ideas.
+- **Which packs to buy**: for each set, the chance one pack's rare slot is a rare or mythic you still need for your
+  recent decks, saved builder decks and the Standard meta decks you already own 60%+ of. Arena's duplicate
+  protection is taken into account. When even the best set is a long shot, it says crafting is cheaper.
 - **Browse cards**: the same search as the deck builder, defaulting to cards you own. Click to inspect.
 
 ## Settings
