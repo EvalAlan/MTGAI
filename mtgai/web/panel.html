@@ -211,7 +211,7 @@ input[type=text] { background: var(--panel2); color: var(--text); border: 1px so
     <option value="none">No AI (dry run)</option>
   </select>
   <button id="screen" title="Screenshot Arena and read the draft pack">Read pack</button>
-  <button id="popout" title="Open a small window with just the advice, library odds and opponent's deck, to keep beside Arena">Pop out</button>
+  <button id="popout" title="Open a small always-on-top window with just the advice, library odds and opponent's deck">Pop out</button>
   <a id="fullpanel" href="/" target="_blank">full panel ↗</a>
   <button class="primary" id="ask" title="Ask about the current spot now">Ask now</button>
 </header>
@@ -263,7 +263,23 @@ const ANON = /[?&]anon\b/.test(location.search);  // screenshot mode: hide playe
 if (ANON) document.body.classList.add("anon");
 const MINI = /[?&]mini\b/.test(location.search);  // pop-out: advice and the essentials only
 if (MINI) { document.body.classList.add("mini"); document.title = "MTGAI mini"; }
-$("popout").onclick = () => window.open("/?mini", "mtgai-mini", "width=440,height=760");
+// Pop out: an always-on-top Picture-in-Picture window (Chromium browsers: Chrome, Brave, Edge) holding the mini
+// panel; elsewhere a plain small window.
+$("popout").onclick = async () => {
+  if ("documentPictureInPicture" in window) {
+    try {
+      const pip = await documentPictureInPicture.requestWindow({ width: 440, height: 760 });
+      pip.document.title = "MTGAI mini";
+      pip.document.body.style.cssText = "margin:0;background:#0f1115;overflow:hidden";
+      const f = pip.document.createElement("iframe");
+      f.src = location.origin + "/?mini";
+      f.style.cssText = "border:0;width:100vw;height:100vh;display:block";
+      pip.document.body.appendChild(f);
+      return;
+    } catch (e) { /* fall back to a normal window */ }
+  }
+  window.open("/?mini", "mtgai-mini", "width=440,height=760");
+};
 let tick = null, page = "live", selDeck = null;
 const cache = {};
 
@@ -471,8 +487,15 @@ function stateCards() {
 function advisedNames() {
   const a = S.advice, ans = (a && a.answer) || {};
   if (!a || a.status !== "done" && !ans.do) return [];
-  const t = (ans.do || "") + " " + (ans.next || "");
-  return Object.keys(stateCards()).filter((n) => n.length > 2 && t.includes(n));
+  const t = ans.do || "";  // gold = what to play or pick now; NEXT names later plays and cards to watch
+  // Skip names the advice mentions negatively ("don't cast X", "hold X", "X has no legal target").
+  const neg = (i, n) => /\b(don't|do not|not|never|hold|keep|save|without)\b[^.;,]{0,25}$/i.test(t.slice(Math.max(0, i - 40), i))
+    || /^[^.;,]{0,6}\b(has no|can't|cannot|isn't|won't)\b/i.test(t.slice(i + n.length, i + n.length + 30));
+  return Object.keys(stateCards()).filter((n) => {
+    if (n.length <= 2) return false;
+    for (let i = t.indexOf(n); i >= 0; i = t.indexOf(n, i + 1)) if (!neg(i, n)) return true;
+    return false;
+  });
 }
 
 function renderAdvice() {
@@ -647,7 +670,7 @@ function miniGame(s) {
   for (const n of (a.notes || []).filter((n) => /LETHAL|Careful|land drop/.test(n))) h += `<div class="mrow hot">${esc(n)}</div>`;
   h += `</section>`;
   const adv = new Set(advisedNames()), castable = new Set(((p || {}).options || []).filter((o) => o.affordable !== false && /Cast|Play/.test(o.action || "")).map((o) => o.grpId));
-  if ((s.hand || []).length && imgsOn) h += `<section><div class="sub">Hand${castable.size ? ' <span class="won">· green = castable</span>' : ""}</div><div class="crow" style="margin-top:4px">${s.hand.map((o) => cardImg(o, { w: 62, cls: (castable.has(o.grpId) ? "can" : "") + (adv.has(o.name) ? " adv" : "") })).join("")}</div></section>`;
+  if ((s.hand || []).length && imgsOn) h += `<section><div class="sub">Hand${castable.size ? ' <span class="won">· green = castable</span>' : ""}${adv.size ? ' <span class="gold">· gold = advised</span>' : ""}</div><div class="crow" style="margin-top:4px">${s.hand.map((o) => cardImg(o, { w: 62, cls: (castable.has(o.grpId) ? "can" : "") + (adv.has(o.name) ? " adv" : "") })).join("")}</div></section>`;
   const ar = a.archetype;
   if (ar) h += `<section><div class="mrow">Opponent ${ar.confidence === "high" ? "is probably on" : "might be on"} <b>${esc(ar.name)}</b> ${colorSpan(ar.colors || "")} <span class="sub">· ${esc(ar.matched.length)} of ${esc(ar.shown)} cards match</span></div>
     <div class="sub">Also runs: ${ar.expect.filter((c) => !c.land).slice(0, 8).map((c) => `${cn(c.name, c.id)}${c.n > 1 ? " ×" + esc(c.n) : ""}`).join(", ")}</div></section>`;

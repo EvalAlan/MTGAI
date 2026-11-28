@@ -4,10 +4,13 @@ The panel has a header and eight tabs. The header shows gold, gems, wildcards (c
 daily wins left and unused tokens, plus switches for **Card images**, **Auto advice**, the AI provider,
 **Read pack** (human drafts) and **Ask now**.
 
-**Pop out** (header) opens the **mini panel**: a narrow window to keep beside Arena with just the advice, the turn
+**Pop out** (header) opens the **mini panel**: a narrow window that stays on top of other windows (a
+Picture-in-Picture window in Chrome, Brave and Edge; a normal small window elsewhere) with just the advice, the turn
 and life totals, your hand (castable in green, advised in gold), warnings like lethal, the opponent's likely deck,
 and your library odds. In drafts it shows the top-ranked cards of the pack. It updates live like the full panel;
-**full panel ↗** opens the rest. You can also open it directly at `http://127.0.0.1:47380/?mini`.
+**full panel ↗** opens the rest. You can also open it directly at `http://127.0.0.1:47380/?mini` (as a normal window).
+
+<img src="images/mini-game.jpg" width="300" alt="Mini panel in a game"> <img src="images/mini-draft.jpg" width="300" alt="Mini panel in a draft">
 
 Everywhere: hover a card image or an underlined card name for a large preview; click it for the
 **card inspector**.
@@ -26,7 +29,8 @@ Everywhere: hover a card image or an underlined card name for a large preview; c
   - **WATCH**: what the opponent is likely to do and what to play around;
   - **NEXT**: the plan for the next turn.
 
-  The card the advice names is shown beside it and outlined in **gold** in your hand.
+  The card the advice says to play is shown beside it and outlined in **gold** in your hand (only the DO line
+  counts, and cards it tells you *not* to play aren't outlined).
 - **Quick read** (instant, no AI): lethal checks, the clock, attack and block math (first strike,
   deathtouch, flying/reach, trample), and in Limited the opponent's possible instant-speed tricks for
   their open mana. At a mulligan: the chance this hand hits its 3rd and 4th land drops on time, on the

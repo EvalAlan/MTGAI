@@ -60,8 +60,12 @@ troubleshooting.
 | **Collection** | Set completion by rarity, wildcards needed for your decks, which set's packs are most likely to give you cards you need, and a card browser. |
 | **Settings** | Turn each automatic AI trigger on or off. |
 
-**Pop out** opens a narrow **mini panel** to keep beside Arena: the advice, life totals, your hand, the opponent's
-likely deck and your library odds, nothing else.
+**Pop out** opens a narrow **mini panel** that stays on top of Arena: the advice, life totals, your hand, the
+opponent's likely deck and your library odds, nothing else. In drafts it shows the top of the pack and the AI's pick.
+
+| In a game | In a draft |
+| --- | --- |
+| <img src="docs/images/mini-game.jpg" width="330" alt="Mini panel in a game: the advice, life totals, hand with castable cards in green, the opponent's likely meta deck and library draw odds"> | <img src="docs/images/mini-draft.jpg" width="330" alt="Mini panel in a draft: the AI's pick with its reasons, and the top six cards of the pack ranked by 17lands win rate"> |
 
 Click any card image or underlined card name to open the **card inspector**: rules text, faces, copies
 owned, your win rate when you draw it, opponents' win rate when they show it, legality, 17lands rating and
