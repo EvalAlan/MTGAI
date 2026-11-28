@@ -158,7 +158,7 @@ def main(argv: list[str] | None = None) -> int:
                         ok = False
                     if not ok:
                         view.load_uri(a.url)
-                view.evaluate_javascript("!!(document.body && document.body.classList.contains('mini') && window.S)",
+                view.evaluate_javascript("!!(document.body && document.body.classList.contains('mini') && typeof S === 'object')",
                                          -1, None, None, None, done)
             return True
         GLib.timeout_add_seconds(15, check)
