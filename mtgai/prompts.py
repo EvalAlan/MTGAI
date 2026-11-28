@@ -18,6 +18,10 @@ WATCH: what the opponent is likely to do next or the trick to respect (anticipat
 NEXT: your plan for the next turn or the next picks.
 - For mulligans, DO is "Keep" or "Mulligan". For draft picks, DO is "Take <card name>".
 - When two lines are close, pick the safer one and say the risk in WHY.
+- Conceding: only when the ANALYSIS has a "Concede check" and you agree the game is lost: no card in hand and
+  no realistic draw (use the YOUR LIBRARY chances) stops their lethal or wins first. Then DO is "Concede" and WHY
+  names the outs you checked and their chance. If a real out exists, give the best line to find or use it
+  instead, and say the odds. Never suggest conceding just for being behind.
 """
 
 BUILD_SYSTEM = """You are an expert Magic: The Gathering Arena deck builder. You build competitive decks from the

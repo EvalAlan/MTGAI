@@ -142,6 +142,61 @@ def pt(o):
     return f"{o.get('power', 0)}/{o.get('toughness', 0)}"
 
 
+def _through(attackers: list[dict], blockers: list[dict]) -> int:
+    """Damage that gets through if the defender blocks the biggest attackers it legally can, one blocker each
+    (chump blocks included). Ignores tricks, removal, lifegain and trample: a quick bound, not a proof."""
+    left = sorted(attackers, key=lambda a: a.get("power", 0), reverse=True)
+    free = [b for b in blockers if not b.get("tapped")]
+    unblocked = 0
+    for a in left:
+        b = next((b for b in free if can_block(b, a)), None)
+        if b is not None and not _kw(a, "Trample"):
+            free.remove(b)
+        else:
+            unblocked += a.get("power", 0) * (2 if _kw(a, "Double strike") else 1)
+    return unblocked
+
+
+def concede_check(s: dict) -> dict | None:
+    """Is this game very likely lost? True when, on the current board, the opponent's next attack kills you even
+    after your best blocks, and you can't kill them first. The AI weighs your hand and draws (outs) before saying
+    to concede; this only raises the question."""
+    me, opp = s["me"], s["opp"]
+    life, their_life = me.get("life"), opp.get("life")
+    p = s.get("pending") or {}
+    if s.get("over") or not life or not their_life or p.get("type") in ("MulliganReq", "ChooseStartingPlayerReq"):
+        return None
+    mine = [o for o in me["permanents"] if "power" in o and not _kw(o, "Defender")]
+    theirs = [o for o in opp["permanents"] if "power" in o and not _kw(o, "Defender")]
+    my_blk = [o for o in me["permanents"] if "power" in o]
+    their_blk = [o for o in opp["permanents"] if "power" in o]
+    my_turn = s["active"] == "me"
+    before_combat = s["phase"] in ("Beginning", "Main1") or (s["phase"] == "Combat" and s.get("step") in ("BeginCombat", "DeclareAttack"))
+    if my_turn:
+        # Their next attack: everything they have (it untaps), into your creatures that stay untapped.
+        incoming, my_blockers = theirs, [o for o in my_blk if not o.get("tapped")]
+        # Your best shot first: this turn's attack if combat hasn't happened, else none before theirs.
+        mine_now = [o for o in mine if not o.get("tapped") and not o.get("sick")] if before_combat else []
+        my_shot = _through(mine_now, [dict(o, tapped=False) for o in their_blk])
+    else:
+        if before_combat:  # their attack this turn: untapped creatures that can attack
+            incoming = [o for o in theirs if not o.get("tapped") and not o.get("sick")]
+        elif s["phase"] == "Combat":
+            incoming = [o for o in theirs if o.get("attacking")]
+        else:
+            return None  # their combat is over; your turn comes first
+        my_blockers = [o for o in my_blk if not o.get("tapped")]
+        my_shot = 0
+    through = _through(incoming, my_blockers)
+    if through < life or my_shot >= their_life:
+        return None
+    return {"through": through, "life": life, "hand": me.get("hand", 0), "open_mana": me.get("open_mana", 0),
+            "my_shot": my_shot, "their_life": their_life,
+            "note": (f"Concede check: their {'attack' if not my_turn else 'next attack'} deals about {through} after your "
+                     f"best blocks vs your {life} life, and you can't deal {their_life} first. Only outs: removal, a "
+                     f"sweeper, lifegain or a fog from your {me.get('hand', 0)} card(s) in hand or your next draw.")}
+
+
 def game_analysis(db: CardDB, s: dict, ratings: dict | None, limited: bool, set_code: str | None) -> dict:
     me, opp = s["me"], s["opp"]
     notes: list[str] = []
@@ -163,6 +218,11 @@ def game_analysis(db: CardDB, s: dict, ratings: dict | None, limited: bool, set_
     if (me.get("life") or 0) > 0 and opp_power:
         notes.append(f"Their board has {opp_power} power vs your {me['life']} life "
                      f"(~{-(-me['life'] // opp_power)} turns unblocked).")
+
+    cc = concede_check(s)
+    if cc:
+        out["concede"] = cc
+        notes.append(cc["note"])
 
     lib = s.get("library")
     if ptype == "MulliganReq" and lib:

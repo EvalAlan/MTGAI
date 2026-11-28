@@ -260,6 +260,9 @@ class App:
                     limited = s.get("format") == "Limited" or is_limited(s.get("event"))
                     s["analysis"] = analysis.game_analysis(self.db, s, self.ratings.get(set_code) if limited else None,
                                                            limited, set_code)
+                    if s["analysis"].get("concede"):
+                        s["analysis"]["concede"]["stakes"] = self.concede_stakes(s, limited)
+                        s["analysis"]["notes"].append("  " + s["analysis"]["concede"]["stakes"])
                     try:
                         pr = self.stats.predict_opponent((s.get("opp_seen") or []) + (s.get("opp_seen_match") or []),
                                                          "Limited" if limited else "Constructed", s.get("event"))
@@ -328,6 +331,23 @@ class App:
                        analysis=analysis.draft_pick(self.db, cards, pool, (pk, pi), ratings, d.seen))
         return out
 
+    def concede_stakes(self, s: dict, limited: bool) -> str:
+        """What conceding costs or saves here, for the concede check (rank tier, best-of-three)."""
+        ev = s.get("event") or ""
+        parts = []
+        try:
+            r = self.econ.rank() or {}
+        except Exception:
+            r = {}
+        tier = r.get("l_class" if limited else "c_class")
+        ranked = "Ladder" in ev or "Ranked" in ev or "Premier" in ev or "Trad" in ev or "Quick" in ev or "Sealed" in ev
+        if ranked and tier == "Bronze":
+            parts.append("You're Bronze, where a loss costs no rank: conceding a lost game only saves time.")
+        parts.append("A concession counts as a loss like any other; playing on keeps the chance they misplay or time out.")
+        if re.search(r"Bo3|Trad|Traditional", ev) or s.get("game_no", 1) > 1:
+            parts.append("Best of three: conceding now also hides the rest of your deck before sideboarding.")
+        return " ".join(parts)
+
     def maybe_advise_game(self, s: dict) -> None:
         if s.get("over") and s.get("result") and self.cfg["triggers"].get("review"):
             key = (s["match_id"], s["game_no"], "review")
@@ -379,6 +399,8 @@ class App:
         combat, or a target/choice whose source and pick the plan named. Saves an AI call."""
         if not self.cfg.get("follow_plan", True):
             return None
+        if (s.get("analysis") or {}).get("concede"):
+            return None  # a likely-lost board deserves a fresh look, not the earlier plan
         p = s.get("pending") or {}
         t = p.get("type")
         plans = self._turn_plans(s)

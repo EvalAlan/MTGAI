@@ -51,6 +51,13 @@ Everywhere: hover a card image or an underlined card name for a large preview; c
   deathtouch, flying/reach, trample), and in Limited the opponent's possible instant-speed tricks for
   their open mana. At a mulligan: the chance this hand hits its 3rd and 4th land drops on time, on the
   play and on the draw.
+- **Concede check**: when the opponent's next attack kills you even after your best blocks, and you can't
+  kill them first, the Quick read (and the mini panel) flags the game as likely lost, with what conceding
+  costs here (nothing in Bronze, and in best of three it hides the rest of your deck before sideboarding).
+  The AI then checks your outs (your hand, and the chance of drawing an answer from your library) and says
+  **Concede** only when none are realistic; otherwise it gives the line that plays to your outs. It's a
+  quick bound that ignores removal, lifegain and tricks, which is why the AI makes the call. On 24 recorded
+  games it flagged 7 of 13 losses and none of the 11 wins.
 - **Their deck** (Constructed): once the opponent has shown 2+ cards, MTGAI matches them against the cached
   meta lists for the format (MTGGoldfish or Aetherhub, see [Meta decks](#meta-decks)) and names the archetype, with how many
   of their cards match, your record against it, and the rest of its list as card images. Rare cards that only

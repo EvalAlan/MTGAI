@@ -146,6 +146,43 @@ class Combat(unittest.TestCase):
 
 
 @unittest.skipUnless(HAVE_DB, "MTGA card database not installed")
+class ConcedeCheck(unittest.TestCase):
+    @staticmethod
+    def state(mine, theirs, life=5, their_life=20, active="me", phase="Main1", step=""):
+        cr = lambda i, p, t, **k: {"id": i, "name": f"C{i}", "power": p, "toughness": t, "keywords": k.pop("kw", []), **k}
+        side = lambda L, life: {"life": life, "hand": 1, "open_mana": 0, "permanents": [cr(*x[:3], **(x[3] if len(x) > 3 else {})) for x in L]}
+        return {"me": side(mine, life), "opp": side(theirs, their_life), "active": active, "phase": phase, "step": step,
+                "pending": {"type": "ActionsAvailableReq"}}
+
+    def test_dead_on_board(self):
+        s = self.state([(1, 1, 1)], [(10, 3, 3), (11, 3, 3), (12, 2, 2)])
+        c = analysis.concede_check(s)
+        self.assertIsNotNone(c)
+        self.assertEqual(c["through"], 5)  # the 1/1 chumps a 3/3: 3 + 2 get through
+        self.assertIn("Concede check", c["note"])
+
+    def test_enough_blockers(self):
+        self.assertIsNone(analysis.concede_check(self.state([(1, 1, 1), (2, 1, 1)], [(10, 3, 3), (11, 3, 3), (12, 2, 2)])))
+
+    def test_fliers_get_past_ground_blockers(self):
+        fly = {"kw": ["Flying"]}
+        s = self.state([(1, 2, 2), (2, 2, 2)], [(10, 3, 3, fly), (11, 2, 2, fly)])
+        self.assertEqual(analysis.concede_check(s)["through"], 5)
+
+    def test_not_when_you_win_first(self):
+        s = self.state([(1, 6, 6)], [(10, 3, 3), (11, 3, 3)], life=5, their_life=6)
+        self.assertIsNone(analysis.concede_check(s))  # your 6/6 blocks one: only 3 gets through
+        s = self.state([(1, 6, 6)], [(10, 3, 3, {"tapped": True}), (11, 3, 3, {"tapped": True})], life=5, their_life=6)
+        self.assertIsNone(analysis.concede_check(s))
+
+    def test_their_combat_over(self):
+        s = self.state([], [(10, 9, 9)], active="opp", phase="Main2")
+        self.assertIsNone(analysis.concede_check(s))
+
+    def test_prompt_rule(self):
+        self.assertIn("Concede check", prompts.SYSTEM)
+
+
 class Replays(unittest.TestCase):
     def run_fixture(self, name):
         from mtgai.app import App, load_config

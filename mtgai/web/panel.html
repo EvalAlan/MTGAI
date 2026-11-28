@@ -42,6 +42,8 @@ section h2 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; lette
 @keyframes spin { to { transform: rotate(360deg); } }
 .notes div { padding: 3px 0; }
 .notes .hot { color: var(--warn); font-weight: 600; }
+.concede { border: 1px solid var(--warn); border-radius: 8px; padding: 8px 10px; margin: 6px 0; }
+.concede b { color: var(--warn); }
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
 th, td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
 th { color: var(--muted); font-weight: 500; font-size: 12px; }
@@ -503,7 +505,8 @@ function renderAdvice() {
   } else if (a.status === "superseded") {
     body = `<div class="do sub">Replaced by a newer decision.</div>`;
   } else if (ans.do || ans.why) {
-    body = `<div class="do">${L(ans.do || "")}</div>` +
+    const conc = /^\s*concede\b/i.test(ans.do || "");
+    body = `<div class="do${conc ? " concede" : ""}">${conc ? "<b>⚑</b> " : ""}${L(ans.do || "")}</div>` +
       (ans.why ? `<div class="row"><b>WHY</b>${L(ans.why)}</div>` : "") +
       (ans.watch ? `<div class="row watch"><b>WATCH</b>${L(ans.watch)}</div>` : "") +
       (ans.next ? `<div class="row next"><b>NEXT</b>${L(ans.next)}</div>` : "");
@@ -585,7 +588,7 @@ function renderGame(s) {
   const notes = a.notes || [];
   if (notes.length || a.attack || a.block || a.tricks || a.predict || a.archetype) {
     h += `<section><h2>Quick read</h2><div class="notes">` +
-      notes.map((n) => `<div class="${/LETHAL|Careful/.test(n) ? "hot" : ""}">${esc(n)}</div>`).join("") + `</div>`;
+      notes.map((n) => `<div class="${/LETHAL|Careful|Concede check/.test(n) ? "hot" : /^\s/.test(n) ? "sub" : ""}">${esc(n)}</div>`).join("") + `</div>`;
     if (a.archetype) h += archetypeBox(a.archetype);
     if (a.attack && a.attack.length) {
       h += `<table style="margin-top:8px"><tr><th>Attacker</th><th>Verdict</th><th>Possible blocks</th></tr>` +
@@ -661,6 +664,7 @@ function miniGame(s) {
     ${side("You", me)}${side("Opponent", opp)}`;
   if (s.over) h += `<div class="mrow"><b>Game over</b> <span class="sub">${esc((s.result || []).join(" · "))}</span></div>`;
   for (const n of (a.notes || []).filter((n) => /LETHAL|Careful|land drop/.test(n))) h += `<div class="mrow hot">${esc(n)}</div>`;
+  if (a.concede) h += `<div class="mrow concede"><b>Likely lost?</b> their next attack deals ~${esc(a.concede.through)} after your best blocks vs your ${esc(a.concede.life)} life. <span class="sub">Ask the advice before conceding: it checks your outs.</span></div>`;
   h += `</section>`;
   const adv = new Set(advisedNames()), castable = new Set(((p || {}).options || []).filter((o) => o.affordable !== false && /Cast|Play/.test(o.action || "")).map((o) => o.grpId));
   if ((s.hand || []).length && imgsOn) h += `<section><div class="sub">Hand${castable.size ? ' <span class="won">· green = castable</span>' : ""}${adv.size ? ' <span class="gold">· gold = advised</span>' : ""}</div><div class="crow" style="margin-top:4px">${s.hand.map((o) => cardImg(o, { w: 62, cls: (castable.has(o.grpId) ? "can" : "") + (adv.has(o.name) ? " adv" : "") })).join("")}</div></section>`;
