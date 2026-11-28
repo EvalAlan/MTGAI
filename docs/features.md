@@ -235,6 +235,12 @@ Unsaved work is kept in the browser, so it survives a reload.
 - **Free rewards**: daily and weekly win rewards left and when they reset; quests with progress and a
   reroll hint when a 500-gold quest could become 750.
 - Season end and your Constructed and Limited ranks.
+- **Best use of your Draft (or Sealed) Tokens**: which event to spend them on, for the newest set. It compares
+  Premier and Traditional Draft at your Limited win rate: gems and packs back, their value (packs at 200 gems),
+  and how many games you'd get to play. When two events are within 10% on value, it picks the one with more games.
+  It also says how much 17lands data MTGAI has for the set and whether a loss can cost you rank. Traditional is
+  best of three, so your per-game win rate is converted to a match win rate first: at 25% per game you win
+  about 16% of matches. Arena doesn't log which events are running, so check the event is open.
 - **Best use of your gold and gems**: tips from your inventory, for example:
   - unused tokens and unopened packs;
   - whether Quick Draft is affordable;

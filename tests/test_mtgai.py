@@ -378,6 +378,22 @@ class History(unittest.TestCase):
         self.assertGreater(hi["ev_gems"], lo["ev_gems"])
         self.assertGreater(hi["avg_wins"], lo["avg_wins"])
 
+    def test_bo3_uses_match_win_rate(self):
+        self.assertAlmostEqual(economy.bo3_match_wr(0.5), 0.5)
+        self.assertLess(economy.bo3_match_wr(0.25), 0.25)
+        self.assertEqual(economy.event_ev("Traditional Draft", 0.25)["win_rate"], 16)
+        self.assertAlmostEqual(economy.bo1_losses(0.01), 3, places=3)   # never reaches 7 wins
+        self.assertLess(economy.bo1_losses(0.99), 0.1)                  # almost always 7-0
+
+    def test_token_plan(self):
+        inv = {"tokens": {"DraftToken": 2}}
+        low = economy.token_plan(inv, 25.0, 12, "TRK", (79, 336, 4145), "Bronze")[0]
+        self.assertEqual((low["best"], low["set"], low["count"]), ("Premier Draft", "TRK", 2))
+        self.assertTrue(any("79 of its 336" in r for r in low["reasons"]))
+        self.assertTrue(any("Bronze" in r for r in low["reasons"]))
+        self.assertEqual(economy.token_plan(inv, 62.0, 30, "TRK", None, "Gold")[0]["best"], "Traditional Draft")
+        self.assertEqual(economy.token_plan({"tokens": {}}, 50.0, 30, "TRK", None, None), [])
+
 
 @unittest.skipUnless(HAVE_DB, "MTGA card database not installed")
 class Advice(unittest.TestCase):

@@ -52,16 +52,80 @@ def bo3_distribution(p: float, matches: int = 3) -> dict[int, float]:
     return {w: comb(matches, w) * p ** w * (1 - p) ** (matches - w) for w in range(matches + 1)}
 
 
+def bo1_losses(p: float, max_w: int = 7, max_l: int = 3) -> float:
+    """Expected losses in a 'max_w wins or max_l losses' run (max_l unless the run reaches max_w wins first)."""
+    p = min(max(p, 0.01), 0.99)
+    # Runs that hit max_w wins with l < max_l losses: the last game is a win.
+    early = sum(comb(max_w - 1 + l, l) * p ** max_w * (1 - p) ** l * l for l in range(max_l))
+    reach = sum(comb(max_w - 1 + l, l) * p ** max_w * (1 - p) ** l for l in range(max_l))
+    return early + (1 - reach) * max_l
+
+
+def bo3_match_wr(p: float) -> float:
+    """Best-of-three match win rate from a per-game win rate (your Limited history is mostly Bo1 games)."""
+    return p * p * (3 - 2 * p)
+
+
 def event_ev(name: str, win_rate: float) -> dict:
+    """Expected prizes at a per-game win rate. Bo3 events convert it to a match win rate first."""
     e = EVENTS[name]
-    dist = bo1_distribution(win_rate, e["max_w"], e["max_l"]) if e["format"] == "bo1" else bo3_distribution(win_rate, e["matches"])
+    if e["format"] == "bo1":
+        p = win_rate
+        dist = bo1_distribution(p, e["max_w"], e["max_l"])
+        avg_w = sum(w * pr for w, pr in dist.items())
+        games = avg_w + bo1_losses(p, e["max_w"], e["max_l"])
+    else:
+        p = bo3_match_wr(win_rate)
+        dist = bo3_distribution(p, e["matches"])
+        avg_w = sum(w * pr for w, pr in dist.items())
+        games = e["matches"] * (2 + 2 * win_rate * (1 - win_rate))
     gems = sum(pr * e["prize"][w][0] for w, pr in dist.items())
     packs = sum(pr * e["prize"][w][1] for w, pr in dist.items())
-    avg_w = sum(w * pr for w, pr in dist.items())
-    return {"event": name, "win_rate": round(win_rate * 100), "entry_gold": e["gold"], "entry_gems": e["gems"],
+    return {"event": name, "win_rate": round(p * 100), "entry_gold": e["gold"], "entry_gems": e["gems"],
             "ev_gems": round(gems), "ev_packs": round(packs, 2), "avg_wins": round(avg_w, 2),
+            "games": round(games, 1), "value_gems": round(gems + packs * PACK_GEMS),
             "gem_return_pct": round(100 * gems / e["gems"]), "note": e["note"],
             "dist": {w: round(pr * 100, 1) for w, pr in dist.items()}}
+
+
+TOKEN_EVENTS = {"DraftToken": ["Premier Draft", "Traditional Draft"], "SealedToken": ["Sealed"]}
+
+
+def token_plan(inv: dict | None, game_wr: float | None, n: int, newest_set: str | None,
+               rated: tuple[int, int, int] | None, limited_tier: str | None) -> list[dict]:
+    """Which event to spend each kind of entry token on, with the reasons. rated = (cards with win rates,
+    cards in the set, 17lands games) for the newest set."""
+    toks = (inv or {}).get("tokens") or {}
+    wr = game_wr / 100 if game_wr is not None and n >= 8 else 0.5
+    src = f"your {game_wr}% Limited game win rate over {n}" if game_wr is not None and n >= 8 else \
+        "a 50% win rate (not enough Limited history yet)"
+    out = []
+    for tok, events in TOKEN_EVENTS.items():
+        if not toks.get(tok):
+            continue
+        opts = [event_ev(e, wr) for e in events]
+        best = max(opts, key=lambda o: (o["value_gems"], o["games"]))
+        # Within 10% on value, the event with more games is the better use (more cards seen, more practice).
+        close = [o for o in opts if o["value_gems"] >= 0.9 * best["value_gems"]]
+        best = max(close, key=lambda o: o["games"]) if close else best
+        reasons = []
+        for o in opts:
+            reasons.append(f"{o['event']}: about {o['ev_gems']} gems and {o['ev_packs']} packs back "
+                           f"(~{o['value_gems']} gems of value, packs at {PACK_GEMS}) over ~{o['games']} games"
+                           + (f"; you'd win about {o['win_rate']}% of best-of-three matches" if EVENTS[o['event']]['format'] == 'bo3' else "") + ".")
+        if newest_set:
+            if rated and rated[0]:
+                reasons.append(f"Draft {newest_set}, the newest set: MTGAI has 17lands win rates for {rated[0]} of its "
+                               f"{rated[1]} cards ({rated[2]:,} games), so the pick advice has real data.")
+            else:
+                reasons.append(f"Draft {newest_set}, the newest set (no 17lands win rates cached for it yet: "
+                               "Settings → Data & downloads).")
+        if limited_tier == "Bronze":
+            reasons.append("Your Limited rank is Bronze, where losses cost nothing: every win only moves you up.")
+        out.append({"token": tok, "count": toks[tok], "best": best["event"], "set": newest_set, "source": src,
+                    "options": opts, "reasons": reasons,
+                    "label": {"DraftToken": "Draft Token", "SealedToken": "Sealed Token"}[tok]})
+    return out
 
 
 def parse_time(s: str | None) -> float | None:

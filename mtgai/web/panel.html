@@ -657,6 +657,13 @@ function miniContext(st) {
   }
   return h;
 }
+function tokenPlan(list) {
+  return (list || []).map((tp) => `<div class="pv" style="margin-bottom:14px"><h2>Best use of your ${esc(tp.count)} ${esc(tp.label)}${tp.count > 1 ? "s" : ""}</h2>
+    <div class="do" style="font-size:20px">${esc(tp.best)}${tp.set ? " · " + esc(tp.set) : ""}</div>
+    ${tp.reasons.map((r) => `<div class="ins priv">${esc(r)}</div>`).join("")}
+    ${tp.options.length > 1 ? `<table style="margin-top:6px"><tr><th>Event</th><th class="num">Gems back</th><th class="num">Packs back</th><th class="num">Value</th><th class="num">Games</th></tr>${tp.options.map((o) => `<tr${o.event === tp.best ? ' class="won"' : ""}><td>${esc(o.event)}</td><td class="num">${num(o.ev_gems)}</td><td class="num">${esc(o.ev_packs)}</td><td class="num">${num(o.value_gems)}</td><td class="num">~${esc(o.games)}</td></tr>`).join("")}</table>` : ""}
+    <div class="sub" style="margin-top:6px">At <span class="priv">${esc(tp.source)}</span>. Value counts packs at 200 gems; when two events are within 10%, the one with more games wins. Arena doesn't log which events are running, so check that ${esc(tp.best)}${tp.set ? " " + esc(tp.set) : ""} is open and takes the token.</div></div>`).join("");
+}
 function miniGame(s) {
   const a = s.analysis || {}, me = s.me, opp = s.opp, p = s.pending;
   const side = (who, x) => `<div class="mrow">${who} <b>${esc(x.life)}</b> <span class="sub">· hand ${esc(x.hand)} · ${esc(x.open_mana)}/${esc(x.lands_total)} lands open ${colorSpan(x.open_colors)}</span></div>`;
@@ -1539,7 +1546,7 @@ function renderEconomyPage() {
     <h2 style="margin-top:14px">Quests</h2>${(q.quests || []).length ? q.quests.map((x) => `<div class="card">${esc(x.text || x.title)} <span class="tag">${esc(x.progress)}/${esc(x.goal)}</span> <span class="gold">${esc(x.gold || x.reward)} gold</span>${x.gold === 500 && q.can_swap ? ' <span class="tag missing">reroll for a chance at 750</span>' : ""}<div class="bar" style="margin-top:4px"><div style="width:${Math.min(100, 100 * (x.progress || 0) / (x.goal || 1))}%"></div></div></div>`).join("") : '<div class="empty">No open quests (as of ' + when(q.as_of) + ").</div>"}
     ${e.season ? `<h2 style="margin-top:14px">Season</h2><div>Season ${esc(e.season.ordinal)} ends in <b>${esc(e.season.ends_in)}</b>.${e.rank ? ` Constructed ${esc(e.rank.c_class)} ${esc(e.rank.c_level)}, Limited ${esc(e.rank.l_class)} ${esc(e.rank.l_level)}.` : ""}</div>` : ""}
     </section>
-    <section><h2>Best use of your gold and gems</h2>${(plan.tips || []).map((t) => `<div class="ins priv">${esc(t)}</div>`).join("")}
+    <section>${tokenPlan(e.token_plan)}<h2>Best use of your gold and gems</h2>${(plan.tips || []).map((t) => `<div class="ins priv">${esc(t)}</div>`).join("")}
       <button class="primary" id="econask" style="margin-top:6px">Ask AI for a full plan</button>${reportBox(e.report)}</section></div>`;
   h += `<section class="pv"><h2>Event value at <span class="priv">${esc(plan.win_rate_source || "")}</span></h2><table><tr><th>Event</th><th class="num">Entry</th><th class="num">Avg wins</th><th class="num">Gems back</th><th class="num">Packs back</th><th class="num">% of gem entry</th><th>Notes</th></tr>
     ${(plan.events || []).map((x) => `<tr><td>${esc(x.event)}</td><td class="num"><span class="gold">${num(x.entry_gold)}</span> / <span class="gems">${num(x.entry_gems)}</span></td><td class="num">${esc(x.avg_wins)}</td><td class="num">${num(x.ev_gems)}</td><td class="num">${esc(x.ev_packs)}</td><td class="num">${esc(x.gem_return_pct)}%</td><td class="sub">${esc(x.note)}</td></tr>`).join("")}</table>

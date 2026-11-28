@@ -15,7 +15,7 @@ import time
 from collections import Counter, deque
 from pathlib import Path
 
-from . import analysis, llm, prompts
+from . import analysis, economy, llm, prompts
 from .cards import CardDB, norm
 from .collection import BASIC_NAMES, Collection
 from .images import Images
@@ -1038,9 +1038,24 @@ class App:
                     "quests": self.econ.quests(), "courses": self.econ.courses()[:40], "roi": self.econ.roi(),
                     "season": self.econ.season(), "rank": self.econ.rank(),
                     "plan": self.econ.plan(lim["wr"] if lim else None, lim["n"] if lim else 0, inv),
+                    "token_plan": self.token_plan(inv, lim),
                     "mastery": self.mastery(inv),
                     "goals": self.deck_goals()}
         return self.stats.cached("economy", build)
+
+    def token_plan(self, inv: dict | None, lim: dict | None) -> list[dict]:
+        """Economy → which event each entry token is best spent on (newest set, your win rate, rank)."""
+        from .ratings import quality
+        latest = self.downloads._latest_sets()
+        s = latest[-1] if latest else None
+        rated = None
+        if s:
+            r = self.ratings.get(s)
+            if r:
+                q = quality(r)
+                rated = (q[0], len(r.get("cards") or {}), q[1])
+        tier = (self.econ.rank() or {}).get("l_class")
+        return economy.token_plan(inv, lim["wr"] if lim else None, lim["n"] if lim else 0, s, rated, tier)
 
     def mastery(self, inv: dict | None = None) -> dict | None:
         """Set mastery: level/XP/season end from Arena's memory, premium from the log, orbs from inventory."""
