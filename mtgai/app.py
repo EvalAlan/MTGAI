@@ -178,6 +178,7 @@ class App:
         self.learning = Learning(self)  # lessons from reviews -> a personal playbook in every prompt
         self.done_keys: set = set()
         self._screen_wait: dict = {}  # human-draft pick -> when its pack was first missing from the log
+        self._main_hand: dict = {}  # (match, game, "main", turn, phase) -> hand card ids when that advice was asked
         self.current: Job | None = None
         self.next_job: Job | None = None
         self.job_cv = threading.Condition()
@@ -373,9 +374,22 @@ class App:
                                     "opp": ((s.get("analysis") or {}).get("archetype") or {}).get("name")}}))
             return
         key, label = self.game_trigger(s)
+        if key is not None and key in self.done_keys and key[2] == "main":
+            key, label = self.main_again(s, key, label)
         if key is None or key in self.done_keys:
             return
         self.done_keys.add(key)
+        if key[2] == "main":
+            self._main_hand[key[:5]] = {c["id"] for c in s.get("hand", [])}
+        if key[2] == "playdraw":
+            # Always the same answer, and Arena moves on to the mulligan before an AI could reply: no AI call.
+            self.set_advice({"label": label, "kind": "game", "status": "done", "started": time.time(), "seconds": 0,
+                             "provider": "rule (no AI call)", "context": {"turn": s["turn"], "decision": label,
+                                                                          "game": self._game_id(s)},
+                             "answer": {"do": "Play first.", "why": "Going first is worth more than the extra card in "
+                                        "nearly every Arena format, Bo1 and Limited included.", "raw": "Play first."}},
+                            final=True)
+            return
         plan = self.follow_plan(s)
         if plan:
             adv = {"label": label, "kind": "game", "status": "done", "started": time.time(), "seconds": 0,
@@ -388,6 +402,20 @@ class App:
             return
         self.submit(Job(key, "game", label, prompts.game_prompt(s, s["analysis"], self.turn_advice(s)),
                         context={"turn": s["turn"], "decision": label, "game": self._game_id(s), "track": self._track_ctx(s)}))
+
+    def main_again(self, s: dict, key: tuple, label: str):
+        """The main-phase advice for this phase is done, but a card came into your hand since (Commune with
+        Beavers, a Saga chapter, a returned card): advise again, at most twice a phase, so you don't have to ask."""
+        base = key[:5]
+        before = self._main_hand.get(base)
+        hand = {c["id"] for c in s.get("hand", [])}
+        if before is None or not (hand - before):
+            return None, None
+        n = sum(1 for k in self.done_keys if isinstance(k, tuple) and k[:5] == base and len(k) > 5)
+        if n >= 2:
+            return None, None
+        new = [c["name"] for c in s.get("hand", []) if c["id"] in hand - before]
+        return base + ("again", n + 1), f"{label} (new card: {', '.join(new[:2])})"
 
     @staticmethod
     def _track_ctx(s: dict) -> dict:
@@ -472,12 +500,16 @@ class App:
                 if lab.startswith(("Precombat", "Asked")) and re.search(r"\b(attack|combat|swing)", do, re.I):
                     return {"do": do, "src": lab}
         elif t in ("SelectTargetsReq", "SelectNReq"):
-            src = (p.get("source") or "").split(" (", 1)[0].split(",")[0]
-            names = {o["name"].split(" (", 1)[0] for o in p.get("options", []) if o.get("name")}
+            # The AI writes curly apostrophes and short names ("cast Shardmage’s Rescue on Vendor"), and ability
+            # sources come as "ability of Spellbook Vendor".
+            src = re.sub(r"^ability of ", "", (p.get("source") or "").split(" (", 1)[0]).replace("’", "'")
+            names = sorted({o["name"].split(" (", 1)[0] for o in p.get("options", []) if o.get("name")})
+            others = [n for n in names if n.replace("’", "'") != src]
             for lab, do in reversed(plans):
-                if not src or src not in do:
+                do_n = do.replace("’", "'")
+                if not src or not adherence.named(do_n, [src]):
                     continue
-                hits = [n for n in names if n.split(",")[0] != src and n.split(",")[0] in do]
+                hits = adherence.named(do_n, [n.replace("’", "'") for n in others])
                 if len(hits) == 1:
                     return {"do": f"{hits[0]}, as planned: {do}", "src": lab}
         return None

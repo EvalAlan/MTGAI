@@ -924,6 +924,33 @@ class TurnMemory(unittest.TestCase):
         self.assertIsNone(App.follow_plan(fake, {**atk, "turn": 10}))  # a new turn needs a new plan
         fake.cfg = {"follow_plan": False}
         self.assertIsNone(App.follow_plan(fake, atk))
+        # Curly apostrophes, short names and ability sources (what the AI actually writes).
+        fake.cfg = {}
+        fake.history.appendleft(plan("Precombat main, turn 9",
+                                     "Cast Shardmage’s Rescue on Vendor; pay {1} for a Role on Survivor, then attack."))
+        rescue = {**base, "pending": {"type": "SelectTargetsReq", "source": "Shardmage's Rescue (yours)",
+                                      "options": [{"name": "Spellbook Vendor (yours)"}, {"name": "Optimistic Scavenger (yours)"}]}}
+        self.assertTrue(App.follow_plan(fake, rescue)["do"].startswith("Spellbook Vendor"))
+        role = {**base, "pending": {"type": "SelectTargetsReq", "source": "ability of Spellbook Vendor",
+                                    "options": [{"name": "Veteran Survivor (yours)"}, {"name": "Spellbook Vendor (yours)"}]}}
+        self.assertTrue(App.follow_plan(fake, role)["do"].startswith("Veteran Survivor"))
+
+    def test_main_again_after_new_card(self):
+        from mtgai.app import App
+        fake = type("F", (), {})()
+        fake.done_keys, fake._main_hand = set(), {}
+        key = ("m", 1, "main", 7, "Main1")
+        s = {"hand": [{"id": 1, "name": "Commune with Beavers"}, {"id": 2, "name": "Bookworm"}]}
+        fake._main_hand[key] = {1, 2}
+        fake.done_keys.add(key)
+        self.assertEqual(App.main_again(fake, {"hand": [{"id": 2, "name": "Bookworm"}]}, key, "Precombat main, turn 7"),
+                         (None, None))  # you cast something: nothing new to look at
+        s2 = {"hand": [{"id": 2, "name": "Bookworm"}, {"id": 9, "name": "Overgrown Tomb"}]}
+        k2, label = App.main_again(fake, s2, key, "Precombat main, turn 7")
+        self.assertEqual(k2, key + ("again", 1))
+        self.assertIn("Overgrown Tomb", label)
+        fake.done_keys |= {key + ("again", 1), key + ("again", 2)}
+        self.assertEqual(App.main_again(fake, s2, key, "x"), (None, None))  # at most twice a phase
 
 
 if __name__ == "__main__":

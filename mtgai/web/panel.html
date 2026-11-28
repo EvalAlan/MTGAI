@@ -50,6 +50,7 @@ section h2 { margin: 0 0 12px; font-size: 12px; text-transform: uppercase; lette
 #advice .row { margin: 6px 0; }
 #advice .row b { display: inline-block; min-width: 64px; font-size: 12px; letter-spacing: .6px; color: var(--muted); }
 #advice .watch { color: var(--warn); }
+#advice .plan { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
 #advice .next { color: var(--accent); }
 #advice .err { color: var(--bad); }
 .spin { width: 14px; height: 14px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%;
@@ -559,6 +560,13 @@ function renderAdvice() {
       (ans.next ? `<div class="row next"><b>NEXT</b>${L(ans.next)}</div>` : "");
   } else {
     body = `<div class="row" style="white-space:pre-wrap">${L(ans.raw || "")}</div>`;
+  }
+  // A target or choice mid-turn: keep this turn's main-phase plan in view underneath.
+  const ctx = a.context || {};
+  if (a.kind === "game" && !/^(Precombat|Postcombat|Asked|Mulligan|Play or draw)/.test(a.label || "")) {
+    const plan = (S.history || []).find((h) => h !== a && h.kind === "game" && h.status === "done" && (h.context || {}).game === ctx.game
+      && (h.context || {}).turn === ctx.turn && /^(Precombat|Postcombat|Asked)/.test(h.label || "") && (h.answer || {}).do);
+    if (plan) body += `<div class="row plan"><b>PLAN</b>${L(plan.answer.do)} <span class="sub">(${esc(plan.label)})</span></div>`;
   }
   const named = imgsOn && (ans.do || "") ? names.filter((n) => n.length > 2 && ans.do.includes(n)).slice(0, 3) : [];
   const u = a.usage, k = (n) => n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n);
