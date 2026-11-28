@@ -170,6 +170,10 @@ class Replays(unittest.TestCase):
         self.assertEqual(jobs[0].label, "Mulligan")
         main = next(j for j in jobs if j.label.startswith("Precombat"))
         self.assertIn("YOUR HAND:", main.prompt)
+        self.assertTrue(all(j.context.get("game", "").endswith("#1") for j in jobs if j.kind == "game"))
+        s = app.state["game"]
+        self.assertIn("YOUR EARLIER ADVICE THIS TURN", prompts.game_prompt(s, s["analysis"], ["Precombat main: attack"]))
+        self.assertNotIn("YOUR EARLIER ADVICE", prompts.game_prompt(s, s["analysis"], []))
 
     def test_bo3_sideboarding(self):
         from mtgai.app import App, load_config
@@ -506,6 +510,23 @@ class Builder(unittest.TestCase):
         for c in r["cards"]:
             self.assertTrue(set(c["colors"]) <= {"W"})
             self.assertEqual(c["cmc"], 1)
+
+
+class TurnMemory(unittest.TestCase):
+    def test_earlier_advice_same_turn_only(self):
+        import threading
+        from collections import deque
+        from mtgai.app import App
+        fake = type("F", (), {})()
+        fake.lock, fake.history, fake._game_id = threading.Lock(), deque(maxlen=12), App._game_id
+        s = {"match_id": "m", "game_no": 1, "turn": 13}
+        def adv(label, turn, game="m#1", status="done"):
+            return {"label": label, "kind": "game", "status": status, "answer": {"do": label + " plan"},
+                    "context": {"turn": turn, "game": game}}
+        for a in (adv("old turn", 12), adv("first", 13), adv("other game", 13, "x#1"),
+                  adv("cancelled", 13, status="superseded"), adv("second", 13)):
+            fake.history.appendleft(a)
+        self.assertEqual(App.turn_advice(fake, s), ["first: first plan", "second: second plan"])
 
 
 if __name__ == "__main__":

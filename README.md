@@ -76,6 +76,10 @@ Full guide: **[docs/features.md](docs/features.md)**.
 | **Deck builder** | **Decks** |
 | ![Gold and rewards: wallet, mastery, free rewards, quests, tips and event value](docs/images/economy.jpg) | ![History: record, play/draw, mulligans, daily chart and insights](docs/images/history.jpg) |
 | **Gold & rewards** | **History** |
+| ![Draft pick: the pack ranked by 17lands win rate and color fit, with the AI's pick in gold](docs/images/draft.jpg) | ![After the draft: the AI-built 40-card deck from your pool, with curve and sideboard](docs/images/draft-deck.jpg) |
+| **Draft pick**: ranked pack and AI pick | **Draft deck**: 40 cards built from your pool |
+| ![Deck builder AI build: a deck from your collection with wildcard upgrades](docs/images/ai-build.jpg) | ![Collection: set completion by rarity and a card browser](docs/images/collection.jpg) |
+| **✨ AI build**: a deck from your collection, plus upgrades | **Collection** |
 | ![Card inspector: rules text, copies owned, win rates and legality](docs/images/inspector.jpg) | |
 | **Card inspector** | |
 

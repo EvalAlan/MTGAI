@@ -169,11 +169,16 @@ QUESTIONS = {
 }
 
 
-def game_prompt(s: dict, an: dict) -> str:
+def game_prompt(s: dict, an: dict, earlier: list[str] | None = None) -> str:
     p = s.get("pending") or {}
     q = QUESTIONS["response"] if s["active"] == "opp" and p.get("type") == "ActionsAvailableReq" \
         else QUESTIONS.get(p.get("type"), "What should I do?")
-    return f"{q}\n\n{game_text(s, an)}"
+    out = f"{q}\n\n{game_text(s, an)}"
+    if earlier:
+        out += ("\n\nYOUR EARLIER ADVICE THIS TURN (the game may have moved on since):\n"
+                + "\n".join(f"- {e}" for e in earlier)
+                + "\nKeep to that plan unless something changed; if you change it, say what changed in WHY.")
+    return out
 
 
 # ── draft ───────────────────────────────────────────────────────────────────

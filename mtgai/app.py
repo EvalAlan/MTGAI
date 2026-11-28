@@ -323,8 +323,25 @@ class App:
         if key is None or key in self.done_keys:
             return
         self.done_keys.add(key)
-        self.submit(Job(key, "game", label, prompts.game_prompt(s, s["analysis"]),
-                        context={"turn": s["turn"], "decision": label}))
+        self.submit(Job(key, "game", label, prompts.game_prompt(s, s["analysis"], self.turn_advice(s)),
+                        context={"turn": s["turn"], "decision": label, "game": self._game_id(s)}))
+
+    @staticmethod
+    def _game_id(s: dict) -> str:
+        return f"{s.get('match_id')}#{s.get('game_no')}"
+
+    def turn_advice(self, s: dict) -> list[str]:
+        """Finished advice from earlier in this turn, oldest first, so answers stay consistent."""
+        gid = self._game_id(s)
+        with self.lock:
+            hist = list(self.history)
+        out = []
+        for a in reversed(hist):
+            c = a.get("context") or {}
+            do = (a.get("answer") or {}).get("do") if a.get("status") == "done" else None
+            if do and a.get("kind") == "game" and c.get("game") == gid and c.get("turn") == s.get("turn"):
+                out.append(f"{a['label']}: {do}")
+        return out[-4:]
 
     def sideboard_view(self, sb: dict) -> dict:
         names = lambda ids: [self.db.card(x)["name"] for x in ids]
@@ -447,7 +464,8 @@ class App:
             if self.view == "game" and st.get("game"):
                 s = st["game"]
                 self.submit(Job(("manual", time.time()), "game", f"Asked: turn {s['turn']} {s['phase']}",
-                                prompts.game_prompt(s, s["analysis"]), context={"turn": s["turn"]}))
+                                prompts.game_prompt(s, s["analysis"], self.turn_advice(s)),
+                                context={"turn": s["turn"], "game": self._game_id(s)}))
             elif self.view == "draft" and st.get("draft"):
                 dv = st["draft"]
                 if dv.get("analysis"):

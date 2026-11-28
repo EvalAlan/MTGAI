@@ -33,9 +33,12 @@ Everywhere: hover a card image or an underlined card name for a large preview; c
 AI advice is asked automatically at: mulligan and play/draw, your main phases, attacks, blocks, targets,
 scry/surveil and similar choices, responses to opponent spells or attacks, Bo3 sideboarding, and a
 **post-game review** when a game ends. Each trigger can be turned off in **Settings**. A newer decision
-replaces an unfinished answer.
+replaces an unfinished answer. Each question includes the advice already given earlier in the same turn, so
+the plan stays consistent; if the AI changes it, it says what changed.
 
 ### Drafts
+
+![Draft pick: the pack ranked, with the AI pick in gold](images/draft.jpg)
 
 - Each pick ranked by **17lands** game-in-hand win rate, adjusted for your colors so far, with average
   pick taken (ATA), improvement when drawn (IWD), signals (what's flowing) and cards likely to wheel.
@@ -49,6 +52,8 @@ replaces an unfinished answer.
   - **Open in deck builder** shows it there in the "Limited" format.
 - Quick Draft packs are in the log. In Premier/Traditional drafts Arena only logs a pack after you pick, so
   MTGAI screenshots the screen (`grim`) and the AI reads the card names (automatic, or press **Read pack**).
+
+![The AI-built 40-card deck after a draft](images/draft-deck.jpg)
 
 ### Sealed and Bo3
 
@@ -123,6 +128,8 @@ Daily and weekly win rewards left (and their gold), open quests and unused token
     the deck is topped up or trimmed to size with basic lands.
   - **Load this deck** puts it in the builder; **Apply** on an upgrade swaps those cards in.
 
+![AI build in the deck builder, with wildcard upgrades](images/ai-build.jpg)
+
 Unsaved work is kept in the browser, so it survives a reload.
 
 ## Meta decks
@@ -173,6 +180,8 @@ Unsaved work is kept in the browser, so it survives a reload.
 - **Wildcards to finish your decks**.
 
 ## Collection
+
+![Collection: set completion and card browser](images/collection.jpg)
 
 - Unique cards and copies, wildcards, and when the collection was last read.
 - **Set completion** for the sets in Standard, by rarity (playsets and unique cards). Click a set to browse it.

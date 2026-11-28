@@ -66,7 +66,9 @@ the game: it is sent to OpenAI or Anthropic. `knowledge/*.md` is git-ignored.
 - **Card index**: built in about 2 seconds at startup from Arena's card database.
 - **Card images**: images of the cards in your decks are fetched in the background after startup (about
   85 KB each); others load the first time you see them.
-- **Draft ratings**: 17lands data for a set is downloaded (1-5 minutes) the first time you draft it.
+- **Draft ratings**: 17lands data for a set is downloaded (1-5 minutes) the first time you draft it. For a
+  brand-new set 17lands may not have published its dataset yet; MTGAI then uses its card-ratings data, which
+  only covers cards with enough games so far and is refreshed daily.
 
 ## Update
 
