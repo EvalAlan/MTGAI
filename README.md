@@ -60,7 +60,7 @@ troubleshooting.
 | **Collection** | Set completion by rarity, wildcards needed for your decks, which set's packs are most likely to give you cards you need, and a card browser. |
 | **Settings** | Turn each automatic AI trigger on or off. |
 
-**Pop out** opens a narrow **mini panel** that stays on top of Arena: the advice, life totals, your hand, the
+**Pop out** opens a narrow **mini panel** as an overlay that stays on top of Arena, even fullscreen: the advice, life totals, your hand, the
 opponent's likely deck and your library odds, nothing else. In drafts it shows the top of the pack and the AI's pick.
 
 | In a game | In a draft |

@@ -12,6 +12,7 @@ bodies are JSON.
 | GET | `/events` | Server-Sent Events. Message kinds: `full` (everything, on connect), `state` (game/draft snapshot), `status`, `advice` (current answer and recent history), `report` (a report changed), `data` (the database changed; `areas` says which). |
 | GET | `/api/state` | Status, state, advice, history and reports in one object. |
 | POST | `/api/ask` | Ask about the current spot now. |
+| POST | `/api/overlay` | Start the on-top mini panel overlay, or hide/show it if it's running. Returns `{"ok", "opened"\|"toggled", "error"}`. |
 | POST | `/api/screen` | Screenshot Arena and read the draft pack. |
 | POST | `/api/provider` | `{"provider": "codex" \| "claude" \| "agy" \| "none"}` |
 | POST | `/api/auto` | `{"on": true}` |

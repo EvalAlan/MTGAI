@@ -192,6 +192,8 @@ def make_handler(app):
             path = self.path.split("?", 1)[0]
             if path == "/api/ask":
                 app.ask_again()
+            elif path == "/api/overlay":
+                return self._json(app.overlay())
             elif path == "/api/screen":
                 app.read_screen()
             elif path == "/api/provider" and body.get("provider") in ("codex", "claude", "agy", "none"):

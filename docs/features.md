@@ -4,11 +4,15 @@ The panel has a header and eight tabs. The header shows gold, gems, wildcards (c
 daily wins left and unused tokens, plus switches for **Card images**, **Auto advice**, the AI provider,
 **Read pack** (human drafts) and **Ask now**.
 
-**Pop out** (header) opens the **mini panel**: a narrow window that stays on top of other windows (a
-Picture-in-Picture window in Chrome, Brave and Edge; a normal small window elsewhere) with just the advice, the turn
+**Pop out** (header) opens the **mini panel** as an overlay on the right edge of Arena's monitor: it stays on top of
+every window, fullscreen Arena included, and never takes the keyboard, so Arena keeps focus. Press **Pop out** again to
+hide or show it. (It's a Wayland layer-shell window, `python3 -m mtgai.overlay`; where that isn't available, Pop out
+opens a normal small browser window instead.) The overlay shows with just the advice, the turn
 and life totals, your hand (castable in green, advised in gold), warnings like lethal, the opponent's likely deck,
 and your library odds. In drafts it shows the top-ranked cards of the pack. It updates live like the full panel;
-**full panel ↗** opens the rest. You can also open it directly at `http://127.0.0.1:47380/?mini` (as a normal window).
+**full panel ↗** opens the rest. You can also open it directly at `http://127.0.0.1:47380/?mini` (as a normal window), or bind
+`python3 -m mtgai.overlay` (run from the MTGAI folder) to a keyboard shortcut to toggle the overlay. Edge, width,
+monitor and opacity are set under `overlay` in the [configuration](configuration.md).
 
 <img src="images/mini-game.jpg" width="300" alt="Mini panel in a game"> <img src="images/mini-draft.jpg" width="300" alt="Mini panel in a draft">
 

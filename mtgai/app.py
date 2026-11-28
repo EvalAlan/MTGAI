@@ -8,6 +8,7 @@ import json
 import logging
 import shutil
 import subprocess
+import sys
 import threading
 import time
 from collections import Counter, deque
@@ -51,6 +52,7 @@ DEFAULTS = {
     "read_memory": True,               # read the collection from Arena's memory (read-only)
     "db_path": None,                   # default ~/.local/share/mtgai/mtgai.db
     "screenshot_output": None,         # grim output Arena is on, e.g. "DP-2" (None = all outputs)
+    "overlay": {"edge": "right", "width": 420, "output": None, "opacity": 0.96},  # Pop out (None output = screenshot_output)
     "auto_screen_draft": True,
     "knowledge_dir": str(ROOT / "knowledge"),
     "timeout": 90,
@@ -74,7 +76,7 @@ def save_config(cfg: dict, path: Path | None = None) -> None:
     p = path or CONFIG
     p.parent.mkdir(parents=True, exist_ok=True)
     keep = {k: cfg[k] for k in ("provider", "codex", "claude", "agy", "auto", "triggers", "screenshot_output",
-                                "auto_screen_draft", "port")}
+                                "auto_screen_draft", "port", "overlay") if k in cfg}
     tmp = p.with_suffix(".tmp")
     tmp.write_text(json.dumps(keep, indent=2))
     tmp.replace(p)
@@ -465,6 +467,30 @@ class App:
             self.next_job = job
             self.job_cv.notify()
         log.info("queued: %s", job.label)
+
+    def overlay(self) -> dict:
+        """Pop out: start the always-on-top mini panel (or toggle it if it's already open)."""
+        o = {**DEFAULTS["overlay"], **(self.cfg.get("overlay") or {})}
+        out = o.get("output") or self.cfg.get("screenshot_output")
+        cmd = [sys.executable, "-m", "mtgai.overlay", "--edge", str(o["edge"]), "--width", str(int(o["width"])),
+               "--opacity", str(o["opacity"]), "--url", f"http://127.0.0.1:{self.cfg.get('port', 47380)}/?mini"]
+        if out:
+            cmd += ["--output", str(out)]
+        logf = STATE / "overlay.log"
+        try:
+            with open(logf, "w") as fh:
+                p = subprocess.Popen(cmd, cwd=str(Path(__file__).resolve().parent.parent), stdout=fh, stderr=fh,
+                                     stdin=subprocess.DEVNULL, start_new_session=True)
+            try:
+                code = p.wait(timeout=2.5)
+            except subprocess.TimeoutExpired:
+                return {"ok": True, "opened": True}      # still running: the overlay is up
+            if code == 0:
+                return {"ok": True, "toggled": True}      # handed to the running overlay, which hid/showed itself
+            tail = [ln for ln in logf.read_text(errors="replace").splitlines() if ln.strip() and "Vulkan" not in ln][-3:]
+            return {"ok": False, "error": " ".join(tail) or f"exit {code}"}
+        except OSError as e:
+            return {"ok": False, "error": str(e)}
 
     def ask_again(self) -> None:
         """Panel button: advise on whatever is on screen now, even if already advised."""

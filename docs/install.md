@@ -9,6 +9,7 @@
 | Arena | **Options → Account → Detailed Logs (Plugin Support)** on. Without it the log has no game or draft data. |
 | AI (optional) | `codex` (OpenAI Codex CLI, logged in with `codex login`), `claude` (Claude Code, logged in) or `agy` (Google Antigravity CLI, signed in). |
 | Screenshots (optional) | `grim`, for reading packs in human drafts on Wayland. |
+| On-top mini panel (optional) | GTK 4, `gtk4-layer-shell` and WebKitGTK 6 (Arch: `gtk4-layer-shell webkitgtk-6.0`), and a compositor with layer-shell (COSMIC, KDE, Hyprland, Sway, niri; not GNOME). |
 
 ## Run by hand
 

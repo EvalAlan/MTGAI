@@ -211,7 +211,7 @@ input[type=text] { background: var(--panel2); color: var(--text); border: 1px so
     <option value="none">No AI (dry run)</option>
   </select>
   <button id="screen" title="Screenshot Arena and read the draft pack">Read pack</button>
-  <button id="popout" title="Open a small always-on-top window with just the advice, library odds and opponent's deck">Pop out</button>
+  <button id="popout" title="Show the mini panel on top of Arena (press again to hide/show)">Pop out</button>
   <a id="fullpanel" href="/" target="_blank">full panel ↗</a>
   <button class="primary" id="ask" title="Ask about the current spot now">Ask now</button>
 </header>
@@ -263,22 +263,13 @@ const ANON = /[?&]anon\b/.test(location.search);  // screenshot mode: hide playe
 if (ANON) document.body.classList.add("anon");
 const MINI = /[?&]mini\b/.test(location.search);  // pop-out: advice and the essentials only
 if (MINI) { document.body.classList.add("mini"); document.title = "MTGAI mini"; }
-// Pop out: an always-on-top Picture-in-Picture window (Chromium browsers: Chrome, Brave, Edge) holding the mini
-// panel; elsewhere a plain small window.
+// Pop out: MTGAI starts an always-on-top overlay (Wayland layer-shell) showing the mini panel; pressing it again
+// hides/shows it. Where that isn't possible, a plain small browser window.
 $("popout").onclick = async () => {
-  if ("documentPictureInPicture" in window) {
-    try {
-      const pip = await documentPictureInPicture.requestWindow({ width: 440, height: 760 });
-      pip.document.title = "MTGAI mini";
-      pip.document.body.style.cssText = "margin:0;background:#0f1115;overflow:hidden";
-      const f = pip.document.createElement("iframe");
-      f.src = location.origin + "/?mini";
-      f.style.cssText = "border:0;width:100vw;height:100vh;display:block";
-      pip.document.body.appendChild(f);
-      return;
-    } catch (e) { /* fall back to a normal window */ }
-  }
-  window.open("/?mini", "mtgai-mini", "width=440,height=760");
+  let r = {};
+  try { r = await (await post("/api/overlay", {})).json(); } catch (e) {}
+  if (r.ok) toast(r.toggled ? "Mini panel hidden or shown" : "Mini panel opened on top of Arena · Pop out again hides it");
+  else { toast("Couldn't open the on-top overlay" + (r.error ? ": " + r.error : "") + ". Opening a normal window."); window.open("/?mini", "mtgai-mini", "width=440,height=760"); }
 };
 let tick = null, page = "live", selDeck = null;
 const cache = {};
