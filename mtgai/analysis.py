@@ -149,12 +149,82 @@ def _through(attackers: list[dict], blockers: list[dict]) -> int:
     free = [b for b in blockers if not b.get("tapped")]
     unblocked = 0
     for a in left:
-        b = next((b for b in free if can_block(b, a)), None)
-        if b is not None and not _kw(a, "Trample"):
-            free.remove(b)
+        legal = [b for b in free if can_block(b, a)]
+        need = 2 if _kw(a, "Menace") else 1
+        if len(legal) >= need and not _kw(a, "Trample"):
+            for b in legal[:need]:
+                free.remove(b)
         else:
             unblocked += a.get("power", 0) * (2 if _kw(a, "Double strike") else 1)
     return unblocked
+
+
+KW_GAINS = ("menace", "flying", "trample", "first strike", "double strike", "deathtouch", "lifelink",
+            "indestructible", "hexproof", "vigilance")
+_POWER_GATE = re.compile(r"total power (\d+) or greater")
+_PUMP = re.compile(r"(target creature you control|target attacking creature|attacking creatures you control|"
+                   r"creatures you control|each attacking creature|this creature|it) gets? \+(\d+)/\+(\d+)")
+_GAINS = re.compile(r"gains? ([a-z ,]+?)(?: until end of turn|\.|$)")
+_COUNTER = re.compile(r"put (a|two|three) \+1/\+1 counters? on (target creature|target attacking creature|each attacking creature)")
+
+
+def combat_boosts(side: dict) -> list[dict]:
+    """Pumps a player's permanents give when they attack: beginning-of-combat and 'whenever you attack /
+    this creature attacks' triggers, read from card text. Arena's power and toughness already include static
+    anthems, so only these temporary boosts are missing from the board numbers."""
+    total = sum(o.get("power", 0) for o in side["permanents"] if "power" in o)
+    out = []
+    for o in side["permanents"]:
+        for clause in (o.get("text") or "").split(" / "):  # one ability each; its sentences stay together
+            low = clause.lower()
+            combat = "at the beginning of combat on your turn" in low
+            attack = "whenever you attack" in low or "whenever this creature attacks" in low or \
+                f"whenever {o['name'].split(',')[0].lower()} attacks" in low
+            if not (combat or attack):
+                continue
+            gate = _POWER_GATE.search(low)
+            if gate and total < int(gate.group(1)):
+                continue
+            m, c = _PUMP.search(low), _COUNTER.search(low)
+            if not m and not c:
+                continue
+            who = (m.group(1) if m else c.group(2))
+            power = int(m.group(2)) if m else {"a": 1, "two": 2, "three": 3}[c.group(1)]
+            tough = int(m.group(3)) if m else power
+            gains = []
+            g = _GAINS.search(low[m.end():] if m else low)
+            if g:
+                gains = [k for k in KW_GAINS if k in g.group(1)]
+            # 'gains menace if ... total power N' can be a separate sentence gate
+            if "gains menace" in low and "menace" not in gains:
+                gains.append("menace")
+            scope = "all" if who in ("attacking creatures you control", "creatures you control", "each attacking creature") \
+                else "self" if who in ("this creature", "it") else "one"
+            out.append({"source": o["name"], "id": o.get("id"), "power": power, "toughness": tough, "gains": gains, "scope": scope,
+                        "when": "beginning of combat" if combat else "on attack"})
+    return out
+
+
+def boosted(attackers: list[dict], boosts: list[dict]) -> list[dict]:
+    """Attackers with the opponent's combat boosts applied (single-target ones on the biggest attacker)."""
+    att = [dict(a, keywords=list(a.get("keywords", []))) for a in attackers]
+    if not att:
+        return att
+    for b in boosts:
+        if b["scope"] == "all":
+            targets = att
+        elif b["scope"] == "self":
+            targets = [a for a in att if a.get("id") == b["id"]]
+        else:
+            targets = [max(att, key=lambda a: a.get("power", 0))]
+        for a in targets:
+            a["power"] = a.get("power", 0) + b["power"]
+            a["toughness"] = a.get("toughness", 0) + b.get("toughness", 0)
+            for k in b["gains"]:
+                name = k.capitalize() if k != "first strike" else "First strike"
+                if name not in a["keywords"]:
+                    a["keywords"].append(name)
+    return att
 
 
 def concede_check(s: dict) -> dict | None:
@@ -187,7 +257,7 @@ def concede_check(s: dict) -> dict | None:
             return None  # their combat is over; your turn comes first
         my_blockers = [o for o in my_blk if not o.get("tapped")]
         my_shot = 0
-    through = _through(incoming, my_blockers)
+    through = _through(boosted(incoming, combat_boosts(opp)), my_blockers)
     if through < life or my_shot >= their_life:
         return None
     return {"through": through, "life": life, "hand": me.get("hand", 0), "open_mana": me.get("open_mana", 0),
@@ -218,6 +288,25 @@ def game_analysis(db: CardDB, s: dict, ratings: dict | None, limited: bool, set_
     if (me.get("life") or 0) > 0 and opp_power:
         notes.append(f"Their board has {opp_power} power vs your {me['life']} life "
                      f"(~{-(-me['life'] // opp_power)} turns unblocked).")
+
+    boosts = combat_boosts(opp)
+    if boosts:
+        out["boosts"] = boosts
+        notes.append("Their attack boosts (not in the power shown): " + "; ".join(
+            f"{b['source']} {b['when']}: +{b['power']}/+{b['toughness']}" + (f" and {', '.join(b['gains'])}" if b["gains"] else "")
+            + {"all": " to each attacker", "self": " to itself", "one": " to one creature"}[b["scope"]] for b in boosts) + ".")
+    if s["active"] == "me" and me.get("life") and opp_cr and ptype not in ("MulliganReq", "ChooseStartingPlayerReq"):
+        # Their next attack, boosts included, into everything you could keep back.
+        home = [dict(o, tapped=False) for o in my_cr] if s["phase"] in ("Beginning", "Main1") else [o for o in my_cr if not o.get("tapped")]
+        nxt = _through(boosted([o for o in opp_cr if not _kw(o, "Defender")], boosts), home)
+        if nxt >= me["life"]:
+            notes.append(f"Careful: their next attack{' with those boosts' if boosts else ''} gets about {nxt} through even "
+                         f"if {'you keep every creature back' if s['phase'] in ('Beginning', 'Main1') else 'your untapped creatures block'}"
+                         f", vs your {me['life']} life.")
+        elif nxt and me["life"] - nxt <= 5:
+            notes.append(f"Their next attack{' with those boosts' if boosts else ''} gets about {nxt} through "
+                         f"{'if you keep every creature back' if s['phase'] in ('Beginning', 'Main1') else 'your untapped blockers'}"
+                         f" (you'd go to {me['life'] - nxt}); every creature you tap or lose makes it worse.")
 
     cc = concede_check(s)
     if cc:
@@ -258,7 +347,7 @@ def game_analysis(db: CardDB, s: dict, ratings: dict | None, limited: bool, set_
         out["attack"] = rows
         # Crack-back if everything attacks: their untapped-next-turn creatures vs your life.
         if me.get("life") and opp_power >= me["life"]:
-            notes.append(f"Careful: their creatures have {opp_power} power vs your {me['life']} life; "
+            notes.append(f"Careful: their creatures have {opp_power} power (more with boosts) vs your {me['life']} life; "
                          f"keep enough blockers back.")
     elif ptype == "DeclareBlockersReq":
         attackers = {i: by_id[i] for b in p.get("blocks", []) for i in b.get("attackers", []) if i in by_id}
@@ -296,11 +385,15 @@ def game_analysis(db: CardDB, s: dict, ratings: dict | None, limited: bool, set_
                      f"Rule of thumb: {'keepable' if ok else 'mulligan'}" + (" (check colors)." if ok else "."))
         out["mulligan"] = {"lands": lands, "spells": len(spells), "cheap": cheap, "rule": "keep" if ok else "mull"}
 
-    if limited and set_code and (s["active"] == "opp" or ptype in ("DeclareAttackersReq", "DeclareBlockersReq")):
-        out["tricks"] = possible_tricks(db, s, ratings, set_code)
+    my_spell = s["active"] == "me" and ptype in ("ActionsAvailableReq", "SelectTargetsReq")
+    if limited and set_code and (s["active"] == "opp" or my_spell or ptype in ("DeclareAttackersReq", "DeclareBlockersReq")):
+        out["tricks"] = possible_tricks(db, s, ratings, set_code, protect_first=my_spell)
         if out["tricks"]:
+            prot = [t["name"] for t in out["tricks"] if t.get("protects")]
             notes.append(f"Instant-speed cards in their colors they could cast now: "
-                         + ", ".join(t["name"] for t in out["tricks"][:5]) + ".")
+                         + ", ".join(t["name"] for t in out["tricks"][:5]) + "."
+                         + (f" Before you target their creature, note {', '.join(prot[:3])} can protect it in response."
+                            if my_spell and prot else ""))
     return out
 
 
@@ -316,7 +409,10 @@ def opp_colors(db: CardDB, s: dict) -> str:
     return "".join(c for c in "WUBRG" if c in cols)
 
 
-def possible_tricks(db: CardDB, s: dict, ratings: dict | None, set_code: str) -> list[dict]:
+PROTECT = re.compile(r"hexproof|indestructible|protection from|counter target|phase out|return target creature you control", re.I)
+
+
+def possible_tricks(db: CardDB, s: dict, ratings: dict | None, set_code: str, protect_first: bool = False) -> list[dict]:
     """Instants/flash cards from this set that the opponent could cast with their open mana and colors."""
     open_n, open_cols = s["opp"]["open_mana"], s["opp"]["open_colors"] or opp_colors(db, s)
     if open_n <= 0:
@@ -330,7 +426,7 @@ def possible_tricks(db: CardDB, s: dict, ratings: dict | None, set_code: str) ->
             continue
         r = rate(c, ratings)
         out.append({"name": c["name"], "cost": c["cost"], "rarity": c["rarity"], "gih": r.get("gih_wr"),
-                    "text": c["text"][:160]})
+                    "text": c["text"][:160], "protects": bool(PROTECT.search(c["text"]))})
     rar = {"C": 0, "U": 1, "R": 2, "M": 3}
-    out.sort(key=lambda t: (-(t["gih"] or 0), rar.get(t["rarity"], 4)))
+    out.sort(key=lambda t: (not (protect_first and t["protects"]), -(t["gih"] or 0), rar.get(t["rarity"], 4)))
     return out[:8]

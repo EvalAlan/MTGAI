@@ -56,8 +56,16 @@ Everywhere: hover a card image or an underlined card name for a large preview; c
   costs here (nothing in Bronze, and in best of three it hides the rest of your deck before sideboarding).
   The AI then checks your outs (your hand, and the chance of drawing an answer from your library) and says
   **Concede** only when none are realistic; otherwise it gives the line that plays to your outs. It's a
-  quick bound that ignores removal, lifegain and tricks, which is why the AI makes the call. On 24 recorded
-  games it flagged 7 of 13 losses and none of the 11 wins.
+  quick bound that ignores removal, lifegain and tricks, which is why the AI makes the call. On 31 recorded
+  games it flagged 9 of 18 losses and none of the 13 wins.
+- **Attack boosts**: the opponent's beginning-of-combat and "whenever you attack" pumps (for example +1/+0 and
+  menace to one creature once their creatures total 8 power) are read from their cards' text and added to
+  the attack math, since Arena's power shows only what's on the board now. Menace needs two blockers. On your
+  turn the Quick read says how much their next attack would get through if you keep everything back, and warns
+  when tapping creatures (attacking, crewing, stationing) would make it lethal.
+- **Protection tricks**: in Limited, when you're about to cast a spell or pick a target on your own turn, the
+  instant-speed cards their open mana and colors allow are listed, with ones that could protect a creature in
+  response (hexproof, indestructible, counterspells, bounce) first.
 - **Their deck** (Constructed): once the opponent has shown 2+ cards, MTGAI matches them against the cached
   meta lists for the format (MTGGoldfish or Aetherhub, see [Meta decks](#meta-decks)) and names the archetype, with how many
   of their cards match, your record against it, and the rest of its list as card images. Rare cards that only

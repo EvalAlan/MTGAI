@@ -182,6 +182,35 @@ class ConcedeCheck(unittest.TestCase):
     def test_prompt_rule(self):
         self.assertIn("Concede check", prompts.SYSTEM)
 
+    CAPTAIN = ("At the beginning of combat on your turn, target creature you control gets +1/+0 until end of turn. "
+               "Then that creature gains menace until end of turn if creatures you control have total power 8 or greater.")
+    UNA = ("Whenever you attack while creatures you control have total power 8 or greater, target attacking creature "
+           "gets +2/+0 and gains first strike until end of turn.")
+
+    def test_combat_boosts_from_text(self):
+        side = {"permanents": [{"id": 1, "name": "Captain", "power": 2, "toughness": 3, "text": self.CAPTAIN},
+                               {"id": 2, "name": "Una", "power": 4, "toughness": 5, "text": self.UNA},
+                               {"id": 3, "name": "Kirk", "power": 3, "toughness": 3, "text": ""}]}
+        b = analysis.combat_boosts(side)
+        self.assertEqual([(x["source"], x["power"], x["gains"]) for x in b],
+                         [("Captain", 1, ["menace"]), ("Una", 2, ["first strike"])])
+        side["permanents"][2]["power"] = 1  # total power 7: the 'power 8 or greater' boosts are off
+        self.assertEqual(analysis.combat_boosts(side), [])
+
+    def test_menace_needs_two_blockers(self):
+        att = [{"id": 1, "name": "A", "power": 7, "toughness": 5, "keywords": ["Menace"]}]
+        one = [{"id": 9, "name": "B", "power": 2, "toughness": 4, "keywords": []}]
+        self.assertEqual(analysis._through(att, one), 7)
+        self.assertEqual(analysis._through(att, one + [dict(one[0], id=10)]), 0)
+
+    def test_boosts_make_concede_check_fire(self):
+        # Game 1 of the TRK Premier run: Vash alone vs Captain, Kirk and Una at 7 life.
+        s = self.state([(1, 2, 4)], [(10, 2, 3, {"text": self.CAPTAIN}), (11, 3, 3), (12, 4, 5, {"text": self.UNA})],
+                       life=7, their_life=4, phase="Main2")
+        c = analysis.concede_check(s)
+        self.assertIsNotNone(c)
+        self.assertGreaterEqual(c["through"], 7)
+
 
 class Replays(unittest.TestCase):
     def run_fixture(self, name):
