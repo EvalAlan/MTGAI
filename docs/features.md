@@ -6,7 +6,8 @@ daily wins left and unused tokens, plus switches for **Card images**, **Auto adv
 
 **Pop out** (header) opens the **mini panel** as an overlay on the right edge of Arena's monitor: it stays on top of
 every window, fullscreen Arena included, and never takes the keyboard, so Arena keeps focus. Press **Pop out** again to
-hide or show it. (It's a Wayland layer-shell window, `python3 -m mtgai.overlay`; where that isn't available, Pop out
+hide or show it. It runs on its own (systemd user unit `mtgai-overlay`), so restarting or updating MTGAI leaves it
+open; `systemctl --user stop mtgai-overlay` closes it. (It's a Wayland layer-shell window, `python3 -m mtgai.overlay`; where that isn't available, Pop out
 opens a normal small browser window instead.) The overlay shows with just the advice, the turn
 and life totals, your hand (castable in green, advised in gold), warnings like lethal, the opponent's likely deck,
 and your library odds. In drafts it shows the top-ranked cards of the pack. It updates live like the full panel;

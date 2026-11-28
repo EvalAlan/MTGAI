@@ -83,6 +83,7 @@ The database schema is created and extended automatically.
 
 ```sh
 systemctl --user disable --now mtgai
+systemctl --user stop mtgai-overlay 2>/dev/null   # the Pop out overlay, if open
 rm ~/.config/systemd/user/mtgai.service ~/.local/bin/mtgai
 rm -rf ~/.local/share/mtgai ~/.local/state/mtgai ~/.cache/mtgai ~/.config/mtgai   # your data, if you want it gone
 rm -rf ~/.cache/mtga-draft                                                        # 17lands ratings cache
