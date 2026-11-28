@@ -1409,7 +1409,7 @@ function autobuildDialog() {
   const opt = (v, l, cur) => `<option value="${esc(v)}"${String(cur) === String(v) ? " selected" : ""}>${esc(l)}</option>`;
   modalBox(`<h3>AI deck build</h3><div class="sub">The AI builds the best deck it can from cards you own that are legal in the format, then suggests upgrades to craft with wildcards. Takes 20-90 seconds.</div>
     <div style="display:grid;grid-template-columns:120px 1fr;gap:10px;align-items:center;margin-top:12px">
-      <span class="sub">Format</span><select id="abfmt">${meta.formats.map((f) => opt(f.key, f.label, ABP.format)).join("")}</select>
+      <span class="sub">Format</span><div><select id="abfmt">${meta.formats.map((f) => opt(f.key, f.label, ABP.format)).join("")}</select> <span class="sub" id="ablim"></span></div>
       <span class="sub abcmd">Commander</span><div class="abcmd"><select id="abcmd"><option value="">Let the AI choose</option></select> <span class="sub" id="abcmdn"></span></div>
       <span class="sub">Colors</span><div>${[..."WUBRG"].map((c) => `<button class="cbtn ${ABP.colors.includes(c) ? "on" : ""} c-${c}" data-abcol="${c}">${c}</button>`).join(" ")} <span class="sub">none = let the AI pick</span></div>
       <span class="sub">Strategy</span><select id="abstrat">${[["any", "Strongest available"], ["aggro", "Aggro"], ["midrange", "Midrange"], ["control", "Control"], ["tempo", "Tempo"], ["ramp", "Ramp"], ["combo", "Combo / synergy"]].map(([v, l]) => opt(v, l, ABP.strategy)).join("")}</select>
@@ -1423,6 +1423,7 @@ function autobuildDialog() {
   for (const b of document.querySelectorAll("[data-abcol]")) b.onclick = () => b.classList.toggle("on");
   const cmdRow = async () => {
     const f = $("abfmt").value, brawl = /Brawl/.test(f);
+    $("ablim").textContent = f === "Limited" ? "40 cards from your latest draft or sealed pool (not your collection)" : "";
     for (const el of document.querySelectorAll(".abcmd")) el.style.display = brawl ? "" : "none";
     if (!brawl) return;
     const r = await getJSON("/api/commanders?fmt=" + enc(f));

@@ -504,6 +504,21 @@ class App:
         self.done_keys.add(key)
         self.limited_job(sealed["course"], "Sealed deck build", sealed["event"], sealed["set"], sealed["pool"], done_key=key)
 
+    def latest_pool(self):
+        """(label, event, set, pool grpIds) of your most recent draft or sealed pool: the live one, else the saved one."""
+        if self.drafts.sealed:
+            s = self.drafts.sealed
+            return ("Sealed deck build", s["event"], s["set"], list(s["pool"]))
+        d = self.drafts.draft
+        if d is not None and d.complete and d.pool():
+            return ("Deck build", d.event, d.set, list(d.pool()))
+        r = self.store.one("select event, set_code, pool from drafts where pool is not null and pool != '[]' order by start desc limit 1")
+        if r:
+            pool = json.loads(r["pool"] or "[]")
+            if len(pool) >= 20:
+                return ("Deck build", r["event"], r["set_code"], pool)
+        return None
+
     def limited_job(self, ident: str, label: str, event: str, set_code: str | None, pool: list[int],
                     params: dict | None = None, done_key=None) -> str:
         """Build a 40-card deck from a draft or sealed pool (AI, checked against the pool)."""
@@ -833,7 +848,8 @@ class App:
                 rep.update(status="error", error=str(e))
             if rep.get("status") == "done" and job.report == "autobuild":
                 try:
-                    rep["build"] = self.autobuild.parse(rep["answer"].get("raw") or "", job.context.get("params") or {})
+                    rep["build"] = self.autobuild.parse(rep["answer"].get("raw") or "", job.context.get("params") or {},
+                                                        job.context.get("pool"))
                 except Exception as e:
                     log.exception("autobuild parse failed")
                     rep["build"] = {"issues": [f"Couldn't read the deck from the answer: {e}"], "deck": None, "upgrades": []}
@@ -910,6 +926,22 @@ class App:
             return self.limited_job(str(a.get("ident")), label, event, set_code, pool, params=a)
         if kind == "autobuild":
             p = self.autobuild.clean(arg if isinstance(arg, dict) else {})
+            if p["format"] == "Limited":
+                # Limited means your latest draft or sealed pool and a 40-card deck, not your whole collection.
+                src = self.latest_pool()
+                if not src:
+                    self.reports["autobuild"] = {"label": "AI deck build", "status": "error",
+                                                 "error": "No draft or sealed pool yet: draft (or open Sealed) first."}
+                    self.hub.publish("report", {"key": "autobuild", "report": self.reports["autobuild"]})
+                    return "autobuild"
+                label, event, set_code, pool = src
+                job = self._side_job("autobuild", f"AI deck build: 40 cards from your {event} pool",
+                                     self.autobuild.limited_prompt(p, list(pool), self.ratings.get(set_code), event,
+                                                                   self.ratings.status(set_code)))
+                job.context = {"params": p, "system": prompts.BUILD_SYSTEM, "pool": list(pool)}
+                self.reports.pop("autobuild", None)
+                self.submit_side(job)
+                return "autobuild"
             job = self._side_job("autobuild", f"AI deck build: {p['format']} {p['colors'] or 'any colors'}",
                                  self.autobuild.prompt(p))
             job.context = {"params": p, "system": prompts.BUILD_SYSTEM}
