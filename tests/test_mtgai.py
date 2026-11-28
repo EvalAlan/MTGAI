@@ -182,6 +182,17 @@ class ConcedeCheck(unittest.TestCase):
     def test_prompt_rule(self):
         self.assertIn("Concede check", prompts.SYSTEM)
 
+    def test_concession_kinds(self):
+        c = lambda *a, **k: analysis.concession(dict(self.state(*a, **k), over=True, turn=8))
+        self.assertEqual(c([(1, 1, 1)], [(10, 3, 3), (11, 3, 3), (12, 2, 2)])["kind"], "dead")
+        self.assertEqual(c([(1, 2, 2)], [(10, 2, 2)], life=15, their_life=15)["kind"], "open")
+        far = c([(1, 1, 1)], [(10, 4, 4), (11, 4, 4)], life=7, their_life=20)  # 4 a turn gets through: 2 attacks
+        self.assertEqual((far["kind"], far["their_clock"]), ("behind", 2))
+        self.assertEqual(analysis.concession(dict(self.state([], [(10, 2, 2)], life=20), turn=2))["kind"], "early")
+        screwed = dict(self.state([], [(10, 2, 2)], life=20), turn=10)
+        screwed["me"]["lands_total"], screwed["opp"]["lands_total"] = 3, 8
+        self.assertEqual(analysis.concession(screwed)["kind"], "mana")
+
     CAPTAIN = ("At the beginning of combat on your turn, target creature you control gets +1/+0 until end of turn. "
                "Then that creature gains menace until end of turn if creatures you control have total power 8 or greater.")
     UNA = ("Whenever you attack while creatures you control have total power 8 or greater, target attacking creature "

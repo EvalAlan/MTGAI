@@ -814,6 +814,24 @@ function adviceTracking(a) {
       ${g.misses.map((m) => `<div class="t"><span class="${st[m.status]}">T${esc(m.turn)} ${esc(m.label)}</span>: advice “${esc(m.do)}”; you ${esc(m.did || "did something else")}.</div>`).join("")}</div>`).join("")}` : ""}
   </section>`;
 }
+function concessionBox(c) {
+  if (!c || !c.n) return "";
+  const lab = { dead: ["Dead on board", "their next attack killed you even after your best blocks"],
+    behind: ["Far behind", "they'd kill you in two or three attacks and you couldn't race, or a big life and board gap"],
+    mana: ["Mana trouble", "4 or more lands behind them, or 3 or fewer by turn 8"],
+    early: ["Very early", "turn 3 or before (often mana or a mulligan)"],
+    open: ["Not clearly lost", "none of the above: the game could still have turned"] };
+  const pc = (n) => Math.round(100 * n / c.n) + "%";
+  const row = (x) => `<div class="t">Turn ${esc(x.turn)}: you ${esc(x.life)} life, ${esc(x.hand)} card${x.hand === 1 ? "" : "s"} in hand, ${esc(x.creatures)} creature${x.creatures === 1 ? "" : "s"} (${esc(x.power)} power), ${esc(x.lands)} lands · them ${esc(x.their_life)} life, ${esc(x.their_creatures)} creature${x.their_creatures === 1 ? "" : "s"} (${esc(x.their_power)} power), ${esc(x.their_lands)} lands${x.their_clock ? ` · they needed ~${esc(x.their_clock)} more attack${x.their_clock === 1 ? "" : "s"}` : ""} <span class="sub">${esc(x.event || "")}</span></div>`;
+  return `<section class="pv"><h2>Your concessions</h2>
+    <div class="sub">The board when you conceded, checked with the same math as the concede check. Only games still in Arena's log can be checked: ${esc(c.n)} so far${c.all_time ? ` of the ${esc(c.all_time)} concessions in your history` : ""}. New games are added as you play.</div>
+    <table class="priv" style="margin-top:8px"><tr><th>When you conceded</th><th class="num">Games</th><th class="num">Share</th><th></th></tr>
+      ${["dead", "behind", "mana", "early", "open"].map((k) => `<tr><td${k === "open" && c.by.open ? ' class="gold"' : ""}>${lab[k][0]}</td><td class="num">${esc(c.by[k])}</td><td class="num">${pc(c.by[k])}</td><td class="sub">${lab[k][1]}</td></tr>`).join("")}</table>
+    ${c.open.length ? `<h2 style="margin-top:12px">Concessions that weren't clearly lost</h2><div class="card priv">${c.open.map(row).join("")}</div>
+      <div class="sub" style="margin-top:4px">Bo1 opponents misplay and time out more than you'd think. When the concede check isn't showing, playing a few more turns usually costs only a minute or two.</div>` : ""}
+    ${c.early.length ? `<h2 style="margin-top:12px">Early or mana-screwed concessions</h2><div class="card priv">${c.early.map(row).join("")}</div>` : ""}
+  </section>`;
+}
 function rankChart(r) {
   if (!r || !r.points.length) return "";
   const pts = r.points, t0 = Date.parse(pts[0].ts), t1 = Math.max(Date.now(), t0 + 3600e3);
@@ -893,7 +911,7 @@ function renderHistoryPage() {
     <div class="tile priv"><div class="k">Kept 7</div><div class="v">${esc(s.kept7.wr ?? "—")}%</div><div class="s">${esc(s.kept7.n)} games</div></div>
     <div class="tile priv"><div class="k">After a mulligan</div><div class="v">${esc(s.mulled.wr ?? "—")}%</div><div class="s">${esc(s.mulled.n)} games</div></div>
   </div><div class="priv" style="margin-top:12px">${dayChart(s.days)}</div></section>` + rankChart(d.ranks);
-  h += adviceTracking(d.advice_tracking);
+  h += adviceTracking(d.advice_tracking) + concessionBox(d.concessions);
   if ((d.insights || []).length) h += `<section><h2>Insights</h2>${d.insights.map((i) => `<div class="ins priv ${esc(i.level)}"><b>${esc(i.title)}</b>${esc(i.text)}</div>`).join("")}</section>`;
   h += `<div class="grid2"><section><h2>By deck</h2>${groupTable(s.by_deck, "Deck")}</section>
     <section><h2>By opponent colors</h2>${groupTable(s.by_opp_colors, "Opponent")}</section></div>

@@ -388,8 +388,17 @@ class App:
                 "creatures": mine, "attackers": [n for n in att if n in mine] or None}
 
     def track_game(self, s: dict) -> None:
-        """Game over: score each recommendation against what you did and save it (Settings-free, local only)."""
+        """Game over: score each recommendation against what you did, and if you conceded, how lost the game
+        was at that moment. Both are saved locally for the History tab."""
         gid = self._game_id(s)
+        if (s.get("actions") or {}).get("conceded") and not self.store.get(f"concession:{gid}"):
+            try:
+                c = analysis.concession(s)
+                c.update(gid=gid, event=s.get("event"), format=s.get("format"), ts=time.time())
+                self.store.put(f"concession:{gid}", c)
+                log.info("concession %s: %s (turn %s, %s vs %s life)", gid, c["kind"], c["turn"], c["life"], c["their_life"])
+            except Exception:
+                log.exception("concession analysis failed")
         if self.store.get(f"adherence:{gid}"):
             return
         with self.lock:
@@ -406,6 +415,15 @@ class App:
     def adherence_view(self) -> dict:
         rows = self.store.q("select value from kv where key like 'adherence:%'")
         return adherence.summary([json.loads(r[0]) for r in rows])
+
+    def concessions_view(self) -> dict:
+        """Your concessions by how lost the game was, with the recent ones that weren't clearly lost."""
+        cs = sorted((json.loads(r[0]) for r in self.store.q("select value from kv where key like 'concession:%'")),
+                    key=lambda c: c.get("ts") or 0, reverse=True)
+        by = {k: sum(1 for c in cs if c["kind"] == k) for k in ("dead", "behind", "mana", "early", "open")}
+        conc = self.store.one("select count(*) from matches where reason='Concede' and won=0")
+        return {"n": len(cs), "by": by, "open": [c for c in cs if c["kind"] == "open"][:8],
+                "early": [c for c in cs if c["kind"] in ("early", "mana")][:4], "all_time": conc[0] if conc else None}
 
     @staticmethod
     def _game_id(s: dict) -> str:
@@ -1179,7 +1197,7 @@ class App:
     def history_view(self) -> dict:
         return {"summary": self.stats.summary(), "insights": self.stats.insights(), "drafts": self.stats.drafts(),
                 "draft_replays": self.drafts_list(), "ranks": self.stats.rank_history(), "matches": self.stats.match_rows()[:300], "note": self.backfill_note,
-                "advice_tracking": self.adherence_view()}
+                "advice_tracking": self.adherence_view(), "concessions": self.concessions_view()}
 
     def publish_data(self) -> None:
         """Tell the panel's history/deck/economy tabs to refetch when the database changed."""

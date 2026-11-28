@@ -267,6 +267,42 @@ def concede_check(s: dict) -> dict | None:
                      f"sweeper, lifegain or a fog from your {me.get('hand', 0)} card(s) in hand or your next draw.")}
 
 
+def concession(s: dict) -> dict:
+    """The board when you conceded, and how lost it was: 'dead' (their next attack kills you after your best
+    blocks and you can't win first), 'early' (turn 3 or before), 'mana' (4+ lands behind, or 3 or fewer by turn 8),
+    'behind' (they kill you within two or three turns while you can't race, or a big life and board gap) or 'open'
+    (none of those: the game wasn't clearly lost)."""
+    me, opp = s["me"], s["opp"]
+    mine = [o for o in me["permanents"] if "power" in o and not _kw(o, "Defender")]
+    theirs = [o for o in opp["permanents"] if "power" in o and not _kw(o, "Defender")]
+    untap = lambda L: [dict(o, tapped=False) for o in L]
+    life, their_life = me.get("life") or 0, opp.get("life") or 0
+    their_hit = _through(boosted(theirs, combat_boosts(opp)), untap([o for o in me["permanents"] if "power" in o]))
+    my_hit = _through(mine, untap([o for o in opp["permanents"] if "power" in o]))
+    clock = lambda hp, dmg: -(-hp // dmg) if dmg > 0 and hp > 0 else None
+    their_clock, my_clock = clock(life, their_hit), clock(their_life, my_hit)
+    dead = concede_check(dict(s, over=False, pending=None)) is not None
+    lands = lambda side: side.get("lands_total", 0)
+    power = lambda L: sum(o.get("power", 0) for o in L)
+    if dead:
+        kind = "dead"
+    elif s.get("turn", 0) <= 3:
+        kind = "early"
+    elif me.get("lands_total") is not None and opp.get("lands_total") is not None and \
+            (lands(me) <= lands(opp) - 4 or (s.get("turn", 0) >= 8 and lands(me) <= 3)):
+        kind = "mana"
+    elif (their_clock is not None and their_clock <= 2 and (my_clock is None or my_clock >= their_clock + 2)) or \
+            (their_clock is not None and their_clock <= 3 and my_clock is None and power(theirs) >= 2 * max(1, power(mine))) or \
+            (their_life - life >= 10 and power(theirs) >= 2 * max(1, power(mine))):
+        kind = "behind"
+    else:
+        kind = "open"
+    return {"kind": kind, "turn": s.get("turn"), "life": life, "their_life": their_life, "hand": me.get("hand", 0),
+            "their_hand": opp.get("hand", 0), "power": power(mine), "their_power": power(theirs),
+            "lands": lands(me), "their_lands": lands(opp), "their_clock": their_clock, "my_clock": my_clock,
+            "creatures": len(mine), "their_creatures": len(theirs)}
+
+
 def game_analysis(db: CardDB, s: dict, ratings: dict | None, limited: bool, set_code: str | None) -> dict:
     me, opp = s["me"], s["opp"]
     notes: list[str] = []

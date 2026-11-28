@@ -251,6 +251,18 @@ Each piece of advice is marked followed, partly followed or not followed. The Hi
 
 Target choices, ordering and other prompts aren't checked. A vague instruction like "block with both flyers" counts as partly followed. You often go off-plan in games that are already lost, so treat the win rates as a trend over many games, not as proof. Everything stays local, in MTGAI's database.
 
+### Your concessions (History tab)
+
+When you concede, MTGAI records the board at that moment and sorts the concession into one of five kinds:
+
+- **dead on board**: their next attack kills you even after your best blocks;
+- **far behind**: they'd kill you in two or three attacks and you couldn't race, or there's a big life and board gap;
+- **mana trouble**: 4 or more lands behind them, or 3 or fewer by turn 8;
+- **very early**: turn 3 or before;
+- **not clearly lost**: none of the above.
+
+The History tab shows how your concessions split, and lists the ones that weren't clearly lost along with the board you gave up on. Only games still in Arena's log can be checked, so it grows as you play.
+
 ## Gold & rewards
 
 - **Wallet**: gold and gems (with 7-day earned/spent), wildcards, vault progress, unopened packs and the
