@@ -669,10 +669,10 @@ class App:
             au["new_card_images"] = bool(new_card_images)
         save_config(self.cfg, self.config_path)
 
-    def overlay(self) -> dict:
-        """Pop out: open the always-on-top mini panel, or hide/show it if it's open."""
+    def overlay(self, action: str = "toggle") -> dict:
+        """Pop out ("open": a fresh always-on-top mini panel), Pop in ("close"), or hide/show ("toggle")."""
         from .overlay import toggle
-        return toggle(self.cfg)
+        return toggle(self.cfg, action if action in ("open", "close", "toggle") else "toggle")
 
     def ask_again(self) -> None:
         """Panel button: advise on whatever is on screen now, even if already advised."""

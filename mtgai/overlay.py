@@ -22,13 +22,14 @@ UNIT = "mtgai-overlay"
 DEFAULTS = {"edge": "right", "width": 420, "output": None, "opacity": 0.96}
 
 
-def toggle(cfg: dict) -> dict:
-    """Open the overlay, or hide/show it if it's already open (Pop out and `mtgai overlay` both call this).
+def toggle(cfg: dict, action: str = "toggle") -> dict:
+    """action "toggle" (the keyboard shortcut, `mtgai overlay`): open the overlay, or hide/show it if it's open.
+    "open" (Pop out): a fresh overlay, replacing one that's open or hidden. "close" (Pop in): close it.
     It runs in its own systemd user unit when available, so restarting or updating MTGAI leaves it open."""
     o = {**DEFAULTS, **(cfg.get("overlay") or {})}
     out = o.get("output") or cfg.get("screenshot_output")
     cmd = [sys.executable, "-m", "mtgai.overlay", "--edge", str(o["edge"]), "--width", str(int(o["width"])),
-           "--opacity", str(o["opacity"]), "--url", f"http://127.0.0.1:{cfg.get('port', 47380)}/?mini"]
+           "--opacity", str(o["opacity"]), "--url", f"http://127.0.0.1:{cfg.get('port', 47380)}/?mini&overlay"]
     if out:
         cmd += ["--output", str(out)]
     root = str(Path(__file__).resolve().parent.parent)
@@ -36,7 +37,15 @@ def toggle(cfg: dict) -> dict:
     last = lambda s: " ".join([ln for ln in (s or "").splitlines() if ln.strip() and "Vulkan" not in ln][-3:])
     try:
         if shutil.which("systemd-run") and shutil.which("systemctl"):
-            if run(["systemctl", "--user", "is-active", "--quiet", UNIT]).returncode == 0:
+            active = run(["systemctl", "--user", "is-active", "--quiet", UNIT]).returncode == 0
+            if action == "close":
+                if active:
+                    run(["systemctl", "--user", "stop", UNIT])
+                return {"ok": True, "closed": True}
+            if active and action == "open":
+                run(["systemctl", "--user", "stop", UNIT])
+                active = False
+            if active:
                 # Running: a second launch hands "activate" to it over D-Bus (it hides/shows itself) and exits.
                 r = run(cmd, 15)
                 return {"ok": True, "toggled": True} if r.returncode == 0 else \
@@ -51,7 +60,9 @@ def toggle(cfg: dict) -> dict:
                 return {"ok": True, "opened": True}
             j = run(["journalctl", "--user", "-u", UNIT, "-n", "20", "--no-pager", "-o", "cat"]).stdout
             return {"ok": False, "error": last(j) or "the overlay exited"}
-        # No systemd: a plain detached process.
+        # No systemd: a plain detached process (close and a fresh open aren't possible here; it toggles).
+        if action == "close":
+            return {"ok": False, "error": "closing the overlay needs systemd; use the keyboard shortcut to hide it"}
         p = subprocess.Popen(cmd, cwd=root, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
                              stdin=subprocess.DEVNULL, start_new_session=True, text=True)
         try:
@@ -87,7 +98,7 @@ def main(argv: list[str] | None = None) -> int:
     gi.require_version("Gtk", "4.0")
     gi.require_version("Gtk4LayerShell", "1.0")
     gi.require_version("WebKit", "6.0")
-    from gi.repository import Gio, Gtk, Gtk4LayerShell as LS, WebKit
+    from gi.repository import Gio, GLib, Gtk, Gtk4LayerShell as LS, WebKit
 
     if not LS.is_supported():
         print("This compositor doesn't support layer-shell overlays (GNOME doesn't); "
@@ -129,6 +140,28 @@ def main(argv: list[str] | None = None) -> int:
                 Gio.AppInfo.launch_default_for_uri(uri, None)
             return None
         view.connect("create", external)
+
+        # Keep the page alive: reload when a load fails (MTGAI restarting), the web process dies, or the page
+        # isn't the mini panel any more (a reload that caught the server half-restarted left a blank full panel).
+        def reload_later(*_):
+            GLib.timeout_add_seconds(3, lambda: (view.load_uri(a.url), False)[1])
+            return False
+        view.connect("load-failed", lambda *_: reload_later() or True)
+        view.connect("web-process-terminated", reload_later)
+
+        def check():
+            if not view.is_loading():
+                def done(v, res):
+                    try:
+                        ok = v.evaluate_javascript_finish(res).to_boolean()
+                    except GLib.Error:
+                        ok = False
+                    if not ok:
+                        view.load_uri(a.url)
+                view.evaluate_javascript("!!(document.body && document.body.classList.contains('mini') && window.S)",
+                                         -1, None, None, None, done)
+            return True
+        GLib.timeout_add_seconds(15, check)
         view.load_uri(a.url)
         win.set_child(view)
         return win

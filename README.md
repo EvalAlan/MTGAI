@@ -67,6 +67,7 @@ troubleshooting.
 
 **Pop out** opens a narrow **mini panel** as an overlay that stays on top of Arena, even fullscreen: the advice, life totals, your hand, the
 opponent's likely deck and your library odds, nothing else. In drafts it shows the top of the pack and the AI's pick.
+**Pop in** closes it; bind `mtgai overlay` to a key to hide and show it.
 
 | In a game | In a draft |
 | --- | --- |

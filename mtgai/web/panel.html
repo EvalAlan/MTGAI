@@ -117,7 +117,7 @@ header .acct b { color: var(--text); font-weight: 600; }
 .pkstrip .pk.on { outline: 2px solid var(--accent); }
 .pkstrip .pklab { align-self: center; margin: 0 2px 0 8px; } .pkstrip .pklab:first-child { margin-left: 0; }
 /* ?mini: a narrow pop-out with just the advice and the essentials, to keep beside Arena */
-body.mini header > :not(.dot):not(h1):not(#viewpill):not(.spacer):not(#ask):not(#fullpanel) { display: none; }
+body.mini header > :not(.dot):not(h1):not(#viewpill):not(.spacer):not(#ask):not(#fullpanel):not(#popin) { display: none; }
 body.mini header { padding: 6px 10px; gap: 8px; }
 body.mini nav, body.mini main > aside { display: none; }
 body.mini main { grid-template-columns: 1fr; padding: 8px; gap: 8px; }
@@ -127,6 +127,7 @@ body.mini .advgrid { display: block; } body.mini .advgrid .crow { display: none;
 .mrow { margin: 2px 0; } .mrow.hot { color: var(--warn); font-weight: 600; }
 #fullpanel { display: none; } body.mini #fullpanel { display: inline; color: var(--accent); font-size: 13px; }
 body.mini #popout { display: none; }
+#popin { display: none; } body.mini.overlay #popin { display: inline-block; padding: 4px 10px; }
 /* ?anon (screenshots): blur the wallet, records and win rates */
 body.anon #acct, body.anon #today > div:not(.sub), body.anon .priv:not(.tile), body.anon .tile.priv .v, body.anon .tile.priv .s,
 body.anon :is(#p-history, #p-decks, .pv) :is(td.num, td .bar, td > span.sub), body.anon #mtable td:nth-child(5), body.anon #mtable td:nth-child(6) { filter: blur(7px); }
@@ -255,7 +256,8 @@ body.idle #advice.blank, body.idle #today { display: none; }
     <option value="none">No AI (dry run)</option>
   </select>
   <button id="screen" title="Screenshot Arena and read the draft pack">Read pack</button>
-  <button id="popout" title="Show the mini panel on top of Arena (press again to hide/show)">Pop out</button>
+  <button id="popout" title="Show the mini panel on top of Arena (Super+Shift+M hides and shows it)">Pop out</button>
+  <button id="popin" title="Close the on-top mini panel">Pop in</button>
   <a id="fullpanel" href="/" target="_blank">full panel ↗</a>
   <button class="primary" id="ask" title="Ask about the current spot now">Ask now</button>
 </header>
@@ -307,14 +309,17 @@ const ANON = /[?&]anon\b/.test(location.search);  // screenshot mode: hide playe
 if (ANON) document.body.classList.add("anon");
 const MINI = /[?&]mini\b/.test(location.search);  // pop-out: advice and the essentials only
 if (MINI) { document.body.classList.add("mini"); document.title = "MTGAI mini"; }
+if (MINI && /[?&]overlay\b/.test(location.search)) document.body.classList.add("overlay");  // the on-top overlay window
 // Pop out: MTGAI starts an always-on-top overlay (Wayland layer-shell) showing the mini panel; pressing it again
 // hides/shows it. Where that isn't possible, a plain small browser window.
 $("popout").onclick = async () => {
   let r = {};
-  try { r = await (await post("/api/overlay", {})).json(); } catch (e) {}
-  if (r.ok) toast(r.toggled ? "Mini panel hidden or shown" : "Mini panel opened on top of Arena · Pop out again hides it");
+  toast("Opening the mini panel on top of Arena…");
+  try { r = await (await post("/api/overlay", { action: "open" })).json(); } catch (e) {}
+  if (r.ok) toast("Mini panel is on top of Arena · Pop in closes it · Super+Shift+M hides and shows it");
   else { toast("Couldn't open the on-top overlay" + (r.error ? ": " + r.error : "") + ". Opening a normal window."); window.open("/?mini", "mtgai-mini", "width=440,height=760"); }
 };
+$("popin").onclick = () => post("/api/overlay", { action: "close" }).catch(() => {});
 let tick = null, page = "live", selDeck = null;
 const cache = {};
 
