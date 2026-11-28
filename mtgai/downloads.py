@@ -46,7 +46,7 @@ class Downloads:
     def _valid(j: str) -> bool:
         kind, _, arg = j.partition(":")
         return (kind == "meta" and arg in FORMATS) or (kind == "ratings" and arg.isalnum() and len(arg) <= 5) or \
-            j in ("images:owned", "images:meta", "images:decks", "images:new", "collection")
+            j in ("images:owned", "images:meta", "images:decks", "images:new", "collection", "17lands:install")
 
     def stop_current(self) -> None:
         with self._cv:
@@ -104,6 +104,8 @@ class Downloads:
     @staticmethod
     def label(job: str) -> str:
         kind, _, arg = job.partition(":")
+        if job == "17lands:install":
+            return "the 17lands client"
         return {"meta": f"{arg} meta decks", "ratings": f"17lands {arg} ratings", "collection": "collection from Arena",
                 "images": {"owned": "images of cards you own", "meta": "images of meta deck cards",
                            "new": "images of your new cards",
@@ -133,6 +135,9 @@ class Downloads:
             return r.status(arg)
         if kind == "collection":
             return self.app.read_collection_now()
+        if job == "17lands:install":
+            from . import seventeen
+            return seventeen.install()
         if kind == "images":
             return self._images(self._image_ids(arg))
         raise ValueError(job)

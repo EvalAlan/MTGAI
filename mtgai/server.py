@@ -95,7 +95,7 @@ def make_handler(app):
                     log.exception("api %s failed", path)
                     out = {"error": str(e)}
                 self._json(out)
-            elif path in ("/api/card", "/api/search", "/api/builds", "/api/build", "/api/build/from_deck", "/api/sets", "/api/commanders", "/api/downloads"):
+            elif path in ("/api/card", "/api/search", "/api/builds", "/api/build", "/api/build/from_deck", "/api/sets", "/api/commanders", "/api/downloads", "/api/17lands"):
                 qs = {k: v[0] for k, v in parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "").items()}
                 try:
                     if path == "/api/card":
@@ -108,6 +108,9 @@ def make_handler(app):
                         out = app.lib.search(qs)
                     elif path == "/api/downloads":
                         out = app.downloads.view()
+                    elif path == "/api/17lands":
+                        from . import seventeen
+                        out = seventeen.status(bool((app.cfg.get("seventeenlands") or {}).get("enabled")))
                     elif path == "/api/commanders":
                         out = {"commanders": app.lib.commanders(qs.get("fmt", "Brawl"))}
                     elif path == "/api/sets":
@@ -200,6 +203,11 @@ def make_handler(app):
                     return self._json({"ok": True})
                 jobs = [j for j in body.get("jobs") or [] if isinstance(j, str)]
                 return self._json({"ok": True, "queued": app.downloads.submit(jobs)})
+            elif path == "/api/17lands" and body.get("action") in ("token", "enable", "disable"):
+                try:
+                    return self._json({"ok": True, **app.seventeen(body["action"], body.get("token"))})
+                except (ValueError, RuntimeError, OSError) as e:
+                    return self._json({"ok": False, "error": str(e)})
             elif path == "/api/follow_plan" and isinstance(body.get("on"), bool):
                 app.set_follow_plan(body["on"])
             elif path == "/api/auto_update":

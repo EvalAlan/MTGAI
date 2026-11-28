@@ -496,6 +496,47 @@ class Aetherhub(unittest.TestCase):
         self.assertEqual(aetherhub_list("1 A\n8 Forest\n\n1 Cmdr\n", commander=True), "Commander\n1 Cmdr\n\nDeck\n1 A\n8 Forest\n")
 
 
+class RatingsSave(unittest.TestCase):
+    def test_refresh_never_downgrades(self):
+        import mtgai.ratings as R
+        old_cache, old_path = R.CACHE, R.ratings_path
+        try:
+            R.CACHE = Path(tempfile.mkdtemp())
+            R.ratings_path = lambda s: R.CACHE / f"ratings_{s}.json"
+            full = {"meta": {"games": 297964}, "cards": {"a": {"gih_wr": 55.0}, "b": {"gih_wr": 60.1}}}
+            thin = {"meta": {"games": 844, "kind": "card_ratings"}, "cards": {"a": {"gih_wr": None}, "b": {"gih_wr": None}}}
+            R._save("FRA", full)
+            self.assertEqual(R.quality(R._save("FRA", thin)), (2, 297964))
+            self.assertEqual(json.loads(R.ratings_path("FRA").read_text())["meta"]["games"], 297964)
+            more = {"meta": {"games": 300000}, "cards": {**full["cards"], "c": {"gih_wr": 50.0}}}
+            self.assertEqual(R.quality(R._save("FRA", more)), (3, 300000))
+        finally:
+            R.CACHE, R.ratings_path = old_cache, old_path
+
+
+class SeventeenLands(unittest.TestCase):
+    def test_token_file(self):
+        import stat
+        from mtgai import seventeen as sl
+        good = "1b4e28ba-2fa1-41d2-883f-0016d3cca427"
+        self.assertEqual(sl.valid_token(" " + good + " "), good)
+        self.assertIsNone(sl.valid_token("not-a-token"))
+        old = sl.INI
+        try:
+            sl.INI = Path(tempfile.mkdtemp()) / ".mtga_follower.ini"
+            self.assertIsNone(sl.token())
+            with self.assertRaises(ValueError):
+                sl.set_token("nope")
+            sl.set_token(good)
+            self.assertEqual(sl.token(), good)
+            self.assertEqual(stat.S_IMODE(sl.INI.stat().st_mode), 0o600)
+            st = sl.status(False)
+            self.assertEqual(st["token_hint"], "…a427")
+            self.assertNotIn(good, json.dumps(st))  # the full token never leaves the file
+        finally:
+            sl.INI = old
+
+
 class DownloadJobs(unittest.TestCase):
     def test_valid_jobs_and_labels(self):
         from mtgai.downloads import Downloads

@@ -191,7 +191,7 @@ svg text { fill: var(--muted); font-size: 11px; }
 .dl .row button { padding: 0 7px; line-height: 20px; border-radius: 6px; }
 .dl h4 { margin: 10px 0 4px; font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .6px; }
 textarea { width: 100%; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px; font: 13px/1.4 ui-monospace, monospace; }
-input[type=text] { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font: inherit; }
+input[type=text], input[type=password] { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font: inherit; }
 </style>
 </head>
 <body>
@@ -404,7 +404,7 @@ async function load(p, quiet) {
     else if (p === "meta") await loadMeta(quiet);
     else if (p === "economy") { cache.economy = await getJSON("/api/economy"); renderEconomyPage(); }
     else if (p === "collection") { cache.collection = await getJSON("/api/collection"); await renderCollectionPage(); }
-    else if (p === "settings") { renderSettings(); loadDownloads(); }
+    else if (p === "settings") { renderSettings(); loadDownloads(); loadSeventeen(); }
   } catch (e) { if (!quiet) $("p-" + p).innerHTML = `<div class="empty">Couldn't load: ${esc(e)}</div>`; }
 }
 
@@ -1598,7 +1598,7 @@ const TRIG = { mulligan: "Mulligan and play/draw", main: "Your main phases", att
   sealed: "Sealed deck build", sideboard: "Bo3 sideboarding", review: "Post-game review" };
 function renderSettings() {
   const st = S.status || {}, t = st.triggers || {};
-  if (!$("setmain")) $("p-settings").innerHTML = `<div id="setmain"></div><div id="dlbox"><section><h2>Data &amp; downloads</h2><div class="empty">Loading…</div></section></div>`;
+  if (!$("setmain")) $("p-settings").innerHTML = `<div id="setmain"></div><div id="dlbox"><section><h2>Data &amp; downloads</h2><div class="empty">Loading…</div></section></div><div id="slbox"></div>`;
   $("setmain").innerHTML = `<div class="grid2"><section><h2>Ask automatically at</h2>${Object.entries(TRIG).map(([k, label]) =>
     `<label class="tog" style="padding:4px 0"><input type="checkbox" data-trig="${k}" ${t[k] ? "checked" : ""}> ${esc(label)}</label>`).join("")}
     <label class="tog" style="padding:8px 0 0" title="Saves about 1 in 6 AI calls"><input type="checkbox" id="followplan" ${st.follow_plan !== false ? "checked" : ""}> Reuse this turn's plan for the attack step and for targets it already named (no extra AI call; Ask now still asks)</label>
@@ -1655,6 +1655,40 @@ function renderDownloads() {
     </div></div></section>`;
   box.innerHTML = h;
 }
+// ── settings: 17lands upload ─────────────────────────────────────────────
+async function loadSeventeen() { try { cache.sl = await getJSON("/api/17lands"); renderSeventeen(); } catch (e) {} }
+function renderSeventeen(msg) {
+  const box = $("slbox"), v = cache.sl;
+  if (!box || !v) return;
+  const dl = cache.dl || {}, installing = (dl.current && dl.current.job === "17lands:install") || (dl.queue || []).includes("17lands:install");
+  const ok = (b) => b ? '<span class="won">✓</span>' : '<span class="sub">○</span>';
+  box.innerHTML = `<section><h2>Share your games with 17lands</h2>
+    <div class="sub">Optional. Uploads your drafts, picks, decks and game results from Player.log to your 17lands.com account with
+      17lands' own open-source client, so you get their personal stats pages and add to the public win-rate data MTGAI's draft
+      ratings come from. 17lands publishes only anonymized aggregates. Off until you turn it on here.</div>
+    <div style="display:grid;grid-template-columns:28px 1fr;gap:8px 6px;align-items:center;margin-top:10px">
+      ${ok(v.installed)}<div>${v.installed ? `17lands client ${esc(v.version)} installed` : installing ? '<span class="spin"></span> Installing the 17lands client…' : `<button data-sl="install">Install the 17lands client</button> <span class="sub">version ${esc(v.version)}, into MTGAI's data folder</span>`}</div>
+      ${ok(v.token_set)}<div>${v.token_set ? `Client token saved (${esc(v.token_hint)}) ` : ""}<input type="password" id="sltoken" placeholder="${v.token_set ? "Replace the token" : "Paste your client token"}" style="width:300px" autocomplete="off">
+        <button data-sl="token">Save</button> <a href="https://www.17lands.com/account" target="_blank" rel="noopener" style="color:var(--accent)">get it from 17lands.com/account ↗</a></div>
+      ${ok(v.running)}<div>${v.enabled ? `Uploading: ${v.running ? '<span class="won">running</span>' : '<span class="lost">not running</span>'} <button data-sl="disable">Turn off</button>`
+        : `<button class="primary" data-sl="enable" ${v.installed && v.token_set ? "" : "disabled"}>Turn on uploading</button>`}</div>
+    </div>
+    ${msg ? `<div class="${msg.ok === false ? "err" : "sub"}" style="margin-top:8px">${esc(msg.text)}</div>` : ""}
+    ${(v.log || []).length ? `<details style="margin-top:8px"><summary class="sub">Client log</summary><pre class="sub" style="white-space:pre-wrap;margin:4px 0 0">${esc(v.log.join("\n"))}</pre></details>` : ""}
+  </section>`;
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-sl]");
+  if (!b) return;
+  const a = b.dataset.sl;
+  if (a === "install") { await post("/api/downloads", { jobs: ["17lands:install"] }); await loadDownloads(); return renderSeventeen(); }
+  const body = { action: a };
+  if (a === "token") body.token = ($("sltoken").value || "").trim();
+  b.disabled = true;
+  const r = await (await post("/api/17lands", body)).json();
+  if (r.ok) { cache.sl = r; renderSeventeen({ text: a === "token" ? "Token saved." : a === "enable" ? "Uploading is on." : "Uploading is off." }); }
+  else renderSeventeen({ ok: false, text: r.error });
+});
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-dl],[data-dlall],[data-dlstop]");
   if (!b) return;
@@ -1678,7 +1712,7 @@ function connect() {
     if (m.kind === "full") { S = m.data; S.reports = S.reports || {}; renderStatus(); renderContext(); renderAdvice(); renderHistory(); }
     else if (m.kind === "state") { S.state = m.data; renderContext(); }
     else if (m.kind === "status") { S.status = m.data; renderStatus(); }
-    else if (m.kind === "downloads") { if (page === "settings") { clearTimeout(dlTimer); dlTimer = setTimeout(loadDownloads, 400); } }
+    else if (m.kind === "downloads") { if (page === "settings") { clearTimeout(dlTimer); dlTimer = setTimeout(() => { loadDownloads(); loadSeventeen(); }, 400); } }
     else if (m.kind === "advice") { S.advice = m.data.advice; S.history = m.data.history; renderAdvice(); renderHistory(); renderContext(); }
     else if (m.kind === "report") {
       S.reports[m.data.key] = m.data.report;

@@ -57,7 +57,8 @@ DEFAULTS = {
     "overlay": {"edge": "right", "width": 420, "output": None, "opacity": 0.96},  # Pop out (None output = screenshot_output); see overlay.DEFAULTS
     "auto_update": {"meta": ["Standard"], "new_card_images": True},  # Settings → Data & downloads
     "auto_screen_draft": True,
-    "follow_plan": True,               # attack step / planned targets reuse this turn's advice instead of a new AI call
+    "follow_plan": True,
+    "seventeenlands": {"enabled": False},  # upload games and drafts to 17lands with their official client (Settings)               # attack step / planned targets reuse this turn's advice instead of a new AI call
     "knowledge_dir": str(ROOT / "knowledge"),
     "timeout": 90,
 }
@@ -80,7 +81,7 @@ def save_config(cfg: dict, path: Path | None = None) -> None:
     p = path or CONFIG
     p.parent.mkdir(parents=True, exist_ok=True)
     keep = {k: cfg[k] for k in ("provider", "codex", "claude", "agy", "auto", "triggers", "screenshot_output",
-                                "auto_screen_draft", "port", "overlay", "auto_update", "follow_plan") if k in cfg}
+                                "auto_screen_draft", "port", "overlay", "auto_update", "follow_plan", "seventeenlands") if k in cfg}
     tmp = p.with_suffix(".tmp")
     tmp.write_text(json.dumps(keep, indent=2))
     tmp.replace(p)
@@ -509,6 +510,34 @@ class App:
             self.next_job = job
             self.job_cv.notify()
         log.info("queued: %s", job.label)
+
+    def seventeen(self, action: str, tok: str | None = None) -> dict:
+        """Settings → 17lands upload: save the token, enable or disable the uploader."""
+        from . import seventeen as sl
+        cfg = self.cfg.setdefault("seventeenlands", {})
+        if action == "token":
+            sl.set_token(tok or "")
+            if cfg.get("enabled"):
+                sl.stop()
+                sl.start(self.log_path)
+        elif action == "enable":
+            sl.start(self.log_path)
+            cfg["enabled"] = True
+            save_config(self.cfg, self.config_path)
+        elif action == "disable":
+            sl.stop()
+            cfg["enabled"] = False
+            save_config(self.cfg, self.config_path)
+        return sl.status(bool(cfg.get("enabled")))
+
+    def _resume_17lands(self) -> None:
+        """At startup: keep uploading if it was turned on (the background unit doesn't survive a reboot)."""
+        if (self.cfg.get("seventeenlands") or {}).get("enabled"):
+            from . import seventeen as sl
+            try:
+                sl.start(self.log_path)
+            except Exception as e:
+                log.warning("17lands upload not started: %s", e)
 
     def set_follow_plan(self, on: bool) -> None:
         self.cfg["follow_plan"] = bool(on)
@@ -1272,6 +1301,7 @@ class App:
 
     def run(self) -> None:
         threading.Thread(target=self.backfill, daemon=True, name="backfill").start()
+        threading.Thread(target=self._resume_17lands, daemon=True, name="17lands").start()
         threading.Thread(target=self.lib.index, daemon=True, name="card-index").start()
         threading.Thread(target=self.warm_images, daemon=True, name="images").start()
         threading.Thread(target=self.watch, daemon=True, name="watch").start()

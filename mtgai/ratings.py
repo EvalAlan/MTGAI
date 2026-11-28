@@ -95,12 +95,7 @@ def build(set_code: str, fmt: str | None = None, with_picks: bool = False) -> di
                 "seconds": round(time.time() - t0)}
         if with_picks:
             _add_ata(set_code, f, cards, meta)
-        data = {"meta": meta, "cards": cards}
-        CACHE.mkdir(parents=True, exist_ok=True)
-        tmp = ratings_path(set_code).with_suffix(".tmp")
-        tmp.write_text(json.dumps(data))
-        tmp.replace(ratings_path(set_code))
-        return data
+        return _save(set_code, {"meta": meta, "cards": cards})
     if not fmt:
         try:  # newer sets often have no public dataset yet; 17lands' card-ratings data usually does
             return _build_from_card_ratings(set_code)
@@ -147,11 +142,34 @@ def _build_from_card_ratings(set_code: str) -> dict:
     meta = {"set": set_code, "format": f, "games": max((x.get("game_count") or 0) for x in rows), "baseline_wr": base,
             "source": url, "built_at": time.strftime("%Y-%m-%d %H:%M"), "license": "17lands data, CC BY 4.0",
             "seconds": 0, "kind": "card_ratings"}
-    data = {"meta": meta, "cards": cards}
+    return _save(set_code, {"meta": meta, "cards": cards})
+
+
+def quality(data: dict | None) -> tuple[int, int]:
+    """(cards with a win rate, games): how much a ratings file knows. Used so a refresh never makes it worse."""
+    if not data:
+        return (0, 0)
+    return (sum(1 for c in data.get("cards", {}).values() if c.get("gih_wr") is not None),
+            int(data.get("meta", {}).get("games") or 0))
+
+
+def _save(set_code: str, data: dict) -> dict:
+    """Write a set's ratings, unless the cached file is better (17lands' public dataset can disappear and its
+    card-ratings fallback only covers recent games: a refresh must never replace full data with that)."""
+    p = ratings_path(set_code)
+    try:
+        old = json.loads(p.read_text()) if p.is_file() else None
+    except ValueError:
+        old = None
+    if old and quality(old) > quality(data):
+        log.info("ratings %s: kept the cached file (%s rated, %s games) over the new download (%s rated, %s games)",
+                 set_code, *quality(old), *quality(data))
+        old.setdefault("meta", {})["kept_over"] = time.strftime("%Y-%m-%d %H:%M")
+        return old
     CACHE.mkdir(parents=True, exist_ok=True)
-    tmp = ratings_path(set_code).with_suffix(".tmp")
+    tmp = p.with_suffix(".tmp")
     tmp.write_text(json.dumps(data))
-    tmp.replace(ratings_path(set_code))
+    tmp.replace(p)
     return data
 
 
