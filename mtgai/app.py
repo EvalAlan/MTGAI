@@ -540,9 +540,11 @@ class App:
             if job.kind == "screen":
                 self.screen_job(job, adv)
                 return
+            llm._usage.value = None
             text = self.provider.ask(system, job.prompt, image=job.image, cancel=job.cancel,
                                      timeout=self.cfg.get("timeout", 90))
-            adv.update(status="done", answer=prompts.parse_answer(text), seconds=round(time.time() - t0, 1))
+            adv.update(status="done", answer=prompts.parse_answer(text), seconds=round(time.time() - t0, 1),
+                       usage=llm.last_usage())
             if job.kind == "pick" and job.context.get("draft"):
                 k = f"pickadv:{job.context['draft']}"
                 saved = self.store.get(k) or {}
@@ -631,7 +633,7 @@ class App:
                 fh.write(json.dumps({"t": time.strftime("%Y-%m-%d %H:%M:%S"), "label": job.label, "prompt": job.prompt,
                                      "status": adv["status"], "answer": (adv.get("answer") or {}).get("raw"),
                                      "error": adv.get("error"), "seconds": adv.get("seconds"),
-                                     "provider": adv["provider"]}) + "\n")
+                                     "provider": adv["provider"], "usage": adv.get("usage")}) + "\n")
         except OSError:
             pass
 
@@ -659,9 +661,10 @@ class App:
             self.hub.publish("report", {"key": job.report, "report": rep})
             system = (job.context.get("system") or prompts.SYSTEM) + prompts.knowledge(Path(self.cfg["knowledge_dir"]))
             try:
+                llm._usage.value = None
                 text = self.provider.ask(system, job.prompt, cancel=job.cancel, timeout=max(self.cfg.get("timeout", 90), 180))
                 rep.update(status="done", answer=prompts.parse_answer(text), seconds=round(time.time() - t0, 1),
-                           at=time.strftime("%Y-%m-%d %H:%M"))
+                           at=time.strftime("%Y-%m-%d %H:%M"), usage=llm.last_usage())
             except llm.Cancelled:
                 rep.update(status="superseded")
             except Exception as e:

@@ -511,7 +511,9 @@ function renderAdvice() {
     body = `<div class="row" style="white-space:pre-wrap">${L(ans.raw || "")}</div>`;
   }
   const named = imgsOn && (ans.do || "") ? names.filter((n) => n.length > 2 && ans.do.includes(n)).slice(0, 3) : [];
-  const meta = [a.provider, a.seconds != null ? `${a.seconds}s` : ""].filter(Boolean).join(" · ");
+  const u = a.usage, k = (n) => n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n);
+  const tok = u && u.input != null ? `${k(u.input)} in${u.cached ? ` (${k(u.cached)} cached)` : ""} / ${k(u.output || 0)} out tokens` : "";
+  const meta = [a.provider, a.seconds != null ? `${a.seconds}s` : "", tok].filter(Boolean).join(" · ");
   el.innerHTML = `<h2>Advice</h2><div class="label"><span>${esc(a.label)}</span><span class="spacer"></span><span>${esc(meta)}</span></div>` +
     (named.length ? `<div class="advgrid"><div>${body}</div><div class="crow">${named.map((n) => cardImg({ name: n, grpId: known[n] }, { w: 130, cls: "adv" })).join("")}</div></div>` : body);
   if (a.status === "thinking") {

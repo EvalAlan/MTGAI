@@ -20,6 +20,14 @@ CODEX_DISABLE = ["shell_tool", "unified_exec", "apps", "plugins", "browser_use",
 CODEX_MUST_DISABLE = {"shell_tool", "unified_exec", "apps", "plugins", "browser_use", "computer_use", "hooks"}
 
 
+_usage = threading.local()  # token usage of the last answer, per thread (the main and side lanes run in parallel)
+
+
+def last_usage() -> dict | None:
+    """{input, cached, output} tokens of this thread's last answer, when the CLI reports them."""
+    return getattr(_usage, "value", None)
+
+
 class Cancelled(Exception):
     pass
 
@@ -107,6 +115,10 @@ class Codex:
                         continue
                     if ev.get("type") == "item.completed" and (ev.get("item") or {}).get("type") == "agent_message":
                         text = ev["item"].get("text") or text
+                    elif ev.get("type") == "turn.completed" and isinstance(ev.get("usage"), dict):
+                        u = ev["usage"]
+                        _usage.value = {"input": u.get("input_tokens"), "cached": u.get("cached_input_tokens"),
+                                        "output": u.get("output_tokens")}
                     elif ev.get("type") == "turn.failed":
                         err = (ev.get("error") or {}).get("message", "failed")
                     elif ev.get("type") == "error" and not str(ev.get("message", "")).startswith("Reconnecting"):
@@ -160,6 +172,11 @@ class Claude:
                 raise LLMError(_friendly(stderr.strip()[-300:] or stdout.strip()[-300:] or f"claude exited {rc}"))
             if d.get("is_error"):
                 raise LLMError(_friendly(str(d.get("result") or d.get("subtype"))))
+            u = d.get("usage") or {}
+            if u:
+                fresh = (u.get("input_tokens") or 0) + (u.get("cache_creation_input_tokens") or 0)
+                cached = u.get("cache_read_input_tokens") or 0
+                _usage.value = {"input": fresh + cached, "cached": cached, "output": u.get("output_tokens")}
             return (d.get("result") or "").strip()
 
 
