@@ -78,6 +78,9 @@ button.lnk { background: none; border: 0; color: var(--accent); padding: 0; marg
 .pbcol { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
 .pbh { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
 .pbcol ul { margin: 0; padding-left: 18px; } .pbcol li { margin: 4px 0; line-height: 1.4; }
+.decision { border-color: rgba(124,196,255,.35); }
+.dlabel { font-size: 17px; font-weight: 600; margin: -4px 0 8px; } .dlabel::first-letter { text-transform: uppercase; }
+details > summary { list-style: none; } details > summary::before { content: "▸ "; color: var(--dim); } details[open] > summary::before { content: "▾ "; }
 .concede { border: 1px solid var(--warn); border-radius: 8px; padding: 8px 10px; margin: 6px 0; }
 .concede b { color: var(--warn); }
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
@@ -613,7 +616,8 @@ function renderGame(s) {
   if (s.result) h += `<div class="do" style="margin-top:10px">${esc(s.result.join(" · "))}</div>`;
   h += `</section>`;
   if (p) {
-    h += `<section><h2>Decision: ${esc(p.label)}${p.source ? " · " + esc(p.source) : ""}</h2>`;
+    const src = (p.source || "").split(" (")[0], srcMore = (p.source || "").slice(src.length).replace(/^ \(|\)$/g, "");
+    h += `<section class="decision"><h2>Decision</h2><div class="dlabel">${esc(p.label)}${src ? ` <span class="sub">· ${esc(src)}</span>` : ""}</div>${srcMore ? `<div class="sub" style="margin:-2px 0 8px">${esc(srcMore)}</div>` : ""}`;
     const opts = (p.options || []);
     const withImg = imgsOn ? opts.filter((o) => o.grpId) : [];
     const rest = imgsOn ? opts.filter((o) => !o.grpId) : opts;
@@ -625,6 +629,8 @@ function renderGame(s) {
     h += `</section>`;
   }
   const notes = a.notes || [];
+  const beforeQuick = h;
+  h = "";
   if (notes.length || a.attack || a.block || a.tricks || a.predict || a.archetype) {
     h += `<section><h2>Quick read</h2><div class="notes">` +
       notes.map((n) => `<div class="${/LETHAL|Careful|Concede check/.test(n) ? "hot" : /^\s/.test(n) ? "sub" : ""}">${esc(n)}</div>`).join("") + `</div>`;
@@ -639,9 +645,9 @@ function renderGame(s) {
     }
     if (a.predict && a.predict.cards && a.predict.cards.length) {
       const pr = a.predict;
-      h += `<div style="margin-top:8px"><div class="sub">Likely in their deck (from ${esc(pr.similar)} past games vs similar decks${pr.record && pr.record.n ? ', you went <span class="priv">' + esc(pr.record.w) + "-" + esc(pr.record.l) + "</span>" : ""}):</div>` +
-        (imgsOn ? `<div class="crow" style="margin-top:6px">${pr.cards.map((c) => cardImg(c, { w: 84, badge: c.pct + "%" })).join("")}</div>`
-                : `<div class="chips">${pr.cards.map((c) => `<span>${cn(c.name)} ${esc(c.pct)}%</span>`).join("")}</div>`) + `</div>`;
+      h += `<details style="margin-top:8px"><summary>Likely in their deck <span class="sub">(${esc(pr.cards.length)} cards, from ${esc(pr.similar)} past games vs similar decks${pr.record && pr.record.n ? ', you went <span class="priv">' + esc(pr.record.w) + "-" + esc(pr.record.l) + "</span>" : ""})</span></summary>` +
+        (imgsOn ? `<div class="crow" style="margin-top:6px">${pr.cards.map((c) => cardImg(c, { w: 72, badge: c.pct + "%" })).join("")}</div>`
+                : `<div class="chips">${pr.cards.map((c) => `<span>${cn(c.name)} ${esc(c.pct)}%</span>`).join("")}</div>`) + `</details>`;
     }
     if (a.tricks && a.tricks.length) {
       h += `<details style="margin-top:8px"><summary>Possible opponent tricks (${a.tricks.length})</summary>` +
@@ -650,6 +656,8 @@ function renderGame(s) {
     }
     h += `</section>`;
   }
+  const quick = h;
+  h = beforeQuick;
   if (imgsOn) {
     const zone = (label, side) => `<div class="zone"><div class="sub">${label}</div>${landLine(side)}<div class="crow" style="margin-top:6px">${(side.permanents || []).map((o) => permImg(o, 100)).join("") || '<span class="empty">no permanents</span>'}</div></div>`;
     h += `<section><h2>Board</h2>${zone("Opponent", opp)}${zone("You", me)}`;
@@ -669,7 +677,7 @@ function renderGame(s) {
   if ((me.graveyard || []).length || (opp.graveyard || []).length) h += `<div style="margin-top:6px" class="sub">Graveyards: you ${cnList(me.graveyard) || "—"} · opponent ${cnList(opp.graveyard) || "—"}</div>`;
   if (s.opp_seen && s.opp_seen.length) h += `<div style="margin-top:6px" class="sub">Opponent has shown: ${cnList(s.opp_seen)}</div>`;
   h += `</section>`;
-  h += libraryBox(s.library);
+  h += quick + libraryBox(s.library);
   return h;
 }
 // The meta archetype the opponent's shown cards point to.
@@ -679,9 +687,9 @@ function archetypeBox(r) {
   return `<div style="margin-top:8px"><div>Opponent ${r.confidence === "high" ? "is probably on" : "might be on"} <b>${esc(r.name)}</b> ${colorSpan(r.colors || "")}
       <span class="sub">${r.meta != null ? esc(r.meta) + "% of " + esc(r.format) + " · " : ""}${esc(r.matched.length)} of ${esc(r.shown)} cards shown match${rec}${r.alternatives.length ? " · or " + esc(r.alternatives.join(", ")) : ""}</span>
       <a href="?meta=${enc(r.id)}&fmt=${enc(r.format)}#meta" target="_blank" style="color:var(--accent)">full list ↗</a></div>
-    <div class="sub" style="margin-top:4px">Their list also runs:</div>` +
-    (imgsOn ? `<div class="crow" style="margin-top:6px">${exp.map((c) => cardImg(c, { w: 84, badge: c.n + "×" })).join("")}</div>`
-            : `<div class="chips">${exp.map((c) => `<span>${esc(c.n)}× ${cn(c.name, c.id)}</span>`).join("")}</div>`) + `</div>`;
+    <details style="margin-top:4px"><summary>The rest of their likely list <span class="sub">(${esc(exp.length)} cards)</span></summary>` +
+    (imgsOn ? `<div class="crow" style="margin-top:6px">${exp.map((c) => cardImg(c, { w: 72, badge: c.n + "×" })).join("")}</div>`
+            : `<div class="chips">${exp.map((c) => `<span>${esc(c.n)}× ${cn(c.name, c.id)}</span>`).join("")}</div>`) + `</details></div>`;
 }
 // ── mini panel ───────────────────────────────────────────────────────────
 function miniContext(st) {
