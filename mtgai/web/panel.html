@@ -1340,6 +1340,7 @@ function metaDetail(d, wc) {
     ${(d.illegal || []).length ? `<div class="ins warn" style="margin-top:8px"><b>Not legal on Arena in this format</b>${cnList(d.illegal)}</div>` : ""}
     <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="primary" id="mbuild">Open in deck builder</button><button id="mcopy">Copy for Arena import</button>
       <a href="${esc(d.url)}" target="_blank" rel="noopener" style="color:var(--accent);align-self:center">${/aetherhub/.test(d.url) ? "Aetherhub" : "MTGGoldfish"} ↗</a><span class="spacer"></span><button id="mclose2">Close</button></div>
+    ${(d.command || []).length ? `<div class="zone"><div class="sub">Commander</div><div class="crow">${d.command.map((r) => tile(r, 130)).join("")}</div></div>` : ""}
     ${["Creatures", "Spells", "Lands"].filter((k) => groups[k]).map((k) => `<div class="zone"><div class="sub">${k} (${groups[k].reduce((s, r) => s + r.n, 0)})</div><div class="crow">${sortR(groups[k]).map((r) => tile(r, 104)).join("")}</div></div>`).join("")}
     ${(d.side || []).length ? `<div class="zone"><div class="sub">Sideboard (${d.side.reduce((s, r) => s + r.n, 0)})</div><div class="crow">${sortR([...d.side]).map((r) => tile(r, 84)).join("")}</div></div>` : ""}
   </section>`;
@@ -1626,7 +1627,7 @@ function renderDownloads() {
       ${q.length ? `<span class="sub">then ${esc(q.length)} more queued</span>` : ""}</div>
     ${pct != null ? `<div class="bar" style="margin-top:6px"><div style="width:${pct}%"></div></div>` : ""}
     <div class="grid2" style="margin-top:12px"><div>
-      <h2>Meta decks <span class="sub">(Standard from MTGGoldfish, the rest from Aetherhub; about 1 min each)</span></h2>
+      <h2>Meta decks <span class="sub">(Standard from MTGGoldfish, the rest from Aetherhub; 1-2 min each)</span></h2>
       <table><tr><th>Format</th><th>Updated</th><th class="num">Decks</th><th>Keep fresh daily</th><th></th></tr>${v.meta.map((m) =>
         `<tr><td>${esc(m.format)}</td><td class="sub">${m.busy ? esc(m.busy) : ago(m.fetched)}${m.error ? ` <span class="err">${esc(m.error)}</span>` : ""}</td><td class="num">${esc(m.decks || "—")}</td>
          <td><input type="checkbox" data-auto="${esc(m.format)}" ${v.auto_meta.includes(m.format) ? "checked" : ""}></td><td>${btn("meta:" + m.format, m.fetched ? "Update" : "Download")}</td></tr>`).join("")}</table>

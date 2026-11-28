@@ -36,8 +36,8 @@ SOFTWARE.
 - **Scryfall** API for card images. Images are fetched on demand and cached locally; see
   [Scryfall's API terms](https://scryfall.com/docs/api).
 - **MTGGoldfish** public metagame pages for Standard in the Meta decks tab, read at most once a day.
-- **Aetherhub** public Arena metagame pages and deck downloads for Historic, Explorer, Alchemy and Timeless in the
-  Meta decks tab, read at most once a day per format. Credit for the data goes to Aetherhub and its tracker users.
+- **Aetherhub** public Arena metagame pages and deck downloads for Historic, Explorer, Alchemy, Timeless, Brawl and
+  Historic Brawl in the Meta decks tab, read at most once a day per format. Credit for the data goes to Aetherhub and its tracker users.
 - **MTG Arena** local files (`Player.log`, card database, UI text) on your own machine.
 
 ## Wizards of the Coast

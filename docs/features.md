@@ -168,8 +168,8 @@ Daily and weekly win rewards left (and their gold), open quests and unused token
     focus and type matches, curve fit, rarity) and capped at about 260 cards plus your lands.
   - It also gets a list of strong cards you don't own, taken from the current meta lists.
   - **Brawl and Historic Brawl**: pick a commander from your own legendaries (listed with how many of your cards
-    fit their colors) or let the AI choose; the commander's colors decide the card pool. MTGGoldfish's Brawl
-    page is Magic Online data, not Arena, so there are no Brawl meta decks.
+    fit their colors) or let the AI choose; the commander's colors decide the card pool. Cards that appear in the
+    Brawl meta lists (Aetherhub) are ranked higher in the pool, as in other formats.
   - It returns a full deck plus 3-8 upgrades priced in wildcards.
   - MTGAI checks the deck: unknown cards are dropped, copies you don't own and illegal cards are flagged, and
     the deck is topped up or trimmed to size with basic lands.
@@ -181,10 +181,13 @@ Unsaved work is kept in the browser, so it survives a reload.
 
 ## Meta decks
 
-- Top 30 archetypes for Standard, Historic, Explorer, Alchemy or Timeless, with one sample list each:
+- Top 30 archetypes for Standard, Historic, Explorer, Alchemy, Timeless, Brawl or Historic Brawl, with one sample
+  list each:
   - **Standard** from MTGGoldfish's metagame pages (tournament results);
-  - **Historic, Explorer, Alchemy and Timeless** from Aetherhub's Arena metagame pages (best-of-one games from players
-    using its tracker), because MTGGoldfish has few or no recent tournaments for those. Aetherhub names archetypes
+  - **Historic, Explorer, Alchemy, Timeless, Brawl and Historic Brawl** from Aetherhub's Arena metagame pages
+    (best-of-one games from players using its tracker), because MTGGoldfish has few or no recent tournaments for
+    those. Brawl decks are named after their commander, shown above the list and counted in the wildcard cost.
+    Some formats have little data (Alchemy and Brawl often have only a handful of decks). Aetherhub names archetypes
     loosely ("Mono White" several times), so MTGAI adds each deck's showcase card: "Mono White (Ajani's Pridemate)".
 - Each format updates at most once a day, when you open it or in the background (Settings → Data & downloads);
   **Refresh** forces an update.

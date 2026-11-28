@@ -24,7 +24,8 @@ log = logging.getLogger("mtgai.meta")
 SITE = "https://www.mtggoldfish.com"
 AH = "https://aetherhub.com"
 # Format -> Aetherhub metagame page (best-of-one has the most Arena data; Timeless has one page)
-AETHERHUB = {"Historic": "Historic-BO1", "Explorer": "Explorer-BO1", "Alchemy": "Alchemy-BO1", "Timeless": "Timeless"}
+AETHERHUB = {"Historic": "Historic-BO1", "Explorer": "Explorer-BO1", "Alchemy": "Alchemy-BO1", "Timeless": "Timeless",
+             "Brawl": "Brawl", "Historic Brawl": "Historic-Brawl"}
 
 
 def source(fmt: str) -> dict:
@@ -36,7 +37,9 @@ def source(fmt: str) -> dict:
 UA = "Mozilla/5.0 (X11; Linux x86_64) MTGAI/1.0 (personal deck helper)"
 FORMATS = {"Standard": ("standard", "Standard"), "Historic": ("historic", "Historic"),
            "Explorer": ("explorer", "Explorer"), "Alchemy": ("alchemy", "Alchemy"),
-           "Timeless": ("timeless", "Timeless")}
+           "Timeless": ("timeless", "Timeless"), "Brawl": ("brawl", "Brawl"),
+           "Historic Brawl": ("historic_brawl", "HistoricBrawlRanked")}
+BRAWL = {"Brawl", "Historic Brawl"}
 TOP_N = 30
 MAX_AGE = 24 * 3600
 COLOR_WORDS = {"white": "W", "blue": "U", "black": "B", "red": "R", "green": "G"}
@@ -45,8 +48,10 @@ COLOR_WORDS = {"white": "W", "blue": "U", "black": "B", "red": "R", "green": "G"
 def event_format(event: str | None) -> str | None:
     """The meta format an Arena event id plays (None for Limited, Brawl and other non-meta queues)."""
     e = (event or "").lower()
-    if not e or any(k in e for k in ("brawl", "draft", "sealed", "jumpstart", "cube", "midweek", "momir", "arena_direct")):
+    if not e or any(k in e for k in ("draft", "sealed", "jumpstart", "cube", "midweek", "momir", "arena_direct")):
         return None
+    if "brawl" in e:
+        return "Historic Brawl" if "historic" in e else "Brawl"
     for f in ("Historic", "Explorer", "Alchemy", "Timeless"):
         if f.lower() in e:
             return f
@@ -72,7 +77,7 @@ def parse_aetherhub(page: str) -> list[dict]:
         cols = re.search(r'data-color="([a-z]*)"', chunk)
         pct = re.search(r'([\d.]+)% of Metagame', chunk)
         n = re.search(r'(\d[\d,]*) matches', chunk)
-        img = re.search(r'data-src="[^"]*/([^/"?]+?)(?:\.\d+)?\.jpg', chunk)
+        img = re.search(r'data-src="[^"]*/([^/"?]+?)(?:\.\d[0-9a-z]*)?\.jpg', chunk)
         card = urllib.parse.unquote(img.group(1)).strip() if img else ""
         name = html.unescape(title.group(1)).strip() if title else m.group(2).replace("-", " ").title()
         out.append({"id": f"ah-{m.group(3)}", "url": AH + m.group(1), "deck_id": m.group(3),
@@ -83,12 +88,15 @@ def parse_aetherhub(page: str) -> list[dict]:
     return out
 
 
-def aetherhub_list(text: str) -> str | None:
-    """Aetherhub's plain-text deck download ("4 Card Name" lines; the sideboard after a blank line)."""
+def aetherhub_list(text: str, commander: bool = False) -> str | None:
+    """Aetherhub's plain-text deck download ("4 Card Name" lines; the sideboard after a blank line). In Brawl
+    that second block is the commander, as in Magic Online's format."""
     blocks = [b.strip() for b in re.split(r"\n\s*\n", (text or "").replace("\r", "")) if b.strip()]
     if not blocks or not re.match(r"\d+\s+\S", blocks[0]):
         return None
     side = [ln for b in blocks[1:] for ln in b.splitlines() if re.match(r"\d+\s+\S", ln)]
+    if commander and side:
+        return "Commander\n" + "\n".join(side) + "\n\nDeck\n" + blocks[0] + "\n"
     return blocks[0] + ("\n\nSideboard\n" + "\n".join(side) if side else "") + "\n"
 
 
@@ -163,7 +171,7 @@ class Meta:
                 self._busy[fmt] = f"reading deck {i + 1} of {len(arch)}"
                 time.sleep(1.5)
                 try:
-                    a["list"] = aetherhub_list(_get(f"{AH}/Deck/MtgoDeckExport/{a['deck_id']}")) if ah \
+                    a["list"] = aetherhub_list(_get(f"{AH}/Deck/MtgoDeckExport/{a['deck_id']}"), fmt in BRAWL) if ah \
                         else parse_archetype(_get(a["url"]))
                 except OSError as e:
                     log.info("meta %s %s: %s", fmt, a["id"], e)
@@ -212,7 +220,7 @@ class Meta:
         """Owned share, wildcards needed (main deck and with sideboard), craftability and Arena availability."""
         p = self.lib.parse(text)
         expand = lambda xs: [g for g, n in xs for _ in range(n)]
-        main, side = expand(p["main"]), expand(p["side"])
+        main, side = expand(p["main"]) + expand(p.get("command") or []), expand(p["side"])
         avail = self.coll.available
         miss_main = self.coll.missing(main) if avail else None
         miss_all = self.coll.missing(main + side) if avail else None
@@ -233,6 +241,7 @@ class Meta:
                             "rarity": self.lib.db.card(g)["rarity"], "cmc": self.lib.db.card(g)["cmc"],
                             "owned": self.coll.owned(self.lib.db.card(g)["name"]) if avail else None}
         out = {"main": [row(g, n) for g, n in p["main"]], "side": [row(g, n) for g, n in p["side"]],
+               "command": [row(g, n) for g, n in p.get("command") or []],
                "unknown": p["unknown"], "cards": len(main),
                "owned_pct": round(100 * owned / len(nonbasic)) if avail and nonbasic else None,
                "wc_main": miss_main["wildcards"] if miss_main else None,
@@ -248,7 +257,9 @@ class Meta:
         return out
 
     def _showcase(self, p: dict) -> int | None:
-        """The deck's showcase card: its most-played rare/mythic non-land."""
+        """The deck's showcase card: its commander, else its most-played rare/mythic non-land."""
+        if p.get("command"):
+            return p["command"][0][0]
         best = None
         for g, n in p["main"]:
             c = self.lib.db.card(g)
@@ -343,4 +354,4 @@ class Meta:
             return None
         p = self.lib.parse(a["list"])
         return {"id": None, "name": a["name"], "format": FORMATS.get(fmt, ("", "Standard"))[1], "main": p["main"],
-                "side": p["side"], "command": [], "notes": f"From {a['url']}", "source": "meta"}
+                "side": p["side"], "command": p.get("command") or [], "notes": f"From {a['url']}", "source": "meta"}

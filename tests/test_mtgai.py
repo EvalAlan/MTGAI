@@ -493,6 +493,7 @@ class Aetherhub(unittest.TestCase):
         self.assertEqual((a[0]["colors"], a[0]["meta"], a[0]["count"], a[0]["deck_id"]), ("WR", 3.5, 1031, "1439878"))
         self.assertEqual(aetherhub_list("4 A\r\n2 B\r\n\r\n1 C\r\n"), "4 A\n2 B\n\nSideboard\n1 C\n")
         self.assertIsNone(aetherhub_list("<html>not a list</html>"))
+        self.assertEqual(aetherhub_list("1 A\n8 Forest\n\n1 Cmdr\n", commander=True), "Commander\n1 Cmdr\n\nDeck\n1 A\n8 Forest\n")
 
 
 class DownloadJobs(unittest.TestCase):
@@ -512,7 +513,8 @@ class MetaIdentify(unittest.TestCase):
         self.assertEqual(event_format("Traditional_Ladder"), "Standard")
         self.assertEqual(event_format("Historic_Ladder"), "Historic")
         self.assertIsNone(event_format("QuickDraft_TRK_20261119"))
-        self.assertIsNone(event_format("Play_Brawl_Historic"))
+        self.assertEqual(event_format("Play_Brawl_Historic"), "Historic Brawl")
+        self.assertEqual(event_format("Play_Brawl"), "Brawl")
 
     def test_identify(self):
         from mtgai.cards import CardDB
