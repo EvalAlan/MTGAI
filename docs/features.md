@@ -84,7 +84,11 @@ Daily and weekly win rewards left (and their gold), open quests and unused token
   results, your toughest matchup).
 - Record by deck, by opponent colors and by event; short vs long games.
 - Drafts and Sealed: record, colors, deck, rares, prize.
-- **Draft replays**: every draft MTGAI saw, pick by pick. Each pack is ranked by 17lands win rate adjusted for
+- **Draft replays**: every draft MTGAI saw, pick by pick.
+
+  ![Draft replay with the AI's review](images/draft-replay.jpg)
+
+  Each pack is ranked by 17lands win rate adjusted for
   your colors at that pick, with your pick outlined in green and the AI's advice in gold. A summary counts how
   often you took the top-rated card (only picks where your card has a rating) and followed the AI.
   Step with **← / →** or the pick strip. **Ask AI to review this draft** names the picks that cost you most and

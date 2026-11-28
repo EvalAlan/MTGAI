@@ -80,8 +80,8 @@ Full guide: **[docs/features.md](docs/features.md)**.
 | **Draft pick**: ranked pack and AI pick | **Draft deck**: 40 cards built from your pool |
 | ![Deck builder AI build: a deck from your collection with wildcard upgrades](docs/images/ai-build.jpg) | ![Collection: set completion by rarity and a card browser](docs/images/collection.jpg) |
 | **✨ AI build**: a deck from your collection, plus upgrades | **Collection** |
-| ![Card inspector: rules text, copies owned, win rates and legality](docs/images/inspector.jpg) | |
-| **Card inspector** | |
+| ![Draft replay: each pick with the pack ranked, your pick and the AI's advice, plus an AI review of the draft](docs/images/draft-replay.jpg) | ![Card inspector: rules text, copies owned, win rates and legality](docs/images/inspector.jpg) |
+| **Draft replay** and AI draft review | **Card inspector** |
 
 Player names are hidden and gold, gems, wildcards, records and win rates are blurred in these screenshots
 (the panel's `?anon` mode).
