@@ -509,7 +509,18 @@ class App:
                 do_n = do.replace("’", "'")
                 if not src or not adherence.named(do_n, [src]):
                     continue
-                hits = adherence.named(do_n, [n.replace("’", "'") for n in others])
+                cands = [n.replace("’", "'") for n in others]
+                # Look first at the clause that casts the source ("He's Dead, Jim on Dal R'El, then attack with
+                # Listener"), so creatures the plan only attacks with don't make it ambiguous.
+                hits = []
+                for f in adherence.forms([src])[src]:
+                    m = re.search(r"(?<![\w-])" + re.escape(f) + r"(?![\w'-])", do_n)
+                    if m:
+                        clause = re.split(r"[.;]|,\s|\bthen\b", do_n[m.end():], maxsplit=1)[0]
+                        hits = adherence.named(clause, cands)
+                        break
+                if len(hits) != 1:
+                    hits = adherence.named(do_n, cands)
                 if len(hits) == 1:
                     return {"do": f"{hits[0]}, as planned: {do}", "src": lab}
         return None

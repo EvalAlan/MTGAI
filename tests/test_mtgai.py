@@ -934,6 +934,18 @@ class TurnMemory(unittest.TestCase):
         role = {**base, "pending": {"type": "SelectTargetsReq", "source": "ability of Spellbook Vendor",
                                     "options": [{"name": "Veteran Survivor (yours)"}, {"name": "Spellbook Vendor (yours)"}]}}
         self.assertTrue(App.follow_plan(fake, role)["do"].startswith("Veteran Survivor"))
+        # The plan also names an attacker: the clause after the spell decides (seen in the TRK draft).
+        fake.history.appendleft(plan("Precombat main, turn 9",
+                                     "No land. Cast He’s Dead, Jim on Dal R’El, surveil, then attack with Fugitive Listener for 3."))
+        jim = {**base, "pending": {"type": "SelectTargetsReq", "source": "He's Dead, Jim",
+                                   "options": [{"name": "Starfleet Security (opponent's)"}, {"name": "Fugitive Listener (yours)"},
+                                               {"name": "Dal R'El, Augment Orphan (opponent's)"}]}}
+        self.assertTrue(App.follow_plan(fake, jim)["do"].startswith("Dal R'El, Augment Orphan"))
+        fake.history.appendleft(plan("Precombat main, turn 9",
+                                     "Cast He’s Dead, Jim on the Surveyors if De-evolve is on the Probe; otherwise kill the Probe."))
+        jim2 = {**jim, "pending": {**jim["pending"], "options": [{"name": "Xindi Surveyors (opponent's)"},
+                                                                 {"name": "Federation Probe (opponent's)"}]}}
+        self.assertIsNone(App.follow_plan(fake, jim2))  # a conditional plan still asks the AI
 
     def test_main_again_after_new_card(self):
         from mtgai.app import App
