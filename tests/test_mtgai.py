@@ -704,6 +704,27 @@ class SeasonGoals(unittest.TestCase):
         self.assertIn("500 gold", g["text"])
 
 
+class Notify(unittest.TestCase):
+    def test_only_finished_decisions(self):
+        import threading
+        from collections import deque
+        from mtgai.app import App
+        fake = type("F", (), {})()
+        fake.lock, fake.history, fake.game_advice, fake.advice = threading.Lock(), deque(maxlen=12), {}, None
+        fake.hub = type("H", (), {"publish": lambda *a: None})()
+        sent = []
+        fake.notify = lambda title, body: sent.append((title, body))
+        done = {"label": "Precombat main, turn 3", "kind": "game", "status": "done", "answer": {"do": "Cast Bear."}}
+        fake.cfg = {"notify": False}
+        App.set_advice(fake, done, final=True)
+        self.assertEqual(sent, [])  # off by default
+        fake.cfg = {"notify": True}
+        App.set_advice(fake, {**done, "status": "thinking"})
+        App.set_advice(fake, {**done, "label": "Review of game 1"}, final=True)
+        App.set_advice(fake, done, final=True)
+        self.assertEqual(sent, [("Precombat main, turn 3", "Cast Bear.")])
+
+
 class AdviceLog(unittest.TestCase):
     def test_rotates(self):
         from mtgai.app import App

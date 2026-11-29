@@ -67,7 +67,12 @@ Everywhere: hover a card image or an underlined card name for a large preview; c
   when tapping creatures (attacking, crewing, stationing) would make it lethal.
 - **Protection tricks**: in Limited, when you're about to cast a spell or pick a target on your own turn, the
   instant-speed cards their open mana and colors allow are listed, with ones that could protect a creature in
-  response (hexproof, indestructible, counterspells, bounce) first.
+  response (hexproof, indestructible, counterspells, bounce) first. The mini panel shows the top three.
+- **Your answers**: on your own decisions, the removal in your hand and left in your library (with the chance to
+  draw one), next to their biggest threats (power, flying and other evasion, and in Limited the 17lands rating).
+  When you're about to target with your last removal in hand, it warns you and names the threats it might be
+  needed for. Removal is recognized from the rules text (destroy, exile, damage, -X/-X, fight, edicts, and
+  Auras that stop a creature attacking or blocking), so it works in any set.
 - **Their deck** (Constructed): once the opponent has shown 2+ cards, MTGAI matches them against the cached
   meta lists for the format (MTGGoldfish or Aetherhub, see [Meta decks](#meta-decks)) and names the archetype, with how many
   of their cards match, your record against it, and the rest of its list as card images. Rare cards that only
@@ -76,7 +81,7 @@ Everywhere: hover a card image or an underlined card name for a large preview; c
   against similar decks, with how often.
 - **Your library**: what's left to draw (your deck minus every card of yours seen in hand, play, graveyard or
   exile), the chance your next draw is a land, creature, instant/sorcery or other card, the chance within two
-  draws, and each card left with its next-draw chance. The AI gets this too.
+  draws, and each card left with its next-draw chance, plus a tile for the removal still in it. The AI gets this too.
 
   ![The deck tracker: your library and draw odds](images/live-library.jpg)
 
@@ -241,6 +246,10 @@ Unsaved work is kept in the browser, so it survives a reload.
 When no game or draft is running, or the last one has finished, the Live tab shows your day:
 
 - the season countdown and your Constructed, Limited and mastery levels;
+- in the last week of a season, **season goals**: play one ranked game if you haven't (the Play queue doesn't
+  count), about how many ranked wins the next rank class is and what it adds to the season reward, or that the class
+  you reached is locked in (rewards go by your highest rank). Steps per win are measured from your own rank history
+  where it can, otherwise taken from public guides, so the win counts are estimates;
 - daily and weekly win rewards and quests left;
 - the best event for your entry tokens;
 - your recent form;
@@ -332,6 +341,9 @@ The History tab shows how your concessions split, and lists the ones that weren'
 
 - Unique cards and copies, wildcards, and when the collection was last read.
 - **Set completion** for the sets in Standard, by rarity (playsets and unique cards). Click a set to browse it.
+- **What to craft next**: the Standard meta deck you're fewest rare and mythic wildcards from, how many you're
+  short, and the next closest. When rares are your bottleneck and mythics pile up, it lists the mythics to craft
+  first, since mythic wildcards can't be traded down.
 - **Wildcards to finish your decks**, and saved deck ideas.
 - **Which packs to buy**: for each set, the chance one pack's rare slot is a rare or mythic you still need for your
   recent decks, saved builder decks and the Standard meta decks you already own 60%+ of. Arena's duplicate

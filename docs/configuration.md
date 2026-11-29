@@ -38,6 +38,7 @@ provider, auto advice or triggers in the panel writes it. Any key you leave out 
 | `auto` | `true` | Ask the AI automatically at the triggers below. Off = only when you press **Ask now**. |
 | `triggers.*` | all `true` | `mulligan` (and play/draw), `main` (your main phases), `attack`, `block`, `targets`, `choices` (scry, surveil, etc.), `response` (opponent spells/attacks), `draft` (each pick), `deck` (deck build after a draft), `sealed`, `sideboard` (Bo3), `review` (after each game). |
 | `seventeenlands` | `{"enabled": false}` | Upload your games to 17lands with their official client (set in Settings). The token lives in `~/.mtga_follower.ini`, not here. |
+| `notify` | `false` | A desktop notification (`notify-send`) with the DO line when game or draft advice is ready; each replaces the last. Also in Settings. |
 | `follow_plan` | `true` | At the attack step, and for a target or choice this turn's advice already named, show that plan instead of asking the AI again (about 1 in 6 questions in real games). **Ask now** still asks. |
 | `read_memory` | `true` | Read the collection and set mastery from Arena's memory while it runs. |
 | `scry_import` | `true` | Import history from Scry 2's archive at startup if it's installed. |

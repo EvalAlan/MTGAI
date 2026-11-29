@@ -60,6 +60,7 @@ DEFAULTS = {
     "auto_update": {"meta": ["Standard"], "new_card_images": True},  # Settings → Data & downloads
     "auto_screen_draft": True,
     "follow_plan": True,
+    "notify": False,                   # desktop notification with the DO line when game/draft advice is ready
     "seventeenlands": {"enabled": False},  # upload games and drafts to 17lands with their official client (Settings)               # attack step / planned targets reuse this turn's advice instead of a new AI call
     "knowledge_dir": str(ROOT / "knowledge"),
     "timeout": 90,
@@ -83,7 +84,7 @@ def save_config(cfg: dict, path: Path | None = None) -> None:
     p = path or CONFIG
     p.parent.mkdir(parents=True, exist_ok=True)
     keep = {k: cfg[k] for k in ("provider", "codex", "claude", "agy", "auto", "triggers", "screenshot_output",
-                                "auto_screen_draft", "port", "overlay", "auto_update", "follow_plan", "seventeenlands") if k in cfg}
+                                "auto_screen_draft", "port", "overlay", "auto_update", "follow_plan", "notify", "seventeenlands") if k in cfg}
     tmp = p.with_suffix(".tmp")
     tmp.write_text(json.dumps(keep, indent=2))
     tmp.replace(p)
@@ -698,6 +699,13 @@ class App:
             except Exception as e:
                 log.warning("17lands upload not started: %s", e)
 
+    def set_notify(self, on: bool) -> None:
+        self.cfg["notify"] = bool(on)
+        save_config(self.cfg, self.config_path)
+        self.publish_status()
+        if on:
+            self.notify("Notifications on", "You'll see the DO line here when advice is ready.")
+
     def set_follow_plan(self, on: bool) -> None:
         self.cfg["follow_plan"] = bool(on)
         save_config(self.cfg, self.config_path)
@@ -869,6 +877,28 @@ class App:
                     {"label": adv.get("label"), "turn": c.get("turn"), "do": (adv.get("answer") or {}).get("do"),
                      "ctx": c["track"], "planned": bool(adv.get("planned"))})
         self.hub.publish("advice", {"advice": self.advice, "history": list(self.history)})
+        if final and adv["status"] == "done" and adv.get("kind") in ("game", "draft") and self.cfg.get("notify") \
+                and not str(adv.get("label", "")).startswith("Review"):
+            self.notify(adv.get("label") or "Advice", (adv.get("answer") or {}).get("do") or "")
+
+    _notify_id = None
+
+    def notify(self, title: str, body: str) -> None:
+        """Desktop notification (notify-send), replacing the previous one so they don't pile up."""
+        exe = shutil.which("notify-send")
+        if not exe or not body:
+            return
+
+        def run():
+            cmd = [exe, "-a", "MTGAI", "-u", "low", "-t", "9000", "-p"]
+            if self._notify_id:
+                cmd += ["-r", str(self._notify_id)]
+            try:
+                out = subprocess.run(cmd + [f"MTGAI · {title}", body[:300]], capture_output=True, text=True, timeout=5)
+                self._notify_id = int(out.stdout.strip() or 0) or None
+            except (OSError, ValueError, subprocess.SubprocessError):
+                pass
+        threading.Thread(target=run, daemon=True).start()
 
     ADVICE_LOG_MAX = 20 * 1024 * 1024
 
@@ -1518,7 +1548,7 @@ class App:
     def status(self) -> dict:
         return {"log": str(self.log_path) if self.log_path else None, "live": self.live, "provider": self.cfg["provider"],
                 "provider_label": self.provider.label(), "auto": self.cfg.get("auto"), "triggers": self.cfg["triggers"],
-                "follow_plan": self.cfg.get("follow_plan", True),
+                "follow_plan": self.cfg.get("follow_plan", True), "notify": bool(self.cfg.get("notify")),
                 "view": self.view, "version": self.version()}
 
     def version(self) -> str:

@@ -222,6 +222,8 @@ def make_handler(app):
                 return self._json({"ok": app.learning.maybe_update(force=True)})
             elif path == "/api/follow_plan" and isinstance(body.get("on"), bool):
                 app.set_follow_plan(body["on"])
+            elif path == "/api/notify" and isinstance(body.get("on"), bool):
+                app.set_notify(body["on"])
             elif path == "/api/auto_update":
                 app.set_auto_update(body["meta"] if isinstance(body.get("meta"), list) else None,
                                     body["new_card_images"] if isinstance(body.get("new_card_images"), bool) else None)

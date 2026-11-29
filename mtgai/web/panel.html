@@ -1847,6 +1847,7 @@ function renderSettings() {
   $("setmain").innerHTML = `<div class="grid2"><section><h2>Ask automatically at</h2>${Object.entries(TRIG).map(([k, label]) =>
     `<label class="tog" style="padding:4px 0"><input type="checkbox" data-trig="${k}" ${t[k] ? "checked" : ""}> ${esc(label)}</label>`).join("")}
     <label class="tog" style="padding:8px 0 0" title="Saves about 1 in 6 AI calls"><input type="checkbox" id="followplan" ${st.follow_plan !== false ? "checked" : ""}> Reuse this turn's plan for the attack step and for targets it already named (no extra AI call; Ask now still asks)</label>
+    <label class="tog" style="padding:8px 0 0" title="Uses notify-send; each new answer replaces the last"><input type="checkbox" id="notifyon" ${st.notify ? "checked" : ""}> Desktop notification with the DO line when game or draft advice is ready</label>
     <div class="sub" style="margin-top:8px">The newest decision replaces an unfinished answer. Reports (deck review, gold plan, deck ideas) run separately.</div></section>
     <section><h2>About</h2><div class="sub">Reads MTGA's Player.log (read-only) and asks the AI you're signed in to (${esc(st.provider_label || st.provider || "")}).
     History, decks, gold and rewards are kept in ~/.local/share/mtgai/mtgai.db. Your collection and set mastery are read from Arena's memory while it runs (read-only).
@@ -1854,6 +1855,7 @@ function renderSettings() {
     <div class="sub" style="margin-top:8px;overflow-wrap:anywhere">Log: ${esc(st.log || "not found")}</div></section></div>`;
   for (const cb of document.querySelectorAll("[data-trig]")) cb.onchange = (e) => post("/api/trigger", { name: cb.dataset.trig, on: e.target.checked });
   $("followplan").onchange = (e) => post("/api/follow_plan", { on: e.target.checked });
+  $("notifyon").onchange = (e) => post("/api/notify", { on: e.target.checked });
 }
 
 // ── settings: data & downloads ───────────────────────────────────────────
