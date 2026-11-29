@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from math import comb
 
-from .cards import CardDB, keywords, produces
+from .cards import CardDB, is_removal, keywords, produces
 
 PENDING = {
     "GREMessageType_ActionsAvailableReq": "choose an action",
@@ -403,14 +403,18 @@ class Snapshotter:
                           "Creature" if "Creature" in c["type"] else
                           "Instant/Sorcery" if "Instant" in c["type"] or "Sorcery" in c["type"] else "Other")
         cards = sorted(({"name": nm, "id": info[nm]["id"], "n": k, "kind": kind(info[nm]), "cmc": info[nm]["cmc"],
-                         "next": pct(k, n), "two": pct(k, n, 2)} for nm, k in left.items()),
+                         "next": pct(k, n), "two": pct(k, n, 2), "removal": is_removal(info[nm])} for nm, k in left.items()),
                        key=lambda c: (c["kind"] == "Land", -c["n"], c["cmc"], c["name"]))
         groups = []
         for k in ("Land", "Creature", "Instant/Sorcery", "Other"):
             m = sum(c["n"] for c in cards if c["kind"] == k)
             if m:
                 groups.append({"kind": k, "n": m, "next": pct(m, n), "two": pct(m, n, 2)})
-        return {"size": size, "tracked": sum(left.values()), "deck_size": len(tr.deck), "cards": cards, "groups": groups}
+        rm = sum(c["n"] for c in cards if c["removal"])
+        answers = {"n": rm, "next": pct(rm, n), "two": pct(rm, n, 2), "names": [c["name"] for c in cards if c["removal"]],
+                   "deck": sum(k for nm, k in deck.items() if is_removal(info[nm]))}
+        return {"size": size, "tracked": sum(left.values()), "deck_size": len(tr.deck), "cards": cards, "groups": groups,
+                "answers": answers}
 
     def pending(self, g: Game, tr: GameTracker, counters) -> dict | None:
         p = g.pending
@@ -459,6 +463,7 @@ class Snapshotter:
             req = p.get("selectTargetsReq", {})
             out["source"] = name(req.get("sourceId")) if req.get("sourceId") else ""
             out["source_id"] = req.get("sourceId")
+            out["source_grp"] = gid(req.get("sourceId"))
             for tg in req.get("targets", []):
                 for x in tg.get("targets", []):
                     i = x.get("targetInstanceId")

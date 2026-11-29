@@ -656,6 +656,37 @@ class DeckTracking(unittest.TestCase):
         self.assertEqual(tr.deck, [1, 3, 2])  # swapped one copy of 1 for the sideboard card 3
 
 
+class Answers(unittest.TestCase):
+    def test_removal_text(self):
+        from mtgai.cards import is_removal
+        r = lambda text, type_="Instant": is_removal({"type": type_, "text": text})
+        self.assertTrue(r("Destroy target creature. Surveil 1."))
+        self.assertTrue(r("Khaaan deals twice X damage to target creature."))
+        self.assertTrue(r("Each opponent sacrifices a nontoken creature of their choice."))
+        self.assertTrue(r("Enchanted creature gets -4/-0, can't block.", "Enchantment — Aura"))
+        self.assertFalse(r("Exile target creature card with mana value 3 or less from your graveyard."))
+        self.assertFalse(r("Exile up to one other target nonland permanent you control. Return it."))
+        self.assertFalse(r("Draw two cards."))
+
+    def test_last_removal_warning(self):
+        from mtgai import analysis
+        cards = {1: {"name": "He's Dead, Jim", "type": "Instant", "text": "Destroy target creature."},
+                 2: {"name": "Bear", "type": "Creature", "text": ""}}
+        db = type("DB", (), {"card": lambda self, g: cards.get(g, {"name": "?", "type": "", "text": ""})})()
+        opp = {"permanents": [{"name": "D-7 Raider", "power": 3, "toughness": 3, "keywords": ["Flying"]},
+                              {"name": "Token Grunt", "power": 2, "toughness": 1, "keywords": []}]}
+        s = {"active": "me", "hand": [{"name": "Bear", "grpId": 2}], "opp": opp,
+             "library": {"answers": {"n": 1, "next": 4.0, "two": 8.0, "deck": 3, "names": ["Plasma Cascade"]}},
+             "pending": {"type": "SelectTargetsReq", "source": "He's Dead, Jim", "source_grp": 1}}
+        a = analysis.answers(db, s, None)
+        self.assertTrue(a["last"])
+        self.assertEqual(a["threats"][0]["name"], "D-7 Raider")  # the flyer outranks the bigger-looking token
+        self.assertIn("last removal", a["note"])
+        s2 = {**s, "hand": [{"name": "He's Dead, Jim", "grpId": 1}], "pending": {"type": "ActionsAvailableReq"}}
+        self.assertNotIn("last", analysis.answers(db, s2, None))
+        self.assertIsNone(analysis.answers(db, {**s2, "active": "opp"}, None))  # only on your own decisions
+
+
 class AdviceLog(unittest.TestCase):
     def test_rotates(self):
         from mtgai.app import App

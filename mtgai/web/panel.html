@@ -646,7 +646,7 @@ function renderGame(s) {
   h = "";
   if (notes.length || a.attack || a.block || a.tricks || a.predict || a.archetype) {
     h += `<section><h2>Quick read</h2><div class="notes">` +
-      notes.map((n) => `<div class="${/LETHAL|Careful|Concede check/.test(n) ? "hot" : /^\s/.test(n) ? "sub" : ""}">${esc(n)}</div>`).join("") + `</div>`;
+      notes.map((n) => `<div class="${/LETHAL|Careful|Concede check|last removal/.test(n) ? "hot" : /^\s/.test(n) ? "sub" : ""}">${esc(n)}</div>`).join("") + `</div>`;
     if (a.archetype) h += archetypeBox(a.archetype);
     if (a.attack && a.attack.length) {
       h += `<table style="margin-top:8px"><tr><th>Attacker</th><th>Verdict</th><th>Possible blocks</th></tr>` +
@@ -748,6 +748,8 @@ function miniGame(s) {
     ${side("You", me)}${side("Opponent", opp)}`;
   if (s.over) h += `<div class="mrow"><b>Game over</b> <span class="sub">${esc((s.result || []).join(" · "))}</span></div>`;
   for (const n of (a.notes || []).filter((n) => /LETHAL|Careful|land drop/.test(n))) h += `<div class="mrow hot">${esc(n)}</div>`;
+  if (a.answers && a.answers.last) h += `<div class="mrow hot">Last removal in hand · ${esc(a.answers.library)} left in library (${esc(a.answers.next)}% next draw). Biggest threat: ${esc((a.answers.threats[0] || {}).name || "?")}</div>`;
+  if ((a.tricks || []).length) h += `<div class="mrow"><span class="sub">They could have:</span> ${a.tricks.slice(0, 3).map((t) => `${cn(t.name)} <span class="cost">${esc(t.cost)}</span>`).join(", ")}</div>`;
   if (a.concede) h += `<div class="mrow concede"><b>Likely lost?</b> their next attack deals ~${esc(a.concede.through)} after your best blocks vs your ${esc(a.concede.life)} life. <span class="sub">Ask the advice before conceding: it checks your outs.</span></div>`;
   h += `</section>`;
   const adv = new Set(advisedNames()), castable = new Set(((p || {}).options || []).filter((o) => o.affordable !== false && /Cast|Play/.test(o.action || "")).map((o) => o.grpId));
@@ -757,7 +759,7 @@ function miniGame(s) {
     <div class="sub">Also runs: ${ar.expect.filter((c) => !c.land).slice(0, 8).map((c) => `${cn(c.name, c.id)}${c.n > 1 ? " ×" + esc(c.n) : ""}`).join(", ")}</div></section>`;
   const L = s.library;
   if (L && L.groups.length) h += `<section><div class="mrow"><b>Library</b> <span class="sub">· ${esc(L.size)} cards · next draw (within two)</span></div>
-    <div class="mrow">${L.groups.map((g) => `${esc(g.kind)} <b>${esc(g.next)}%</b> <span class="sub">(${esc(g.two)}%)</span>`).join(" · ")}</div></section>`;
+    <div class="mrow">${L.groups.map((g) => `${esc(g.kind)} <b>${esc(g.next)}%</b> <span class="sub">(${esc(g.two)}%)</span>`).join(" · ")}${L.answers && L.answers.deck ? ` · Removal <b>${esc(L.answers.next)}%</b> <span class="sub">(${esc(L.answers.n)} left)</span>` : ""}</div></section>`;
   return h;
 }
 function miniDraft(d) {
@@ -778,11 +780,13 @@ function miniDraft(d) {
 function libraryBox(L) {
   if (!L || !(L.cards || []).length) return "";
   const groups = L.groups.map((g) => `<div class="tile"><div class="k">${esc(g.kind)} · ${esc(g.n)} left</div><div class="v">${esc(g.next)}%</div><div class="s">next draw · ${esc(g.two)}% in two</div></div>`).join("");
+  const A = L.answers;
+  const rm = A && A.deck ? `<div class="tile"><div class="k">Removal · ${esc(A.n)} of ${esc(A.deck)} left</div><div class="v">${esc(A.next)}%</div><div class="s">next draw · ${esc(A.two)}% in two</div></div>` : "";
   const cards = L.cards;
   const body = imgsOn
     ? `<div class="crow" style="margin-top:8px">${cards.map((c) => cardImg(c, { w: 76, badge: c.n > 1 ? c.n + "×" : "", cap: c.next + "%" })).join("")}</div>`
     : `<div class="chips" style="margin-top:8px">${cards.map((c) => `<span>${c.n > 1 ? esc(c.n) + "× " : ""}${cn(c.name, c.id)} <span class="sub">${esc(c.next)}%</span></span>`).join("")}</div>`;
-  return `<section><h2>Your library · ${esc(L.size)} cards</h2><div class="tiles">${groups}</div>${body}
+  return `<section><h2>Your library · ${esc(L.size)} cards</h2><div class="tiles">${groups}${rm}</div>${body}
     <div class="sub" style="margin-top:6px">Your ${esc(L.deck_size)}-card deck minus every card of yours seen in hand, play, graveyard or exile. % = chance to draw it next.</div></section>`;
 }
 

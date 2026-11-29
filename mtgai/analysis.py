@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 
-from .cards import CardDB
+from .cards import CardDB, is_removal
 from .odds import keep_odds
 from .ratings import MIN_SAMPLE, rate
 
@@ -421,6 +421,12 @@ def game_analysis(db: CardDB, s: dict, ratings: dict | None, limited: bool, set_
                      f"Rule of thumb: {'keepable' if ok else 'mulligan'}" + (" (check colors)." if ok else "."))
         out["mulligan"] = {"lands": lands, "spells": len(spells), "cheap": cheap, "rule": "keep" if ok else "mull"}
 
+    ans = answers(db, s, ratings if limited else None)
+    if ans:
+        out["answers"] = ans
+        if ans.get("note"):
+            notes.append(ans["note"])
+
     my_spell = s["active"] == "me" and ptype in ("ActionsAvailableReq", "SelectTargetsReq")
     if limited and set_code and (s["active"] == "opp" or my_spell or ptype in ("DeclareAttackersReq", "DeclareBlockersReq")):
         out["tricks"] = possible_tricks(db, s, ratings, set_code, protect_first=my_spell)
@@ -430,6 +436,53 @@ def game_analysis(db: CardDB, s: dict, ratings: dict | None, limited: bool, set_
                          + ", ".join(t["name"] for t in out["tricks"][:5]) + "."
                          + (f" Before you target their creature, note {', '.join(prot[:3])} can protect it in response."
                             if my_spell and prot else ""))
+    return out
+
+
+def threats(db: CardDB, s: dict, ratings: dict | None) -> list[dict]:
+    """Their creatures ranked by how badly they need an answer: power, evasion, combat keywords and (in Limited)
+    the card's 17lands rating."""
+    out = []
+    for o in s["opp"]["permanents"]:
+        if "power" not in o or o.get("token"):
+            continue
+        sc = (o.get("power") or 0) + 0.3 * (o.get("toughness") or 0)
+        sc += 2 if _kw(o, "Flying") else 0
+        sc += sum(1 for k in ("Trample", "Menace", "Lifelink", "Deathtouch", "Double strike", "First strike") if _kw(o, k))
+        if ratings and o.get("grpId"):
+            g = rate(db.card(o["grpId"]), ratings).get("gih_wr")
+            if g:
+                sc += (g - 55) / 2
+        kws = [k for k in ("Flying", "Trample", "Menace", "Lifelink", "Deathtouch") if _kw(o, k)]
+        out.append({"name": o["name"], "pt": pt(o), "kw": kws, "score": round(sc, 1)})
+    out.sort(key=lambda x: -x["score"])
+    return out[:3]
+
+
+def answers(db: CardDB, s: dict, ratings: dict | None) -> dict | None:
+    """Removal in your hand and left in your library, their biggest threats, and a warning before you spend your
+    last answer. Only on your own decisions, and only when your deck list is known."""
+    lib = s.get("library") or {}
+    la = lib.get("answers")
+    p = s.get("pending") or {}
+    if not la or not la.get("deck") or s.get("active") != "me" or p.get("type") not in ("ActionsAvailableReq", "SelectTargetsReq"):
+        return None
+    hand = [h["name"] for h in s.get("hand", []) if h.get("grpId") and is_removal(db.card(h["grpId"]))]
+    th = threats(db, s, ratings)
+    out = {"hand": hand, "library": la["n"], "next": la["next"], "two": la["two"], "deck": la["deck"],
+           "threats": th}
+    src = (p.get("source") or "").split(" (", 1)[0]
+    casting_removal = p.get("type") == "SelectTargetsReq" and bool(p.get("source_grp")) and is_removal(db.card(p["source_grp"]))
+    tline = ", ".join(f"{t['name']} {t['pt']}" + (f" ({', '.join(t['kw'])})" if t["kw"] else "") for t in th[:2])
+    lib_part = (f"{la['n']} more in your library ({la['next']}% to draw one next turn, {la['two']}% within two)"
+                if la["n"] else "none left in your library")
+    if casting_removal and not hand and th:
+        out["last"] = True
+        out["note"] = (f"Answers: this {src} is your last removal in hand; {lib_part}. Their biggest threats: {tline}. "
+                       f"Spend it on a lesser creature only if that wins the game or saves you.")
+    elif th and (hand or not la["n"]):
+        out["note"] = (f"Answers: removal in hand: {', '.join(hand) or 'none'}; {lib_part}."
+                       + (f" Their biggest threats: {tline}." if th else ""))
     return out
 
 

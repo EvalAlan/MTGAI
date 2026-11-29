@@ -15,6 +15,20 @@ KEYWORDS = ["Flying", "First strike", "Double strike", "Deathtouch", "Trample", 
             "Lifelink", "Haste", "Defender", "Flash", "Hexproof", "Indestructible", "Ward", "Prowess"]
 _KW_RE = re.compile(r"\b(" + "|".join(KEYWORDS) + r")\b", re.I)
 
+# Removal: cards that kill, exile, shrink, lock down or make them sacrifice an opposing creature or permanent
+# (from the rules text, so it works for any set). Used to count the answers left in your deck.
+REMOVAL_RE = re.compile(
+    r"\b(destroy|exile) (up to (one|two) )?(target|each|all|another target) [^.]{0,30}?(creature|permanent|planeswalker|spacecraft)s?"
+    r"(?! cards?)(?! you control)"
+    r"|deals? [^.]{0,40}?damage[^.]{0,40}? to (any target|(up to one )?target [^.]{0,30}?creature|each creature)"
+    r"|gets -\d+/-\d+|-X/-X|\bfights? (target|up to one target|another target)"
+    r"|(each opponent|target (player|opponent)) sacrifices (a|an|one) [^.]{0,15}?creature"
+    r"|enchanted creature (can't attack|can't block|gets -\d+/-0|doesn't untap|loses all abilities)", re.I)
+
+
+def is_removal(card: dict) -> bool:
+    return "Land" not in (card.get("type") or "") and bool(REMOVAL_RE.search(card.get("text") or ""))
+
 
 def norm(name: str) -> str:
     name = name.split(" // ")[0]
