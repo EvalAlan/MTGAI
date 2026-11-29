@@ -142,6 +142,61 @@ def parse_time(s: str | None) -> float | None:
     return dt.timestamp()
 
 
+CLASSES = ["Bronze", "Silver", "Gold", "Platinum", "Diamond", "Mythic"]
+# Steps per tier and per win, from public guides (Bo1); a win's steps are re-measured from your own rank history.
+LADDER = {"c": {"tier": {"Bronze": 6, "Silver": 6, "Gold": 6, "Platinum": 6, "Diamond": 6},
+                "win": {"Bronze": 2, "Silver": 2, "Gold": 1, "Platinum": 1, "Diamond": 1}},
+          "l": {"tier": {"Bronze": 4, "Silver": 5, "Gold": 6, "Platinum": 7, "Diamond": 7},
+                "win": {"Bronze": 2, "Silver": 1, "Gold": 1, "Platinum": 1, "Diamond": 1}}}
+# Constructed season rewards by the highest class reached (Wizards' ranked season page; Gold+ from older listings).
+REWARDS = {"Bronze": "1 pack", "Silver": "1 pack and 500 gold", "Gold": "2 packs and 1,000 gold",
+           "Platinum": "3 packs, 1,000 gold and 500 gems", "Diamond": "4 packs, 1,000 gold and 1,500 gems"}
+
+
+def _rank_key(r: dict, f: str):
+    c = r.get(f + "_class")
+    return (CLASSES.index(c) if c in CLASSES else -1, -(r.get(f + "_level") or 0), r.get(f + "_step") or 0)
+
+
+def season_goal(rows: list[dict], f: str, hours: float) -> dict | None:
+    """One format's nudge from this season's rank snapshots (f: "c" Constructed, "l" Limited)."""
+    fmt = {"c": "Constructed", "l": "Limited"}[f]
+    cur = rows[-1]
+    cls, lvl, step = cur.get(f + "_class"), cur.get(f + "_level"), cur.get(f + "_step") or 0
+    if cls not in CLASSES or cls == "Mythic":
+        return None
+    played = (cur.get(f + "_won") or 0) + (cur.get(f + "_lost") or 0)
+    left = f"{int(hours // 24)}d {int(hours % 24)}h" if hours >= 24 else f"{int(hours)}h"
+    if not played:
+        return {"format": fmt, "kind": "qualify", "text": f"{fmt}: you haven't played a ranked game this season. One "
+                f"ranked game before it ends in {left} earns the season reward"
+                + (f" ({REWARDS[cls]})" if f == "c" else "") + "; the Play queue doesn't count."}
+    best = max(rows, key=lambda r: _rank_key(r, f))
+    best_cls = best.get(f + "_class")
+    # Steps a win gives at this class, measured: consecutive snapshots one win apart in the same tier.
+    per = LADDER[f]["win"].get(cls, 1)
+    seen = [b.get(f + "_step", 0) - a.get(f + "_step", 0) for a, b in zip(rows, rows[1:])
+            if b.get(f + "_won", 0) - a.get(f + "_won", 0) == 1 and b.get(f + "_lost") == a.get(f + "_lost")
+            and a.get(f + "_class") == b.get(f + "_class") == cls and a.get(f + "_level") == b.get(f + "_level")]
+    seen = [x for x in seen if x > 0]
+    if seen:
+        per = max(set(seen), key=seen.count)
+    steps = ((lvl or 1) - 1) * LADDER[f]["tier"].get(cls, 6) + max(1, LADDER[f]["tier"].get(cls, 6) - step)
+    wins = -(-steps // per)
+    nxt = CLASSES[CLASSES.index(cls) + 1]
+    out = {"format": fmt, "kind": "climb", "wins": wins, "next": nxt, "cls": cls}
+    gain = f" ({REWARDS[nxt]} instead of {REWARDS[cls]})" if f == "c" and cls in REWARDS and nxt in REWARDS else ""
+    safe = " Losses cost nothing in Bronze." if cls == "Bronze" else ""
+    locked = f" {best_cls} is locked in: rewards go by your highest rank this season." if best_cls in CLASSES[1:] else ""
+    if wins <= 12:
+        out["text"] = f"{fmt}: about {wins} ranked win{'s' if wins != 1 else ''} to reach {nxt}{gain}, {left} left.{safe}{locked}"
+    elif locked:
+        out["kind"], out["text"] = "locked", f"{fmt}:{locked} {nxt} is about {wins} wins away."
+    else:
+        return None
+    return out
+
+
 def until(s: str | None) -> str | None:
     t = parse_time(s)
     if t is None:
@@ -256,6 +311,19 @@ class Economy:
     def rank(self) -> dict | None:
         r = self.s.one("select * from ranks order by ts desc, id desc limit 1")
         return dict(r) if r else None
+
+    def season_goals(self) -> list[dict]:
+        """End-of-season nudges: play a ranked game to qualify, how many wins the next rank class is, or that the
+        class you reached is locked in (season rewards go by your highest rank)."""
+        se, rows = self.season(), [dict(r) for r in self.s.q("select * from ranks order by ts, id")]
+        if not se or not rows:
+            return []
+        end = parse_time(se.get("end"))
+        hours = (end - time.time()) / 3600 if end else None
+        if hours is None or hours <= 0 or hours > 24 * 7:
+            return []
+        rows = [r for r in rows if r.get("season") == se.get("ordinal")] or rows[-1:]
+        return [g for g in (season_goal(rows, "c", hours), season_goal(rows, "l", hours)) if g]
 
     def plan(self, limited_wr: float | None, limited_n: int, inv: dict | None) -> dict:
         """Where gold and gems go furthest at your win rate."""

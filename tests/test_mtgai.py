@@ -687,6 +687,23 @@ class Answers(unittest.TestCase):
         self.assertIsNone(analysis.answers(db, {**s2, "active": "opp"}, None))  # only on your own decisions
 
 
+class SeasonGoals(unittest.TestCase):
+    def test_goals(self):
+        from mtgai.economy import season_goal
+        r = lambda **k: {"season": 95, "c_class": "Bronze", "c_level": 4, "c_step": 0, "c_won": 0, "c_lost": 0,
+                         "l_class": "Bronze", "l_level": 1, "l_step": 0, "l_won": 4, "l_lost": 8, **k}
+        self.assertEqual(season_goal([r()], "c", 40)["kind"], "qualify")  # no ranked games yet
+        rows = [r(), r(l_step=2, l_won=5), r(l_class="Silver", l_level=4, l_won=6)]
+        g = season_goal(rows, "l", 40)
+        self.assertEqual(g["kind"], "locked")
+        self.assertIn("Silver is locked in", g["text"])
+        g = season_goal(rows[:2], "l", 40)  # Bronze 1, 2 of 4 steps, 2 steps a win (measured): one more win
+        self.assertEqual((g["wins"], g["next"]), (1, "Silver"))
+        g = season_goal([r(c_won=3, c_lost=2, c_level=1, c_step=2)], "c", 40)  # 4 steps at 2 a win
+        self.assertEqual(g["wins"], 2)
+        self.assertIn("500 gold", g["text"])
+
+
 class AdviceLog(unittest.TestCase):
     def test_rotates(self):
         from mtgai.app import App

@@ -731,7 +731,8 @@ function miniHome(d) {
   for (const line of ((d.playbook || {}).playbook || "").split("\n")) if (/^\s*[-•*]/.test(line) && tips.length < 2) tips.push(line.replace(/^\s*[-•*]\s*/, ""));
   return `<section id="minihome"><div class="mrow"><b>Between games</b> <span class="sub">· season ends in ${esc(se.ends_in || "?")}</span></div>
     ${dl.items ? `<div class="mrow">${esc(left)} daily win rewards left <span class="sub">· ${resetIn(per.daily_reset_in)}</span></div>` : ""}
-    ${q ? `<div class="mrow">Quest: ${esc(q.text || q.title)} <span class="sub">${esc(q.progress)}/${esc(q.goal)}</span></div>` : ""}</section>
+    ${q ? `<div class="mrow">Quest: ${esc(q.text || q.title)} <span class="sub">${esc(q.progress)}/${esc(q.goal)}</span></div>` : ""}
+    ${(d.season_goals || []).filter((g) => g.kind !== "locked").map((g) => `<div class="mrow gold">${esc(g.text)}</div>`).join("")}</section>
     ${tips.length ? `<section><div class="sub">From your playbook</div><ul class="tips">${tips.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></section>` : ""}`;
 }
 function tokenPlan(list) {
@@ -857,6 +858,8 @@ function homeView(d) {
         <div><div class="k">Limited</div><div class="v">${rk(r.l_class, r.l_level)}</div></div>
         ${m.level ? `<div><div class="k">Mastery ${esc(m.set || "")}</div><div class="v">Level ${esc(m.level)}</div></div>` : ""}
       </div></div></section>`;
+  const sg = d.season_goals || [];
+  if (sg.length) h += `<section class="notice"><span class="nk">Season</span> <div>${sg.map((g) => `<div>${esc(g.text)}</div>`).join("")}</div></section>`;
   const tp = (d.token_plan || [])[0];
   const q = ((d.quests || {}).quests || []);
   h += `<div class="homegrid">

@@ -1514,7 +1514,12 @@ class App:
                     rated.append({"set": s, "rated": q[0], "cards": len(r.get("cards") or {}), "games": q[1]})
             at = self.adherence_view()
             cv = self.concessions_view()
-            return {"season": e.get("season"), "rank": e.get("rank"), "mastery": e.get("mastery"),
+            try:
+                goals = self.econ.season_goals()
+            except Exception:
+                log.exception("season goals failed")
+                goals = []
+            return {"season": e.get("season"), "rank": e.get("rank"), "mastery": e.get("mastery"), "season_goals": goals,
                     "periodic": e.get("periodic"), "quests": e.get("quests"), "token_plan": e.get("token_plan"),
                     "form": {"last10": sm.get("last10"), "total": sm.get("total"), "streak": sm.get("streak")},
                     "best_deck": next((i for i in self.stats.insights() if i["title"] == "Best deck lately"), None),
