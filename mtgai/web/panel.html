@@ -1813,6 +1813,18 @@ async function renderCollectionPage() {
         `<tr><td>${esc(r.set)}</td><td class="num">${esc(r.chance)}%</td><td>${r.need.map((x) => `${cn(x.name, x.id)} <span class="tag">${esc(x.rarity)}${x.copies > 1 ? " ×" + esc(x.copies) : ""}</span>`).join(", ")}</td></tr>`).join("")}</table>
       ${best < 10 ? `<div class="sub" style="margin-top:6px">At ${esc(best)}% a pack at best, crafting these with wildcards is far cheaper than opening packs for them. Packs still fill the vault and the wildcard track.</div>` : ""}</section>`;
   } else if (pk) h += `<section><h2>Which packs to buy</h2><div class="sub">Your recent decks and saved builder decks aren't missing any rares or mythics, so no set's packs stand out. Save a deck you're working towards in the deck builder to get advice.</div></section>`;
+  const cp = c.craft;
+  if (cp && (cp.closest || []).length) {
+    const wcs = (o) => ["mythic", "rare", "uncommon", "common"].filter((k) => o[k]).map((k) => `${esc(o[k])} ${k}`).join(", ") || "nothing";
+    const b = cp.closest[0], mm = b.mythics_missing || [];
+    h += `<section><h2>What to craft next · ${esc(cp.format)}</h2>
+      ${(cp.now || []).length ? `<div class="won">You can craft ${cp.now.map((r) => `<b>${esc(r.name)}</b> (${wcs(r.need)})`).join(" or ")} with the wildcards you have now.</div>` :
+        `<div>Closest meta deck: <b>${esc(b.name)}</b> ${colorSpan(b.colors || "")} <span class="sub">· ${esc(b.meta)}% of the meta · you own ${esc(b.owned_pct)}%</span></div>
+         <div class="sub priv">Needs ${wcs(b.need)} wildcards; you're short ${wcs(b.short)}.</div>`}
+      ${cp.rare_bound ? `<div style="margin-top:6px">Rare wildcards are your bottleneck (<span class="priv">${esc(cp.wildcards.rare)} rare vs ${esc(cp.wildcards.mythic)} mythic</span>). Mythic wildcards can't be traded down, so ${mm.length ? `spend them on ${esc(b.name)}'s mythics first: ${mm.map((m) => `${esc(m.need)}× ${cn(m.name)}`).join(", ")}` : "keep them for the mythics of the deck you build next"}. Rares come from the wildcard track (one every 6 packs) and from packs and drafts.</div>` : ""}
+      <table style="margin-top:8px"><tr><th>Deck</th><th class="num">Meta</th><th>Wildcards needed</th><th>Short</th></tr>${cp.closest.map((r) => `<tr><td>${esc(r.name)} ${colorSpan(r.colors || "")}</td><td class="num">${esc(r.meta)}%</td><td class="sub priv">${wcs(r.need)}</td><td class="priv">${wcs(r.short)}</td></tr>`).join("")}</table>
+      ${(cp.mythics || []).length ? `<div class="sub" style="margin-top:6px">Mythics the top decks share: ${cp.mythics.map((m) => `${cn(m.name)} <span class="tag">${esc(m.decks.length)} deck${m.decks.length > 1 ? "s" : ""}</span>`).join(", ")}</div>` : ""}</section>`;
+  }
   if ((c.goals || []).length) h += `<section><h2>Wildcards to finish your decks</h2>${c.goals.map((g) => `<div class="card">${esc(g.deck)}: <span class="missing">${esc(Object.entries(g.wildcards).map(([k, v]) => `${v} ${k}`).join(", "))}</span><div class="t">${esc(g.cards.join(", "))}</div></div>`).join("")}</section>`;
   const reps = Object.entries(c.reports || {}).filter(([, r]) => r);
   if (reps.length) h += `<section><h2>Deck ideas</h2>${reps.map(([, r]) => reportBox(r)).join("")}</section>`;

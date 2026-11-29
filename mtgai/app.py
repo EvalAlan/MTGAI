@@ -21,7 +21,7 @@ from .cards import CardDB, norm
 from .collection import BASIC_NAMES, Collection
 from .images import Images
 from .library import Library
-from .meta import Meta
+from .meta import FORMATS as META_FORMATS, Meta
 from .autobuild import AutoBuilder
 from .decks import Decks
 from .downloads import Downloads
@@ -1294,6 +1294,50 @@ class App:
                     wanted[k] = max(wanted.get(k, 0), c["need"])
         return {"sets": self.coll.pack_value(sets, wanted)[:8], "meta_decks": near, "wanted": len(wanted)}
 
+    def craft_plan(self, fmt: str = "Standard") -> dict | None:
+        """What to spend wildcards on: the meta deck you're fewest rare/mythic wildcards from (with what you own
+        now), and the mythics the top decks share, for mythic wildcards that would otherwise sit idle."""
+        data = self.store.get(f"meta:{fmt}")
+        if not self.coll.available or not data:
+            return None
+        inv = self.econ.inventory() or {}
+        have = {"common": inv.get("wc_c") or 0, "uncommon": inv.get("wc_u") or 0, "rare": inv.get("wc_r") or 0,
+                "mythic": inv.get("wc_m") or 0}
+        fm = self.lib.fmt(META_FORMATS[fmt][1])
+        rows = []
+        for a in (data.get("decks") or [])[:30]:
+            if not a.get("list"):
+                continue
+            pr = self.meta.price(a["list"], have, fm)
+            if pr.get("illegal"):
+                continue
+            sh = pr.get("short_main") or {}
+            rows.append({"name": a["name"], "id": a["id"], "colors": a.get("colors"), "meta": a.get("meta"),
+                         "need": pr.get("wc_main") or {}, "short": sh, "owned_pct": pr.get("owned_pct"),
+                         "gap": (sh.get("rare") or 0) + (sh.get("mythic") or 0) + 0.25 * (sh.get("uncommon") or 0),
+                         "missing": [m for m in pr.get("missing") or [] if m["rarity"] in "RM"]})
+        if not rows:
+            return None
+        rows.sort(key=lambda r: (r["gap"], -(r["meta"] or 0)))
+        now = [r for r in rows if r["gap"] == 0]
+        # Mythics the top-10 decks are missing, weighted by meta share.
+        top = sorted(rows, key=lambda r: -(r["meta"] or 0))[:10]
+        myth: dict[str, dict] = {}
+        for r in top:
+            for m in r["missing"]:
+                if m["rarity"] == "M":
+                    x = myth.setdefault(m["name"], {"name": m["name"], "need": 0, "decks": [], "share": 0.0})
+                    x["need"] = max(x["need"], m["need"])
+                    x["decks"].append(r["name"])
+                    x["share"] += r["meta"] or 0
+        mythics = sorted(myth.values(), key=lambda x: -x["share"])[:5]
+        best = rows[0]
+        return {"format": fmt, "wildcards": have, "now": [{k: r[k] for k in ("name", "id", "meta", "need")} for r in now[:3]],
+                "closest": [{**{k: r[k] for k in ("name", "id", "colors", "meta", "need", "short", "owned_pct")},
+                             "mythics_missing": [m for m in r["missing"] if m["rarity"] == "M"]} for r in rows[:4]],
+                "best": best["name"], "mythics": mythics,
+                "rare_bound": have["rare"] < 3 and have["mythic"] >= 5}
+
     def collection_view(self) -> dict:
         def build():
             self.coll.refresh()
@@ -1305,7 +1349,7 @@ class App:
                     "wildcards": {"common": inv.get("wc_c"), "uncommon": inv.get("wc_u"), "rare": inv.get("wc_r"),
                                   "mythic": inv.get("wc_m")},
                     "sets": self.coll.set_completion(list(reversed(sets))) if self.coll.available else [],
-                    "goals": self.deck_goals(), "packs": self.pack_advice(sets)}
+                    "goals": self.deck_goals(), "packs": self.pack_advice(sets), "craft": self.craft_plan()}
         return self.stats.cached("collection", build)
 
     def history_view(self) -> dict:
