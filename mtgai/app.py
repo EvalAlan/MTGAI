@@ -382,6 +382,19 @@ class App:
         self.done_keys.add(key)
         if key[2] == "main":
             self._main_hand[key[:5]] = {c["id"] for c in s.get("hand", [])}
+        if key[2] == "idle":
+            # Nothing castable and no land to play: say so, so last turn's answer isn't left on screen.
+            # Not after this turn's own advice (you spent your mana on the plan: keep the plan in view).
+            if self._turn_plans(s):
+                return
+            self.set_advice({"label": label, "kind": "game", "status": "done", "started": time.time(), "seconds": 0,
+                             "provider": "rule (no AI call)", "context": {"turn": s["turn"], "decision": label,
+                                                                          "game": self._game_id(s)},
+                             "answer": {"do": "Nothing to cast and no land to play.",
+                                        "why": "Arena shows no affordable spell or land drop this phase. Attack advice "
+                                               "follows if you have attackers. Press Ask now for a fresh look.",
+                                        "raw": "Nothing to cast."}}, final=True)
+            return
         if key[2] == "playdraw":
             # Always the same answer, and Arena moves on to the mulligan before an AI could reply: no AI call.
             self.set_advice({"label": label, "kind": "game", "status": "done", "started": time.time(), "seconds": 0,
@@ -626,6 +639,8 @@ class App:
             if s["active"] == "me" and s["phase"] in ("Main1", "Main2") and tr["main"] and not s["stack"]:
                 if casts or (plays and s["phase"] == "Main1"):
                     return base + ("main", turn, s["phase"]), f"{'Precombat' if s['phase'] == 'Main1' else 'Postcombat'} main, turn {turn}"
+                if s["phase"] == "Main1":
+                    return base + ("idle", turn), f"Precombat main, turn {turn}"
             if s["active"] == "opp" and tr["response"] and casts:
                 opp_stack = [x for x in s["stack"] if x["who"] == "opp" and "id" in x]  # spells, not abilities
                 attacking = [o for o in s["opp"]["permanents"] if o.get("attacking")]
@@ -793,6 +808,10 @@ class App:
                 self.store.put(k, saved)
         except llm.Cancelled:
             adv.update(status="superseded", seconds=round(time.time() - t0, 1))
+            if isinstance(job.key, tuple) and len(job.key) > 2 and job.key[2] == "main":
+                # You acted before the plan arrived (cast an Aura, so a target prompt replaced it). Let the plan
+                # fire again when this main phase comes back, from the board as it is then.
+                self.done_keys.discard(job.key)
         except Exception as e:
             adv.update(status="error", error=str(e), seconds=round(time.time() - t0, 1))
         self.set_advice(adv, final=True)
@@ -877,7 +896,7 @@ class App:
                     {"label": adv.get("label"), "turn": c.get("turn"), "do": (adv.get("answer") or {}).get("do"),
                      "ctx": c["track"], "planned": bool(adv.get("planned"))})
         self.hub.publish("advice", {"advice": self.advice, "history": list(self.history)})
-        if final and adv["status"] == "done" and adv.get("kind") in ("game", "draft") and self.cfg.get("notify") \
+        if final and adv["status"] == "done" and adv.get("kind") in ("game", "pick") and self.cfg.get("notify") \
                 and not str(adv.get("label", "")).startswith("Review"):
             self.notify(adv.get("label") or "Advice", (adv.get("answer") or {}).get("do") or "")
 

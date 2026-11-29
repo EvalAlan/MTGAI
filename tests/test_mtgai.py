@@ -1034,5 +1034,42 @@ class TurnMemory(unittest.TestCase):
         self.assertEqual(App.main_again(fake, s2, key, "x"), (None, None))  # at most twice a phase
 
 
+    def test_cancelled_main_plan_comes_back(self):
+        import threading
+        from collections import deque
+        from mtgai import llm
+        from mtgai.app import App, Job
+        fake = type("F", (), {})()
+        class P:
+            label = staticmethod(lambda: "fake")
+            def ask(self, *a, **k):
+                raise llm.Cancelled()
+        fake.provider, fake.cfg, fake.done_keys = P(), {"knowledge_dir": "/nonexistent"}, set()
+        fake.learning = type("L", (), {"prompt_text": lambda self: ""})()
+        seen = []
+        fake.set_advice = lambda adv, final=False: seen.append(adv["status"])
+        fake._log_advice = lambda job, adv: None
+        main = ("m", 1, "main", 9, "Main1")
+        tgt = ("m", 1, "tgt", 9, 77)
+        fake.done_keys |= {main, tgt}
+        for k in (main, tgt):
+            App.run_job(fake, Job(k, "game", "x", "prompt"))
+        self.assertEqual(seen[-1], "superseded")
+        self.assertNotIn(main, fake.done_keys)  # the plan asks again when the main phase returns
+        self.assertIn(tgt, fake.done_keys)      # a target you already answered doesn't
+
+    def test_idle_main_phase(self):
+        from mtgai.app import App
+        fake = type("F", (), {})()
+        fake.cfg = {"triggers": {"main": True, "response": True}}
+        s = {"match_id": "m", "game_no": 1, "turn": 14, "active": "me", "phase": "Main1", "stack": [],
+             "pending": {"type": "ActionsAvailableReq", "options": [{"action": "Cast", "affordable": False}]}}
+        self.assertEqual(App.game_trigger(fake, s)[0], ("m", 1, "idle", 14))
+        s["pending"]["options"][0]["affordable"] = True
+        self.assertEqual(App.game_trigger(fake, s)[0][2], "main")
+        s.update(phase="Main2")
+        s["pending"]["options"][0]["affordable"] = False
+        self.assertIsNone(App.game_trigger(fake, s)[0])
+
 if __name__ == "__main__":
     unittest.main()
