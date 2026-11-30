@@ -87,6 +87,11 @@ Everywhere: hover a card image or an underlined card name for a large preview; c
   meta lists for the format (MTGGoldfish or Aetherhub, see [Meta decks](#meta-decks)) and names the archetype, with how many
   of their cards match, your record against it, and the rest of its list as card images. Rare cards that only
   one archetype plays count for more than staples. The AI is told too.
+- **You've played them before**: when the opponent's Arena name matches someone from an earlier match, a
+  box lists your record against them, the deck they ran each time (the meta archetype when one fits, otherwise
+  their colours), and every card they showed you. Click a row to open that match. The AI is told too.
+  Arena's practice bot (Sparky) is left out. Match detail in History shows the same list under
+  "Other matches against".
 - **Likely in their deck**: cards that showed up alongside the opponent's cards in your past games
   against similar decks, with how often.
 - **Your library**: what's left to draw (your deck minus every card of yours seen in hand, play, graveyard or

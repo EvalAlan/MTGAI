@@ -296,6 +296,10 @@ class App:
                         except Exception:
                             log.exception("archetype match failed")
                     try:
+                        s["opp_memory"] = self.opponent_memory((s.get("opp") or {}).get("name"), s.get("match_id"))
+                    except Exception:
+                        log.exception("opponent memory failed")
+                    try:
                         s["log"] = self.live_log(s)
                     except Exception:
                         log.exception("live game log failed")
@@ -1471,7 +1475,41 @@ class App:
             arch = self.meta.identify(m["opp_cards"], m["event"]) if not m["limited"] else None
         except Exception:
             log.exception("archetype for match %s failed", mid)
-        return {**m, "games": games, "my_cards": mine, "archetype": arch}
+        try:
+            om = self.opponent_memory(m["opp"], mid)
+        except Exception:
+            om = None
+        return {**m, "games": games, "my_cards": mine, "archetype": arch, "opp_memory": om}
+
+    BOT_NAMES = {"Sparky"}
+
+    def opponent_memory(self, name: str | None, current: str | None = None) -> dict | None:
+        """Your past matches against this player (by Arena name): record, the decks they ran and the cards they
+        showed. None for a first meeting or Arena's practice bot."""
+        if not name or name in self.BOT_NAMES:
+            return None
+        key = (self.store.version, name, current)
+        if self._om_cache[0] == key:
+            return self._om_cache[1]
+        past = [m for m in self.stats.match_rows() if m["opp"] == name and m["id"] != current]
+        out = None
+        if past:
+            self.matchups()  # fills the archetype cache
+            arch = {m["id"]: a for m, a, _ in self._mu_cache[1] or []}
+            seen: Counter = Counter()
+            for m in past:
+                seen.update(m["opp_cards"])
+            out = {"name": name, "n": len(past), "w": sum(1 for m in past if m["won"] is True),
+                   "l": sum(1 for m in past if m["won"] is False), "last": past[0]["start"],
+                   "cards": [c for c, _ in seen.most_common(30)],
+                   "matches": [{"id": m["id"], "start": m["start"], "event": m["event_title"] or m["event"],
+                                "won": m["won"], "games": f"{m['games_won'] or 0}-{m['games_lost'] or 0}",
+                                "deck": m["deck"], "archetype": arch.get(m["id"]), "colors": m["opp_colors"],
+                                "cards": m["opp_cards"][:12]} for m in past[:6]]}
+        self._om_cache = (key, out)
+        return out
+
+    _om_cache: tuple = (None, None)
 
     def matches_csv(self) -> str:
         """Every recorded match, one row per game, for spreadsheets (History → Export)."""

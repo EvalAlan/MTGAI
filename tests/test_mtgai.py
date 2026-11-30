@@ -1164,5 +1164,22 @@ class TurnMemory(unittest.TestCase):
         self.assertEqual((cal[0]["w"], cal[0]["l"]), (1, 1))
         self.assertEqual(cal[0]["day"], now.astimezone().date().isoformat())  # local day, not UTC
 
+    def test_opponent_memory(self):
+        from types import SimpleNamespace as NS
+        from mtgai.app import App
+        row = lambda i, opp, won, cards, start: {"id": i, "opp": opp, "won": won, "opp_cards": cards, "start": start,
+                                                 "event_title": "Ranked", "event": "Ladder", "games_won": 2 if won else 0,
+                                                 "games_lost": 0 if won else 2, "deck": "Mine", "opp_colors": "UB"}
+        rows = [row("m3", "Rival", None, ["Shock"], "2026-11-30"), row("m2", "Rival", True, ["Shock", "Duress"], "2026-11-29"),
+                row("m1", "Rival", False, ["Shock"], "2026-11-01"), row("x", "Sparky", True, [], "2026-11-01")]
+        fake = NS(BOT_NAMES=App.BOT_NAMES, store=NS(version=1), stats=NS(match_rows=lambda: rows),
+                  _mu_cache=(1, [(rows[1], "Dimir Midrange", "UB")]), _om_cache=(None, None))
+        fake.matchups = lambda: None
+        om = App.opponent_memory(fake, "Rival", "m3")  # the match in progress is not "before"
+        self.assertEqual((om["n"], om["w"], om["l"], om["cards"][0]), (2, 1, 1, "Shock"))
+        self.assertEqual(om["matches"][0]["archetype"], "Dimir Midrange")
+        self.assertIsNone(App.opponent_memory(fake, "Sparky"))
+        self.assertIsNone(App.opponent_memory(fake, "Stranger"))
+
 if __name__ == "__main__":
     unittest.main()

@@ -13,7 +13,7 @@ bodies are JSON.
 | GET | `/api/state` | Status, state, advice, history and reports in one object. |
 | POST | `/api/ask` | Ask about the current spot now. |
 | GET | `/api/home` | The home screen: season, rank, mastery, rewards and quests left, token plan, form, best deck, advice-follow rate, concessions, playbook, meta and ratings freshness, `notice` (new set or card-database update). |
-| GET | `/api/match?id=` | One match: result, games (each with `timeline` by turn — `{turn, events: [{who: me/opp, kind, name, grp}]}` — and `life` `{me, opp}` as `[turn, life]` points), the cards each side showed, and the opponent's likely `archetype`. |
+| GET | `/api/match?id=` | One match: result, games (each with `timeline` by turn — `{turn, events: [{who: me/opp, kind, name, grp}]}` — and `life` `{me, opp}` as `[turn, life]` points), the cards each side showed, the opponent's likely `archetype`, and `opp_memory` (your other matches against the same player, or null). |
 | GET | `/api/export/matches.csv` | Every match, one row per game, as CSV (opponent deck name when it was identified). |
 | GET | `/static/<file>` | Bundled assets (the Mana symbol font and its CSS). |
 | POST | `/api/notice` | Dismiss the current notice. |

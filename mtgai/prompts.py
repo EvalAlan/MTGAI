@@ -135,6 +135,12 @@ def game_text(s: dict, an: dict) -> str:
     earlier = [n for n in s.get("opp_seen_match") or [] if n not in (s.get("opp_seen") or [])]
     if earlier:
         L.append("OPPONENT CARDS SEEN IN EARLIER GAMES OF THIS MATCH: " + ", ".join(earlier))
+    om = s.get("opp_memory")
+    if om:
+        last = om["matches"][0] if om["matches"] else {}
+        L.append(f"YOU HAVE PLAYED THIS OPPONENT BEFORE: {om['n']} match(es), you went {om['w']}-{om['l']}"
+                 + (f"; last time they were on {last['archetype']}" if last.get("archetype") else "")
+                 + ". Cards they showed then: " + ", ".join(om["cards"][:20]))
     pr = an.get("predict") or {}
     if pr.get("cards"):
         L.append(f"LIKELY OPPONENT CARDS (from {pr['similar']} of your past games vs decks showing these cards): "

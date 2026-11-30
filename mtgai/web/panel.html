@@ -244,6 +244,11 @@ svg text { fill: var(--muted); font-size: 11px; }
 .modal h3 { margin: 0; font-size: 22px; }
 .otext div { margin: 6px 0; }
 /* match detail */
+.omem { margin-top: 10px; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; background: var(--panel2); }
+.omem summary { cursor: pointer; }
+.omrows { margin-top: 6px; display: grid; gap: 2px; }
+.omrow { display: grid; grid-template-columns: 88px 120px 1fr auto; gap: 10px; align-items: center; padding: 3px 6px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+.omrow:hover { background: var(--panel); }
 .modal .box.wide { display: block; max-width: 1100px; }
 #mtable tr[data-mid] { cursor: pointer; transition: background .12s; }
 #mtable tr[data-mid]:hover td { background: var(--panel2); }
@@ -798,6 +803,7 @@ function renderGame(s) {
   if (cz.length) h += `<div style="margin-top:10px" class="sub">Command zone: ${cz.join(", ")}</div>`;
   if ((me.graveyard || []).length || (opp.graveyard || []).length) h += `<div style="margin-top:6px" class="sub">Graveyards: you ${cnList(me.graveyard) || "—"} · opponent ${cnList(opp.graveyard) || "—"}</div>`;
   if (s.opp_seen && s.opp_seen.length) h += `<div style="margin-top:6px" class="sub">Opponent has shown: ${cnList(s.opp_seen)}</div>`;
+  h += oppMemory(s.opp_memory);
   h += `</section>`;
   h += quick + libraryBox(s.library);
   const lg = s.log;
@@ -1317,6 +1323,21 @@ async function deckImage(d, show) {
 }
 
 // ── match detail ─────────────────────────────────────────────────────────
+function oppMemory(om, inMatch) {
+  if (!om) return "";
+  const last = om.matches[0] || {}, who = ANON ? "this opponent" : esc(om.name);
+  const rows = om.matches.map((m) => `<div class="omrow" data-mid="${esc(m.id)}" title="Open this match">
+      <span class="${m.won ? "won" : m.won === false ? "lost" : ""}">${m.won == null ? "—" : m.won ? "Won" : "Lost"} ${esc(m.games)}</span>
+      <span class="sub">${when(m.start)}</span>
+      <span>${m.archetype ? esc(m.archetype) : m.colors ? colorSpan(m.colors) : "unknown deck"}</span>
+      <span class="sub">${esc(m.event || "")}</span></div>`).join("");
+  return `<details class="omem"${inMatch ? "" : " open"}><summary><b>${inMatch ? "Other matches against" : "You've played"} ${who}</b>
+      ${inMatch ? "" : "before"} · ${om.n} match${om.n === 1 ? "" : "es"}, you're <b class="priv">${om.w}-${om.l}</b>${last.archetype ? ` · last time: ${esc(last.archetype)}` : ""}</summary>
+    <div class="omrows">${rows}</div>
+    ${om.cards.length ? `<div class="sub" style="margin-top:6px">They've shown you: ${cnList(om.cards)}</div>` : ""}</details>`;
+}
+
+document.addEventListener("click", (e) => { const r = e.target.closest(".omrow[data-mid]"); if (r && !e.target.closest(".cn")) openMatch(r.dataset.mid); });
 async function openMatch(id, gameNo) {
   const d = await getJSON("/api/match?id=" + enc(id));
   if (!d || d.error) { toast("Couldn't open that match"); return; }
@@ -1343,6 +1364,7 @@ async function openMatch(id, gameNo) {
         : `<div class="empty" style="margin-top:14px">No turn-by-turn timeline for this game. MTGAI records one for every game from Nov 30, 2026 on, and for older games still in Arena's log.</div>`}
       <h2 style="margin-top:16px">Cards they showed <span class="sub">${esc((d.opp_cards || []).length)}</span></h2>
       <div class="cardstrip">${(d.opp_cards || []).map((n) => imgsOn ? cardImg({ name: n }, { w: 92 }) : `<span class="tag">${cn(n)}</span>`).join("") || '<span class="sub">none recorded</span>'}</div>
+      ${oppMemory(d.opp_memory, true)}
     </div>`;
     $("modal").classList.add("on");
     $("mclose").onclick = () => $("modal").classList.remove("on");
