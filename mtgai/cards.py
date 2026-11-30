@@ -79,18 +79,24 @@ def produces(card: dict) -> str:
 
 class CardDB:
     def __init__(self, path: Path):
-        self.path = path
         self._lock = threading.RLock()  # one connection shared by the watcher and HTTP threads
-        self.con = sqlite3.connect(f"file:{path}?mode=ro", uri=True, check_same_thread=False)
-        self.con.row_factory = sqlite3.Row
-        self._loc: dict[int, str] = {}
-        self._enum: dict[tuple[str, int], str] = {}
-        for r in self.con.execute(
-                "select e.Type, e.Value, l.Loc from Enums e join Localizations_enUS l on l.LocId = e.LocId "
-                "where e.Type in ('CardType','SuperType')"):
-            self._enum[(r[0], int(r[1]))] = r[2]
-        self._cache: dict[int, dict] = {}
-        self._set_cache: dict[str, list[dict]] = {}
+        self.con = None
+        self.reload(path)
+
+    def reload(self, path: Path) -> None:
+        """Switch to another card database file (Arena downloads a new one when a set comes out)."""
+        con = sqlite3.connect(f"file:{path}?mode=ro", uri=True, check_same_thread=False)
+        con.row_factory = sqlite3.Row
+        enum = {(r[0], int(r[1])): r[2] for r in con.execute(
+            "select e.Type, e.Value, l.Loc from Enums e join Localizations_enUS l on l.LocId = e.LocId "
+            "where e.Type in ('CardType','SuperType')")}
+        with self._lock:
+            old, self.con, self.path = self.con, con, Path(path)
+            self._enum, self._loc = enum, {}
+            self._cache: dict[int, dict] = {}
+            self._set_cache: dict[str, list[dict]] = {}
+        if old is not None:
+            old.close()
 
     def q(self, sql: str, args=()) -> list:
         with self._lock:

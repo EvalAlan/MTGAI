@@ -237,6 +237,15 @@ class App:
 
     def _on_reset(self) -> None:
         log.info("Player.log restarted (MTGA relaunched)")
+        try:  # an Arena update brings a new card database file; use it without restarting MTGAI
+            dbp = find_card_db()
+            if dbp is not None and Path(dbp) != Path(self.db.path):
+                self.db.reload(dbp)
+                with self.lib._lock:
+                    self.lib._idx = None  # the deck builder's search index rebuilds with the new cards
+                log.info("card database updated: %s", Path(dbp).name)
+        except Exception:
+            log.exception("card database reload failed; keeping the old one")
         with self.lock:
             self.games = GameTracker()
             self.drafts = DraftTracker()

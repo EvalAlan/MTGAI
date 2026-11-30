@@ -1117,5 +1117,23 @@ class TurnMemory(unittest.TestCase):
         App.ask_again(fake)
         self.assertEqual(sent, [])
 
+    def test_card_db_reload(self):
+        import sqlite3
+        from mtgai.cards import CardDB
+        def make(path, name):
+            con = sqlite3.connect(path)
+            con.executescript("create table Enums (Type, Value, LocId); create table Localizations_enUS (LocId, Loc, Formatted);"
+                              "create table Cards (GrpId, TitleId);")
+            con.execute("insert into Localizations_enUS values (1, ?, 1)", (name,))
+            con.execute("insert into Cards values (7, 1)")
+            con.commit(); con.close()
+        with tempfile.TemporaryDirectory() as td:
+            a, b = Path(td) / "a.mtga", Path(td) / "b.mtga"
+            make(a, "Old"); make(b, "New")
+            db = CardDB(a)
+            self.assertEqual(db.loc(1), "Old")
+            db.reload(b)
+            self.assertEqual((db.path, db.loc(1)), (b, "New"))
+
 if __name__ == "__main__":
     unittest.main()
