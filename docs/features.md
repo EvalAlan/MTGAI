@@ -4,13 +4,20 @@ The panel has a header and eight tabs. The header shows gold, gems, wildcards (c
 daily wins left and unused tokens, plus switches for **Card images**, **Auto advice**, the AI provider,
 **Read pack** (human drafts) and **Ask now**.
 
-**Pop out** (header) opens the **mini panel** as an overlay on the right edge of Arena's monitor: it stays on top of
-every window, fullscreen Arena included, and never takes the keyboard, so Arena keeps focus. **Pop in** (in the
-overlay's header) closes it; **Pop out** always opens a fresh one. To hide and show it without closing it, bind
+**Pop out** (header) opens the **mini panel** as a small overlay box on Arena's monitor: it stays on top of
+every window, fullscreen Arena included, and never takes the keyboard, so Arena keeps focus. **×** on its
+bar hides it; **Pop out** always opens a fresh one. To hide and show it, bind
 `mtgai overlay` (or `python3 -m mtgai overlay`) to a key, for example Super+Shift+M. It runs on its own (systemd user
 unit `mtgai-overlay`), so restarting or updating MTGAI leaves it open, and it reloads itself if its page stops
 working. (It's a Wayland layer-shell window, `python3 -m mtgai.overlay`; where that isn't available, Pop out
-opens a normal small browser window instead.) The overlay shows with just the advice, the turn
+opens a normal small browser window instead.) Drag the bar across its top to move it (let go past a screen's edge to move it to that screen), **◀** / **▶**
+send it to the screen on the left or right, **◐** sets how see-through it is (it turns solid while the pointer is
+over it), use **−** / **+** to make it
+smaller or bigger, and **×** to hide it; it remembers the screen, where you put it and its size (`~/.local/state/mtgai/overlay.json`).
+If you'd rather drag and resize it like any other window, choose **a normal window** under Pop out in
+**Settings** (or `"mode": "window"` under `overlay` in the configuration): it moves freely between screens, but
+fullscreen Arena covers it, so keep it on another screen or play Arena windowed.
+The overlay shows with just the advice, the turn
 and life totals, your hand (castable in green, advised in gold), warnings like lethal, the opponent's likely deck,
 and your library odds. In drafts it shows the top-ranked cards of the pack. It updates live like the full panel;
 **full panel ↗** opens the rest. You can also open it directly at `http://127.0.0.1:47380/?mini` (as a normal window), or toggle the
@@ -23,8 +30,8 @@ overlay with a keyboard shortcut bound to `mtgai overlay` (the launcher from [in
     (modifiers: [Super, Shift], key: "m"): Spawn("/home/you/.local/bin/mtgai overlay"),
 }
 ```
- Edge, width,
-monitor and opacity are set under `overlay` in the [configuration](configuration.md).
+The starting side, width,
+monitor and opacity (before you first move or resize it) are set under `overlay` in the [configuration](configuration.md).
 
 <img src="images/mini-game.jpg" width="300" alt="Mini panel in a game"> <img src="images/mini-draft.jpg" width="300" alt="Mini panel in a draft">
 

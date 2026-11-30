@@ -56,7 +56,7 @@ DEFAULTS = {
     "read_memory": True,               # read the collection from Arena's memory (read-only)
     "db_path": None,                   # default ~/.local/share/mtgai/mtgai.db
     "screenshot_output": None,         # grim output Arena is on, e.g. "DP-2" (None = all outputs)
-    "overlay": {"edge": "right", "width": 420, "output": None, "opacity": 0.96},  # Pop out (None output = screenshot_output); see overlay.DEFAULTS
+    "overlay": {"edge": "right", "width": 380, "output": None, "opacity": 0.96, "mode": "overlay"},  # Pop out (None output = screenshot_output); see overlay.DEFAULTS
     "auto_update": {"meta": ["Standard"], "new_card_images": True},  # Settings → Data & downloads
     "auto_screen_draft": True,
     "follow_plan": True,
@@ -748,9 +748,17 @@ class App:
             au["new_card_images"] = bool(new_card_images)
         save_config(self.cfg, self.config_path)
 
-    def overlay(self, action: str = "toggle") -> dict:
-        """Pop out ("open": a fresh always-on-top mini panel), Pop in ("close"), or hide/show ("toggle")."""
+    def overlay(self, action: str = "toggle", mode: str | None = None) -> dict:
+        """Pop out ("open": a fresh mini panel), close ("close"), hide/show ("toggle"), or choose how it pops out
+        ("mode": "overlay" stays on top of fullscreen Arena; "window" is a normal window you drag anywhere)."""
         from .overlay import toggle
+        if action == "mode" and mode in ("overlay", "window"):
+            self.cfg.setdefault("overlay", {})["mode"] = mode
+            save_config(self.cfg, self.config_path)
+            self.publish_status()
+            r = subprocess.run(["systemctl", "--user", "is-active", "--quiet", "mtgai-overlay"]).returncode == 0 \
+                if shutil.which("systemctl") else False
+            return toggle(self.cfg, "open") if r else {"ok": True, "mode": mode}  # reopen it the new way if open
         return toggle(self.cfg, action if action in ("open", "close", "toggle") else "toggle")
 
     def ask_again(self) -> None:
@@ -1585,6 +1593,7 @@ class App:
         return {"log": str(self.log_path) if self.log_path else None, "live": self.live, "provider": self.cfg["provider"],
                 "provider_label": self.provider.label(), "auto": self.cfg.get("auto"), "triggers": self.cfg["triggers"],
                 "follow_plan": self.cfg.get("follow_plan", True), "notify": bool(self.cfg.get("notify")),
+                "overlay_mode": (self.cfg.get("overlay") or {}).get("mode") or "overlay",
                 "view": self.view, "version": self.version()}
 
     def version(self) -> str:

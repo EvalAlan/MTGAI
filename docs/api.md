@@ -21,7 +21,7 @@ bodies are JSON.
 | GET | `/api/17lands` | 17lands upload status: `enabled`, `installed`, `version`, `token_set`, `token_hint` (last 4 characters), `running`, recent client `log`. |
 | POST | `/api/17lands` | `{"action": "token", "token": "..."}`, `{"action": "enable"}` or `{"action": "disable"}`. Installing is the download job `17lands:install`. |
 | POST | `/api/notify` | `{"on": true\|false}`: desktop notifications when advice is ready. |
-| POST | `/api/overlay` | The on-top mini panel overlay. `{"action": "open"}` (Pop out) starts a fresh one, replacing any open or hidden one; `"close"` (Pop in) closes it; `"toggle"` (default) starts it or hides/shows it. Returns `{"ok", "opened"\|"toggled"\|"closed", "error"}`. |
+| POST | `/api/overlay` | The on-top mini panel overlay. `{"action": "open"}` (Pop out) starts a fresh one, replacing any open or hidden one; `"close"` closes it; `"toggle"` (default) starts it or hides/shows it; `{"action": "mode", "mode": "overlay"|"window"}` sets how it opens (and reopens it if it's open). Returns `{"ok", "opened"\|"toggled"\|"closed", "error"}`. |
 | POST | `/api/screen` | Screenshot Arena and read the draft pack. |
 | POST | `/api/provider` | `{"provider": "codex" \| "claude" \| "agy" \| "none"}` |
 | POST | `/api/auto` | `{"on": true}` |

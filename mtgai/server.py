@@ -228,7 +228,7 @@ def make_handler(app):
                 app.set_auto_update(body["meta"] if isinstance(body.get("meta"), list) else None,
                                     body["new_card_images"] if isinstance(body.get("new_card_images"), bool) else None)
             elif path == "/api/overlay":
-                return self._json(app.overlay(str(body.get("action") or "toggle")))
+                return self._json(app.overlay(str(body.get("action") or "toggle"), body.get("mode")))
             elif path == "/api/screen":
                 app.read_screen()
             elif path == "/api/provider" and body.get("provider") in ("codex", "claude", "agy", "none"):
