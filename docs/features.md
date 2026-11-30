@@ -89,11 +89,11 @@ Everywhere: hover a card image or an underlined card name for a large preview; c
   has shown this game and earlier games of the match.
 
 AI advice is asked automatically at: mulligan and play/draw, your main phases, attacks, blocks, targets,
-scry/surveil and similar choices, responses to opponent spells or attacks, Bo3 sideboarding, and a
+scry/surveil, library searches (tutors) and similar choices, responses to opponent spells or attacks, Bo3 sideboarding, and a
 **post-game review** when a game ends. Each trigger can be turned off in **Settings**. A newer decision
 replaces an unfinished answer. If you act before the main-phase plan arrives (casting a spell brings up a
 target prompt), the plan is asked again once you are back in that main phase. A precombat main phase with
-nothing castable and no land to play shows a short note instead of an AI call. The attack step, and a target or choice the turn's advice already named, reuse
+nothing castable and no land to play shows a short note instead of an AI call. The attack step, and a target the turn's advice already named, reuse
 that advice instead of asking again (marked "this turn's plan (no AI call)"; turn off in Settings). Each answer
 shows the tokens it used (Codex and Claude report them; repeated parts of the prompt are cached by the provider). Each question includes the advice already given earlier in the same turn, so
 the plan stays consistent; if the AI changes it, it says what changed.

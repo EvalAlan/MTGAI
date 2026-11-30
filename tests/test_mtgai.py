@@ -1071,5 +1071,51 @@ class TurnMemory(unittest.TestCase):
         s["pending"]["options"][0]["affordable"] = False
         self.assertIsNone(App.game_trigger(fake, s)[0])
 
+    def test_library_search_and_choices(self):
+        import threading
+        from collections import deque
+        from mtgai.app import App
+        from mtgai.games import Snapshotter
+        fake = type("F", (), {})()
+        fake.cfg = {"triggers": {"choices": True}}
+        s = {"match_id": "m", "game_no": 1, "turn": 7, "pending": {"type": "SearchReq", "msg_id": 5, "context": "Search",
+             "source": "Formidable Speaker", "options": [{"name": "Superior Spider-Man"}, {"name": "Ardyn, the Usurper"}]}}
+        self.assertEqual(App.game_trigger(fake, s), (("m", 1, "choice", 5), "Search for Formidable Speaker"))
+        s["pending"].update(type="SelectNReq", context="Resolution", source="#9007")
+        self.assertEqual(App.game_trigger(fake, s)[1], "Choose")  # no "#9007" in the label
+        # The plan shortcut no longer answers card choices: those cards are usually new (milled, drawn).
+        fake.lock, fake.history, fake._game_id = threading.Lock(), deque(maxlen=12), App._game_id
+        fake._turn_plans = lambda st: App._turn_plans(fake, st)
+        fake.history.appendleft({"label": "Precombat main, turn 7", "kind": "game", "status": "done",
+                                 "answer": {"do": "Cast Overlord of the Balemurk, return Superior Spider-Man."},
+                                 "context": {"turn": 7, "game": "m#1"}})
+        s["pending"].update(source="Overlord of the Balemurk")
+        self.assertIsNone(App.follow_plan(fake, s))
+        # Parsing: itemsSought, each name once.
+        names = {1: "Superior Spider-Man", 2: "Forest"}
+        db = type("DB", (), {"card": lambda self, g: {"name": names[g]}})()
+        g = type("G", (), {})()
+        g.objects = {10: {"grpId": 1, "type": "GameObjectType_Card"}, 11: {"grpId": 1, "type": "GameObjectType_Card"},
+                     12: {"grpId": 2, "type": "GameObjectType_Card"}}
+        g.pending = {"type": "GREMessageType_SearchReq", "msgId": 5,
+                     "searchReq": {"maxFind": 1, "itemsToSearch": [10, 11, 12], "itemsSought": [10, 11]}}
+        tr = type("T", (), {"my_seat": 1})()
+        sn = Snapshotter.__new__(Snapshotter)
+        sn.db = db
+        out = Snapshotter.pending(sn, g, tr, {})
+        self.assertEqual([o["name"] for o in out["options"]], ["Superior Spider-Man"])
+
+    def test_repeat_ask_press_ignored(self):
+        import threading, time
+        from mtgai.app import App, Job
+        fake = type("F", (), {})()
+        fake.job_cv, fake.lock, fake.next_job = threading.Condition(), threading.Lock(), None
+        fake.current = Job(("manual", time.time()), "game", "Asked: turn 9 Combat")
+        sent = []
+        fake.submit = sent.append
+        fake.view, fake.state = "game", {"game": None}
+        App.ask_again(fake)
+        self.assertEqual(sent, [])
+
 if __name__ == "__main__":
     unittest.main()

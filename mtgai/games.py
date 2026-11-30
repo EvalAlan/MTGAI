@@ -489,6 +489,19 @@ class Snapshotter:
             out["options"] = [{"name": name(i) if req.get("idType") == "IdType_InstanceId" else str(i), "id": i,
                                "grpId": gid(i) if req.get("idType") == "IdType_InstanceId" else None}
                               for i in req.get("ids", [])]
+        elif t == "GREMessageType_SearchReq":
+            # Library search (tutors): itemsSought are the cards you may find; list each name once.
+            req = p.get("searchReq", {})
+            out["context"] = "Search"
+            out["source"] = name(req.get("sourceId")) if req.get("sourceId") else ""
+            out["source_id"] = req.get("sourceId")
+            out["pick"] = f"0-{req.get('maxFind', 1)}"
+            seen = set()
+            for i in req.get("itemsSought") or req.get("itemsToSearch") or []:
+                nm = name(i)
+                if nm not in seen and not nm.startswith("#"):
+                    seen.add(nm)
+                    out["options"].append({"name": nm, "id": i, "grpId": gid(i)})
         return out
 
     def history(self, g: Game, me) -> list[str]:

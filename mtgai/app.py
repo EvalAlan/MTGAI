@@ -513,7 +513,9 @@ class App:
             for lab, do in reversed(plans):
                 if lab.startswith(("Precombat", "Asked")) and re.search(r"\b(attack|combat|swing)", do, re.I):
                     return {"do": do, "src": lab}
-        elif t in ("SelectTargetsReq", "SelectNReq"):
+        elif t == "SelectTargetsReq":
+            # Not SelectNReq: those choices are mostly among cards just milled, drawn or revealed, which the
+            # earlier plan couldn't see (Overlord's return, Jadzi's discard); a name match there misleads.
             # The AI writes curly apostrophes and short names ("cast Shardmage’s Rescue on Vendor"), and ability
             # sources come as "ability of Spellbook Vendor".
             src = re.sub(r"^ability of ", "", (p.get("source") or "").split(" (", 1)[0]).replace("’", "'")
@@ -627,10 +629,12 @@ class App:
         if t == "SelectTargetsReq" and tr["targets"] and len(p.get("options", [])) > 1:
             src = (p.get("source") or "spell").split(" (", 1)[0]
             return base + ("tgt", turn, p.get("source_id")), f"Target for {src}"
-        if t in ("GroupReq", "SelectNReq") and tr["choices"] and p.get("options"):
+        if t in ("GroupReq", "SelectNReq", "SearchReq") and tr["choices"] and p.get("options"):
             src = (p.get("source") or "").split(" (", 1)[0]
+            if src.startswith("#"):
+                src = ""  # an object the log never described (Cavern of Souls' type choice)
             ctx = p.get("context") or "Choice"
-            nice = ctx if ctx in ("Scry", "Surveil") else "Choose"
+            nice = ctx if ctx in ("Scry", "Surveil", "Search") else "Choose"
             return base + ("choice", p.get("msg_id")), f"{nice} for {src}" if src else nice
         if t == "ActionsAvailableReq":
             opts = [o for o in p.get("options", []) if o.get("affordable", True)]
@@ -742,6 +746,10 @@ class App:
 
     def ask_again(self) -> None:
         """Panel button: advise on whatever is on screen now, even if already advised."""
+        with self.job_cv:
+            cur = self.current or self.next_job
+            if cur is not None and isinstance(cur.key, tuple) and cur.key[0] == "manual" and time.time() - cur.key[1] < 4:
+                return  # a second press while the first is still thinking would only cancel it
         with self.lock:
             st = self.state
             if self.view == "game" and st.get("game"):
