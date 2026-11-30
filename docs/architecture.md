@@ -32,7 +32,7 @@ Player.log ──► logtail ──► games / drafts trackers ──► Snapsho
 | `ratings.py` | Downloads and caches 17lands public data per set (game-in-hand win rate, ATA, IWD). |
 | `cards.py` | Read-only access to Arena's card database: names, costs, types, text, faces, rarity. |
 | `loc.py` | Arena's UI text: quest descriptions, precon deck names, event titles. |
-| `recorder.py` | Turns log entries into history rows: matches and games (result, play/draw, mulligans, turns, cards seen), decks and versions, events with fees and prizes, inventory snapshots and transactions, rank, quests, periodic rewards, formats, mastery level. |
+| `recorder.py` | Turns log entries into history rows: matches and games (result, play/draw, mulligans, turns, cards seen), game timelines and life totals, decks and versions, events with fees and prizes, inventory snapshots and transactions, rank, quests, periodic rewards, formats, mastery level. |
 | `store.py` | SQLite wrapper (WAL), tables and a key/value table. A version counter lets views cache until the next write. |
 | `importer.py` | One-time backfill from `Player-prev.log` and incremental import from Scry 2's archive. |
 | `stats.py` | Records, splits, insights, per-card performance, opponent prediction, drafts. |
@@ -76,6 +76,7 @@ Player.log ──► logtail ──► games / drafts trackers ──► Snapsho
 | `decks`, `deck_versions` | Your Arena decks (main, side, command zone) and their history. |
 | `courses` | Events joined: entry fee, wins, losses, prizes. |
 | `matches`, `games` | Results, format, deck, play/draw, mulligans, turns, cards seen by each side. |
+| `gamelogs` | Per game: a timeline of what each side did (land, cast, attack, died, destroyed, exiled, milled, returned…) by turn, as grpIds, and life totals by turn. For the match view. |
 | `ranks` | Rank snapshots. |
 | `drafts` | Every draft seen: each pick's pack and your pick, and the pool (for replays). Per-pick AI advice is in `kv` as `pickadv:<draft key>`. |
 | `builder_decks` | Decks saved in the deck builder. |

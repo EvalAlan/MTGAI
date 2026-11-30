@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MTGAI</title>
+<link rel="stylesheet" href="/static/mana.css?v=1.18.0-1">
 <style>
 :root {
   --bg: #0b0d12; --panel: #141821; --panel2: #1b2029; --line: #262c38; --line2: #323a49;
@@ -95,7 +96,30 @@ tr.best td:first-child { box-shadow: inset 3px 0 0 var(--good); }
 .sub { color: var(--muted); font-size: 13px; }
 .lifes { display: flex; gap: 16px; flex-wrap: wrap; }
 .life { flex: 1; min-width: 200px; background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
-.life .n { font-size: 30px; font-weight: 700; }
+.life .n { font-size: 34px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.life.me { box-shadow: inset 3px 0 0 var(--accent); } .life.opp { box-shadow: inset 3px 0 0 #f0875a; }
+.lifebar { height: 4px; background: var(--line); border-radius: 3px; overflow: hidden; margin: 4px 0 8px; }
+.mrow .lifebar { height: 3px; margin: 3px 0 2px; }
+.lifebar > div { height: 100%; border-radius: 3px; transition: width .4s ease; }
+.lands { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; margin: 4px 0 8px; }
+.lands > .sub { margin-right: 4px; }
+.landchip { font-size: 12.5px; padding: 1px 8px; border-radius: 999px; background: var(--panel2); border: 1px solid var(--line2); }
+.landchip .cn { border: 0; }
+.landchip.tapped { opacity: .5; border-style: dashed; }
+#acct { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; background: var(--panel2);
+  border: 1px solid var(--line); font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.chip.dim { opacity: .6; }
+.chip b { color: var(--text); font-weight: 650; }
+.coin { width: 11px; height: 11px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ffe9a6, #e0a83a 60%, #9c6b17); display: inline-block; }
+.gem { width: 10px; height: 10px; transform: rotate(45deg); border-radius: 2px; background: linear-gradient(135deg, #b9e4ff, #4aa3ff 60%, #2a5fb3); display: inline-block; }
+.wcs { gap: 7px; }
+.hwc { font-weight: 650; display: inline-flex; align-items: center; gap: 4px; }
+.hwc::before { content: ""; width: 8px; height: 8px; transform: rotate(45deg); border-radius: 1px; display: inline-block; }
+.hwc-c { color: #c9ccd3; } .hwc-c::before { background: #8d939e; }
+.hwc-u { color: #b8d4e8; } .hwc-u::before { background: #9fc3d8; }
+.hwc-r { color: #f0d68a; } .hwc-r::before { background: #e2c46d; }
+.hwc-m { color: #ffad73; } .hwc-m::before { background: #f08a3c; }
 .board { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 @media (max-width: 700px) { .board { grid-template-columns: 1fr; } }
 .card { padding: 4px 0; border-bottom: 1px dashed var(--line); }
@@ -124,6 +148,7 @@ body.mini nav, body.mini main > aside { display: none; }
 body.mini main { grid-template-columns: 1fr; padding: 8px; gap: 8px; }
 body.mini section { padding: 10px 12px; margin-bottom: 8px; }
 body.mini #advice .do { font-size: 18px; }
+body.mini #advice .label { flex-wrap: wrap; gap: 2px 8px; font-size: 11.5px; } body.mini #advice .label .spacer { display: none; }
 body.mini .advgrid { display: block; } body.mini .advgrid .crow { display: none; }
 .mrow { margin: 2px 0; } .mrow.hot { color: var(--warn); font-weight: 600; }
 #fullpanel { display: none; } body.mini #fullpanel { display: inline; color: var(--accent); font-size: 13px; }
@@ -136,6 +161,9 @@ nav { display: flex; gap: 4px; padding: 8px 18px; background: rgba(20,24,33,.6);
 nav a { padding: 7px 14px; color: var(--muted); text-decoration: none; border-radius: 9px; white-space: nowrap; transition: background .15s, color .15s; }
 nav a:hover { background: var(--panel2); color: var(--text); text-decoration: none; }
 nav a.on { color: var(--text); background: var(--panel2); box-shadow: inset 0 0 0 1px var(--line2), inset 0 -2px 0 var(--accent); }
+nav a { display: inline-flex; align-items: center; gap: 7px; }
+nav .ni { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; opacity: .75; flex: none; }
+nav a.on .ni { opacity: 1; stroke: var(--accent); }
 nav a .badge { font-size: 11px; background: #3a2a10; color: var(--warn); border-radius: 8px; padding: 0 6px; margin-left: 4px; }
 .page { display: none; } .page.on { display: block; }
 .wrap { padding: 16px; max-width: 1400px; margin: 0 auto; }
@@ -152,6 +180,14 @@ nav a .badge { font-size: 11px; background: #3a2a10; color: var(--warn); border-
 .ins b { display: block; }
 .won { color: var(--good); } .lost { color: var(--bad); }
 .deckrow { cursor: pointer; } .deckrow:hover td { background: var(--panel2); } .deckrow.sel td { background: #1d2a3a; }
+.deckrow td { vertical-align: middle; }
+.dthumb { width: 54px; padding-right: 2px; }
+.dthumb i { display: block; width: 46px; height: 34px; border-radius: 6px; background: var(--panel2) center 22% / 150% no-repeat; box-shadow: inset 0 0 0 1px rgba(255,255,255,.06); }
+.deckrow.sel .dthumb i { box-shadow: 0 0 0 2px var(--accent); }
+.dbanner { position: relative; overflow: hidden; }
+.dbanner::before { content: ""; position: absolute; inset: 0; background: var(--art) calc(100% + 64px) 19% / 68% no-repeat; opacity: .3;
+  -webkit-mask-image: linear-gradient(90deg, transparent 38%, #000 85%); mask-image: linear-gradient(90deg, transparent 38%, #000 85%); pointer-events: none; }
+.dbanner > * { position: relative; }
 .bar { height: 8px; background: var(--panel2); border-radius: 4px; overflow: hidden; min-width: 80px; }
 .bar > div { height: 100%; background: var(--accent); }
 .chips span { display: inline-block; padding: 1px 8px; margin: 2px; border-radius: 8px; background: var(--panel2); font-size: 12px; }
@@ -193,9 +229,10 @@ svg text { fill: var(--muted); font-size: 11px; }
   border-radius: 12px; box-shadow: 0 10px 40px #000c; background: var(--panel2); }
 .advgrid { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; align-items: start; }
 .zone { margin-top: 12px; } .zone > .sub { margin-bottom: 6px; }
-.ms { display: inline-flex; width: 17px; height: 17px; border-radius: 50%; align-items: center; justify-content: center;
-  font-size: 11px; font-weight: 700; font-style: normal; color: #111; background: var(--C); margin: 0 1px; vertical-align: -3px; }
-.ms-W { background: #f8f0cc; } .ms-U { background: #8cc8ff; } .ms-B { background: #b6a7bf; } .ms-R { background: #ff9d80; } .ms-G { background: #8fdca4; }
+/* mana symbols: the bundled Mana font (static/mana.css); a little smaller and spaced for running text */
+.ms.ms-cost { font-size: 0.86em; margin: 0 1px; vertical-align: -0.08em; }
+.pips { display: inline-flex; gap: 2px; vertical-align: -0.1em; }
+.pips .ms.ms-cost { font-size: 0.82em; margin: 0; box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
 
 /* inspector */
 .modal { position: fixed; inset: 0; background: #000b; z-index: 40; display: none; align-items: center; justify-content: center; padding: 16px; }
@@ -206,6 +243,34 @@ svg text { fill: var(--muted); font-size: 11px; }
 .modal .big { width: 100%; aspect-ratio: 488/680; border-radius: 4.8% / 3.5%; background: var(--panel2); display: block; }
 .modal h3 { margin: 0; font-size: 22px; }
 .otext div { margin: 6px 0; }
+/* match detail */
+.modal .box.wide { display: block; max-width: 1100px; }
+#mtable tr[data-mid] { cursor: pointer; transition: background .12s; }
+#mtable tr[data-mid]:hover td { background: var(--panel2); }
+.logdot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-left: 6px; vertical-align: 2px; opacity: .8; }
+.mhead { display: flex; gap: 12px; align-items: start; }
+.mhead h3 { margin: 0 0 4px; font-size: 22px; }
+.gtabs { display: flex; gap: 6px; margin: 14px 0 10px; flex-wrap: wrap; }
+.gtabs button.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.tl { display: grid; grid-template-columns: 1fr 64px 1fr; gap: 0; margin-top: 10px; }
+.tl .side { padding: 6px 10px; border-bottom: 1px solid var(--line); font-size: 13.5px; line-height: 1.55; min-height: 30px; }
+.tl .side.me { text-align: right; }
+.tl .side.active { background: linear-gradient(90deg, transparent, rgba(110,160,255,.06)); }
+.tl .side.opp.active { background: linear-gradient(270deg, transparent, rgba(255,150,90,.07)); }
+.tl .tn { text-align: center; border-bottom: 1px solid var(--line); padding-top: 7px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tl .hd { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); padding: 0 10px 6px; border-bottom: 1px solid var(--line); }
+.tl .verb { color: var(--muted); font-size: 12px; }
+.tl .lost { color: var(--bad); }
+.tl .atk { color: var(--warn); }
+.lifechart { width: 100%; height: 150px; display: block; margin-top: 4px; }
+.cal { overflow-x: auto; padding-bottom: 2px; }
+.cmonths { display: grid; gap: 0; font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+.cmonths span { white-space: nowrap; }
+.cgrid { display: flex; gap: 3px; }
+.cweek { display: grid; grid-template-rows: repeat(7, 13px); gap: 3px; }
+.cday { width: 13px; height: 13px; border-radius: 3px; background: var(--panel2); box-shadow: inset 0 0 0 1px rgba(255,255,255,.03); display: block; }
+.cday.off { visibility: hidden; }
+.cardstrip { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
 .legal span { display: inline-block; padding: 1px 8px; margin: 2px; border-radius: 8px; font-size: 12px; }
 .legal .y { background: #1b3a26; color: var(--good); } .legal .n { background: #3a1b1b; color: var(--bad); }
 .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #1d3550; border: 1px solid #2d5a85;
@@ -227,8 +292,10 @@ svg text { fill: var(--muted); font-size: 11px; }
 .filters { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
 .filters input[type=search] { flex: 1; min-width: 180px; }
 .filters select { padding: 5px 8px; }
-.cbtn { min-width: 32px; padding: 4px 8px; font-weight: 700; opacity: .5; }
-.cbtn.on { opacity: 1; border-color: var(--accent); }
+.cbtn { min-width: 32px; padding: 4px 7px; font-weight: 700; opacity: .45; filter: saturate(.4); transition: opacity .15s, filter .15s, transform .1s; }
+.cbtn:hover { opacity: .8; }
+.cbtn .ms.ms-cost { font-size: 1.05em; margin: 0; }
+.cbtn.on { opacity: 1; filter: none; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
 .dl .row { display: flex; align-items: center; gap: 6px; padding: 2px 0; border-bottom: 1px dashed var(--line); }
 .dl .row .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dl .row button { padding: 0 7px; line-height: 20px; border-radius: 6px; }
@@ -237,6 +304,28 @@ textarea { width: 100%; background: var(--panel2); color: var(--text); border: 1
 input[type=text], input[type=password], input[type=search] { background: var(--panel2); color: var(--text); border: 1px solid var(--line2); border-radius: 9px; padding: 6px 10px; font: inherit; }
 input:focus, select:focus, textarea:focus { border-color: var(--accent); outline: none; }
 body.idle #advice.blank, body.idle #today { display: none; }
+/* quick search (Ctrl+K or /) */
+#qs { position: fixed; inset: 0; z-index: 60; display: none; background: #0008; backdrop-filter: blur(3px); }
+#qs.on { display: block; }
+#qs .qbox { width: min(680px, calc(100vw - 32px)); margin: 11vh auto 0; background: var(--panel); border: 1px solid var(--line2);
+  border-radius: 14px; box-shadow: 0 24px 70px #000a; overflow: hidden; animation: qsin .14s ease-out; }
+@keyframes qsin { from { transform: translateY(-6px) scale(.985); opacity: 0; } to { transform: none; opacity: 1; } }
+#qs input { width: 100%; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 16px 18px; font-size: 17px; background: transparent; }
+#qs input:focus { border-color: var(--line); }
+#qs .res { max-height: 56vh; overflow: auto; padding: 6px; }
+#qs .it { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 9px; cursor: pointer; }
+#qs .it.on { background: var(--panel2); box-shadow: 0 0 0 1px var(--line2) inset; }
+#qs .it .ic { width: 26px; text-align: center; color: var(--muted); flex: none; }
+#qs .it .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#qs .it .kd { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; flex: none; }
+#qs .it img { width: 26px; height: 36px; object-fit: cover; border-radius: 3px; flex: none; }
+#qs .foot { padding: 8px 14px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); display: flex; gap: 14px; }
+kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line2); border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; color: var(--text); background: var(--panel2); }
+#qsbtn { display: inline-flex; gap: 8px; align-items: center; color: var(--muted); }
+body.mini #qsbtn { display: none; }
+/* keep the header on one line on narrower windows: drop the shortcut hint and the daily-wins chip first */
+@media (max-width: 1480px) { #qsbtn kbd { display: none; } #acct .chip.daily { display: none; } }
+@media (max-width: 1340px) { header label.tog { font-size: 13px; } #provider { max-width: 172px; } #qsbtn .qt { display: none; } }
 </style>
 </head>
 <body>
@@ -255,20 +344,21 @@ body.idle #advice.blank, body.idle #today { display: none; }
     <option value="agy">Antigravity (Gemini)</option>
     <option value="none">No AI (dry run)</option>
   </select>
+  <button id="qsbtn" title="Search cards, decks, meta decks and pages (Ctrl+K or /)">⌕<span class="qt"> Search</span> <kbd>Ctrl K</kbd></button>
   <button id="screen" title="Screenshot Arena and read the draft pack">Read pack</button>
   <button id="popout" title="Show the mini panel on top of Arena (Super+Shift+M hides and shows it)">Pop out</button>
   <a id="fullpanel" href="/" target="_blank">full panel ↗</a>
   <button class="primary" id="ask" title="Ask about the current spot now">Ask now</button>
 </header>
 <nav id="nav">
-  <a href="#live" data-p="live">Live</a>
-  <a href="#history" data-p="history">History</a>
-  <a href="#decks" data-p="decks">Decks</a>
-  <a href="#builder" data-p="builder">Deck builder</a>
-  <a href="#meta" data-p="meta">Meta decks</a>
-  <a href="#economy" data-p="economy">Gold &amp; rewards</a>
-  <a href="#collection" data-p="collection">Collection</a>
-  <a href="#settings" data-p="settings">Settings</a>
+  <a href="#live" data-p="live"><svg class="ni" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h3l2-5 3 10 2-5h2"/></svg>Live</a>
+  <a href="#history" data-p="history"><svg class="ni" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg>History</a>
+  <a href="#decks" data-p="decks"><svg class="ni" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2.5" width="8" height="11" rx="1.5"/><path d="M13 4.5v8.5a1.5 1.5 0 0 1-1.5 1.5H6"/></svg>Decks</a>
+  <a href="#builder" data-p="builder"><svg class="ni" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13l1-3 6.5-6.5 2 2L6 12z"/><path d="M9.5 4.5l2 2"/></svg>Deck builder</a>
+  <a href="#meta" data-p="meta"><svg class="ni" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2l1.8 3.7 4 .6-2.9 2.8.7 4L8 11.2 4.4 13.1l.7-4L2.2 6.3l4-.6z"/></svg>Meta decks</a>
+  <a href="#economy" data-p="economy"><svg class="ni" viewBox="0 0 16 16" aria-hidden="true"><ellipse cx="8" cy="5" rx="5" ry="2.2"/><path d="M3 5v3c0 1.2 2.2 2.2 5 2.2s5-1 5-2.2V5M3 8v3c0 1.2 2.2 2.2 5 2.2s5-1 5-2.2V8"/></svg>Gold &amp; rewards</a>
+  <a href="#collection" data-p="collection"><svg class="ni" viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="9" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="2.5" y="9" width="4.5" height="4.5" rx="1"/><rect x="9" y="9" width="4.5" height="4.5" rx="1"/></svg>Collection</a>
+  <a href="#settings" data-p="settings"><svg class="ni" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2M3.6 3.6l1.4 1.4M11 11l1.4 1.4M3.6 12.4L5 11M11 5l1.4-1.4"/></svg>Settings</a>
 </nav>
 
 <div class="page" id="p-live">
@@ -292,6 +382,8 @@ body.idle #advice.blank, body.idle #today { display: none; }
 <div class="page wrap" id="p-collection"><div class="empty">Loading…</div></div>
 <div class="page wrap" id="p-settings"></div>
 <div class="modal" id="modal"></div>
+<div id="qs" role="dialog" aria-label="Quick search"><div class="qbox"><input id="qsin" type="text" placeholder="Search cards, your decks, meta decks, pages…" autocomplete="off" spellcheck="false">
+  <div class="res" id="qsres"></div><div class="foot"><span><kbd>↑</kbd> <kbd>↓</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> close</span></div></div></div>
 <img id="preview" alt="">
 <div class="toast" id="toast"></div>
 
@@ -299,7 +391,12 @@ body.idle #advice.blank, body.idle #today { display: none; }
 "use strict";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const colorSpan = (cols, empty = "") => [...String(cols || "")].map((c) => `<span class="c-${esc(c)}">${esc(c)}</span>`).join("") || empty;
+const COLOR_NAME = { W: "white", U: "blue", B: "black", R: "red", G: "green", C: "colorless" };
+const colorSpan = (cols, empty = "") => {
+  const cs = [...String(cols || "")].filter((c) => COLOR_NAME[c]);
+  return cs.length ? `<span class="pips" title="${esc(cs.map((c) => COLOR_NAME[c]).join(", "))}">${cs.map((c) =>
+    `<i class="ms ms-${c.toLowerCase()} ms-cost"></i>`).join("")}</span>` : empty;
+};
 const num = (n) => n == null ? "—" : Number(n).toLocaleString();
 const wr = (r) => r && r.n ? `${esc(r.w)}-${esc(r.l)} <span class="sub">(${esc(r.wr)}%)</span>` : '<span class="sub">—</span>';
 const when = (ts) => { if (!ts) return ""; const d = new Date(ts); return isNaN(d) ? esc(ts) : d.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }); };
@@ -327,8 +424,13 @@ let imgsOn = true;
 try { imgsOn = localStorage.getItem("imgs") !== "0"; } catch (e) {}
 const isrc = (grp, name) => grp ? `/img/${grp}` : `/img/n/${enc(name)}`;
 const RAR = { C: "Common", U: "Uncommon", R: "Rare", M: "Mythic", L: "Basic land", T: "Token" };
+// {2}{U/B}{W/P}{T} → Mana font symbols (hybrid "U/B" → ms-ub, Phyrexian "W/P" → ms-wp, {T} → tap).
+const MS_ALIAS = { t: "tap", q: "untap", "½": "half", "∞": "infinity" };
 function mana(cost) {
-  return String(cost || "").replace(/\{([^}]+)\}/g, (_, t) => `<i class="ms ms-${esc(t.replace(/\W/g, ""))}">${esc(t.length > 2 ? t[0] : t)}</i>`);
+  return String(cost || "").replace(/\{([^}]+)\}/g, (_, t) => {
+    const k = t.toLowerCase().replace(/\//g, "").replace(/[^a-z0-9½∞]/g, "");
+    return `<i class="ms ms-${esc(MS_ALIAS[k] || k)} ms-cost" title="{${esc(t)}}" aria-label="${esc(t)}"></i>`;
+  });
 }
 function cardImg(o, opt = {}) {
   const grp = o.grpId || o.id || "", name = o.name || "";
@@ -355,7 +457,7 @@ function toast(msg) { const t = $("toast"); t.textContent = msg; t.style.display
 const pv = $("preview");
 document.addEventListener("mouseover", (e) => {
   const el = e.target.closest && e.target.closest("[data-grp],[data-name]");
-  if (!el || el.closest(".modal") || (!el.dataset.grp && !el.dataset.name) || (el.classList.contains("cc") && el.offsetWidth >= 200)) return;
+  if (!el || (el.closest(".modal") && !el.closest(".box.wide")) || (!el.dataset.grp && !el.dataset.name) || (el.classList.contains("cc") && el.offsetWidth >= 200)) return;
   const src = isrc(el.dataset.grp, el.dataset.name);
   pv.onerror = () => { pv.style.display = "none"; };
   if (pv.getAttribute("src") !== src) pv.src = src;
@@ -383,7 +485,9 @@ document.addEventListener("click", (e) => {
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("modal").classList.remove("on"); });
 $("modal").addEventListener("click", (e) => { if (e.target.id === "modal") $("modal").classList.remove("on"); });
 
+let modalBack = null;  // the match view sets this, so a card opened from it can go back
 async function inspect(grp, name) {
+  const back = $("modal").classList.contains("on") && $("modal").querySelector(".box.wide") ? modalBack : null;
   const d = await getJSON(grp ? `/api/card?id=${enc(grp)}` : `/api/card?name=${enc(name)}`);
   if (!d || d.error) { toast("No details for that card"); return; }
   const recTile = (k, r, sub) => `<div class="tile priv"><div class="k">${esc(k)}</div><div class="v">${r && r.n ? esc(r.wr) + "%" : "—"}</div><div class="s">${r && r.n ? `${esc(r.w)}-${esc(r.l)} in ${esc(r.n)} games` : esc(sub)}</div></div>`;
@@ -396,7 +500,7 @@ async function inspect(grp, name) {
         <button data-add="main">+ Deck</button><button data-add="side">+ Sideboard</button>
         <a href="https://scryfall.com/search?q=${enc('!"' + d.name.split(" // ")[0] + '"')}" target="_blank" rel="noopener" style="color:var(--accent);align-self:center;margin-left:auto">Scryfall ↗</a></div>
       <div class="sub" style="margin-top:6px">${esc(d.set)}${d.num ? " #" + esc(d.num) : ""} · ${esc(RAR[d.rarity] || d.rarity)}${(d.sets || []).length > 1 ? ` · also in ${esc(d.sets.filter((s) => s !== d.set).slice(-8).join(", "))}` : ""}</div></div>
-    <div><div style="display:flex;gap:10px;align-items:start"><div style="flex:1"><h3>${esc(d.name)}</h3><div style="margin-top:4px">${mana(esc(d.cost))}</div></div><button id="mclose">✕</button></div>
+    <div><div style="display:flex;gap:10px;align-items:start"><div style="flex:1"><h3>${esc(d.name)}</h3><div style="margin-top:4px">${mana(esc(d.cost))}</div></div>${back ? '<button id="mback">← Back to match</button>' : ""}<button id="mclose" aria-label="Close">✕</button></div>
       <div class="sub" style="margin-top:6px">${esc(d.type)}${d.pt ? " · <b>" + esc(d.pt) + "</b>" : ""}</div>
       <div class="otext">${text(d.text)}</div>
       ${faces.map((f) => `<div style="margin-top:10px;padding-top:8px;border-top:1px solid var(--line)"><b>${esc(f.name)}</b> ${mana(esc(f.cost))}<div class="sub">${esc(f.type)}${f.pt ? " · " + esc(f.pt) : ""}</div><div class="otext">${text(f.text)}</div></div>`).join("")}
@@ -412,6 +516,7 @@ async function inspect(grp, name) {
     </div></div>`;
   $("modal").classList.add("on");
   $("mclose").onclick = () => $("modal").classList.remove("on");
+  if (back) $("mback").onclick = back;
   if ($("flip")) { let f = 0; $("flip").onclick = () => { f = 1 - f; const im = $("insp-img"); im.style.visibility = ""; im.onerror = () => { if (f) { f = 0; im.src = `/img/${d.id}`; $("flip").remove(); } }; im.src = `/img/${d.id}${f ? "_1" : ""}`; }; }
   for (const b of document.querySelectorAll("#modal [data-add]")) b.onclick = () => { bAdd(d.id, b.dataset.add, 1, d); toast(`Added ${d.name} to “${B.name}” ${b.dataset.add === "side" ? "sideboard" : ""}`); };
   for (const a of document.querySelectorAll("#modal [data-deck]")) a.onclick = () => { selDeck = a.dataset.deck; $("modal").classList.remove("on"); };
@@ -488,10 +593,12 @@ function renderAccount() {
   if (!a) { $("acct").innerHTML = ""; return; }
   const wc = a.wc || [];
   const tok = Object.entries(a.tokens || {}).map(([k, v]) => `${esc(v)} ${esc(k.replace("Token", " token"))}`).join(" · ");
-  $("acct").innerHTML = `<span class="gold"><b class="gold">${num(a.gold)}</b> gold</span><span class="gems"><b class="gems">${num(a.gems)}</b> gems</span>` +
-    `<span title="wildcards common / uncommon / rare / mythic">WC <b>${esc(wc[0] ?? "—")}</b>/<b>${esc(wc[1] ?? "—")}</b>/<b>${esc(wc[2] ?? "—")}</b>/<b>${esc(wc[3] ?? "—")}</b></span>` +
-    (a.daily_left != null ? `<span title="daily win rewards left">${esc(a.daily_left)} daily wins left</span>` : "") +
-    (tok ? `<span class="missing">${tok}</span>` : "");
+  const wcs = ["c", "u", "r", "m"].map((r, i) => `<span class="hwc hwc-${r}" title="${["common", "uncommon", "rare", "mythic"][i]} wildcards">${esc(wc[i] ?? "—")}</span>`).join("");
+  $("acct").innerHTML = `<span class="chip" title="gold"><i class="coin"></i><b class="gold">${num(a.gold)}</b></span>` +
+    `<span class="chip" title="gems"><i class="gem"></i><b class="gems">${num(a.gems)}</b></span>` +
+    `<span class="chip wcs" title="wildcards: common / uncommon / rare / mythic">${wcs}</span>` +
+    (a.daily_left != null ? `<span class="chip daily ${a.daily_left ? "" : "dim"}" title="daily win rewards left">${esc(a.daily_left)} daily wins</span>` : "") +
+    (tok ? `<span class="chip missing">${tok}</span>` : "");
   const t = [];
   if (a.daily_left != null) t.push(`<div>${esc(a.daily_left)} daily win rewards left (${esc(a.daily_gold || 0)} gold)</div>`);
   if (a.weekly_left != null) t.push(`<div>${esc(a.weekly_left)} weekly win rewards left</div>`);
@@ -607,9 +714,14 @@ function permImg(o, w) {
   return cardImg(o, { w, cls: o.tapped ? "tapped" : "", badge: ptOf(o), cap: tags(o, false) });
 }
 function landLine(side) {
-  const ls = Object.entries(side.lands || {}).map(([k, v]) => `${cn(k.replace(/ \(tapped\)$/, ""))}${/\(tapped\)$/.test(k) ? ' <span class="sub">(tapped)</span>' : ""}${v > 1 ? " ×" + esc(v) : ""}`).join(", ");
-  return ls ? `<div class="sub">Lands: ${ls}</div>` : "";
+  const ls = Object.entries(side.lands || {}).sort(([a], [b]) => /\(tapped\)$/.test(a) - /\(tapped\)$/.test(b)).map(([k, v]) => {
+    const tapped = /\(tapped\)$/.test(k), nm = k.replace(/ \(tapped\)$/, "");
+    return `<span class="landchip ${tapped ? "tapped" : ""}" title="${esc(nm)}${tapped ? " (tapped)" : " (untapped)"}">${cn(nm)}${v > 1 ? ` <b>×${esc(v)}</b>` : ""}</span>`;
+  }).join("");
+  return ls ? `<div class="lands"><span class="sub">Lands</span>${ls}</div>` : "";
 }
+const lifeBar = (n) => { const v = Number(n) || 0, pct = Math.max(0, Math.min(100, v / 20 * 100));
+  return `<div class="lifebar"><div style="width:${pct}%;background:${v > 10 ? "var(--good)" : v > 5 ? "var(--warn)" : "var(--bad)"}"></div></div>`; };
 
 function renderGame(s) {
   const a = s.analysis || {};
@@ -618,9 +730,9 @@ function renderGame(s) {
   const castable = new Set(((p || {}).options || []).filter((o) => o.grpId && o.affordable !== false && /Cast|Play/.test(o.action || "")).map((o) => o.grpId));
   let h = `<section><h2>Game · turn ${esc(s.turn)} · ${s.active === "me" ? "your turn" : "opponent's turn"} · ${esc(s.phase)} ${esc(s.step)}</h2>
     <div class="lifes">
-      <div class="life"><div class="sub">You${me.name && !ANON ? " · " + esc(me.name) : ""}</div><div class="n">${esc(me.life)}</div>
+      <div class="life me"><div class="sub">You${me.name && !ANON ? " · " + esc(me.name) : ""}</div><div class="n">${esc(me.life)}</div>${lifeBar(me.life)}
         <div class="sub">hand ${esc(me.hand)} · library ${esc(me.library)} · ${esc(me.open_mana)}/${esc(me.lands_total)} lands open ${colorSpan(me.open_colors)}</div></div>
-      <div class="life"><div class="sub">Opponent${opp.name && !ANON ? " · " + esc(opp.name) : ""}</div><div class="n">${esc(opp.life)}</div>
+      <div class="life opp"><div class="sub">Opponent${opp.name && !ANON ? " · " + esc(opp.name) : ""}</div><div class="n">${esc(opp.life)}</div>${lifeBar(opp.life)}
         <div class="sub">hand ${esc(opp.hand)} · library ${esc(opp.library)} · ${esc(opp.open_mana)}/${esc(opp.lands_total)} lands open ${colorSpan(opp.open_colors)}</div></div>
     </div>`;
   if (s.result) h += `<div class="do" style="margin-top:10px">${esc(s.result.join(" · "))}</div>`;
@@ -688,8 +800,14 @@ function renderGame(s) {
   if (s.opp_seen && s.opp_seen.length) h += `<div style="margin-top:6px" class="sub">Opponent has shown: ${cnList(s.opp_seen)}</div>`;
   h += `</section>`;
   h += quick + libraryBox(s.library);
+  const lg = s.log;
+  if (lg && (lg.timeline || []).length && !MINI)
+    h += `<section><details class="glog" ${glogOpen ? "open" : ""}><summary><h2 style="display:inline">Game log</h2> <span class="sub">this game turn by turn, both sides, with life totals</span></summary>
+      <div style="margin-top:10px">${lifeChart({ life: lg.life, turns: lg.turns })}${timeline(lg)}</div></details></section>`;
   return h;
 }
+let glogOpen = /[?&]glog\b/.test(location.search);  // keep the Game log open across live re-renders (?glog opens it)
+document.addEventListener("toggle", (e) => { if (e.target.classList && e.target.classList.contains("glog")) glogOpen = e.target.open; }, true);
 // The meta archetype the opponent's shown cards point to.
 function archetypeBox(r) {
   const rec = r.record && r.record.n ? ` · you're <span class="priv">${esc(r.record.w)}-${esc(r.record.l)}</span> vs it` : "";
@@ -741,7 +859,7 @@ function tokenPlan(list) {
 }
 function miniGame(s) {
   const a = s.analysis || {}, me = s.me, opp = s.opp, p = s.pending;
-  const side = (who, x) => `<div class="mrow">${who} <b>${esc(x.life)}</b> <span class="sub">· hand ${esc(x.hand)} · ${esc(x.open_mana)}/${esc(x.lands_total)} lands open ${colorSpan(x.open_colors)}</span></div>`;
+  const side = (who, x) => `<div class="mrow">${who} <b>${esc(x.life)}</b> <span class="sub">· hand ${esc(x.hand)} · ${esc(x.open_mana)}/${esc(x.lands_total)} lands open ${colorSpan(x.open_colors)}</span>${lifeBar(x.life)}</div>`;
   let h = `<section><div class="mrow"><b>Turn ${esc(s.turn)}</b> <span class="sub">· ${s.active === "me" ? "your turn" : "their turn"} · ${esc(s.phase || "")}${p ? " · now: " + esc(p.label) : ""}</span></div>
     ${side("You", me)}${side("Opponent", opp)}`;
   if (s.over) h += `<div class="mrow"><b>Game over</b> <span class="sub">${esc((s.result || []).join(" · "))}</span></div>`;
@@ -868,6 +986,7 @@ function homeView(d) {
     <section><h2>Your form</h2>
       <div class="big priv">${f.last10 ? `${esc(f.last10.w)}-${esc(f.last10.l)}` : "—"}<span class="sub"> last 10</span></div>
       <div class="sub priv">${f.total ? `${esc(f.total.wr)}% over ${esc(f.total.n)} matches` : ""}${f.streak && f.streak.n >= 2 ? ` · ${esc(f.streak.n)}-match ${f.streak.won ? "win" : "losing"} streak` : ""}</div>
+      ${f.today ? `<div style="margin-top:8px" class="priv"><b>Today</b> ${esc(f.today.w)}-${esc(f.today.l)} <span class="sub">· ${f.today.minutes >= 60 ? `${Math.floor(f.today.minutes / 60)}h ${String(f.today.minutes % 60).padStart(2, "0")}m` : `${esc(f.today.minutes)} min`} in games</span></div>` : ""}
       ${d.best_deck ? `<div style="margin-top:8px" class="priv">${esc(d.best_deck.text)}</div>` : ""}
       ${d.advice && d.advice.checked ? `<div class="sub priv" style="margin-top:6px">You follow ${Math.round(100 * d.advice.followed / d.advice.checked)}% of the advice${d.concessions && d.concessions.open ? ` · ${esc(d.concessions.open)} concession(s) weren't clearly lost` : ""}</div>` : ""}
       <div class="sub" style="margin-top:8px"><a href="#history">History →</a></div>
@@ -1076,6 +1195,42 @@ function groupTable(rows, title, limit = 10) {
   return `<table><tr><th>${esc(title)}</th><th class="num">Record</th><th>Win rate</th></tr>` + rows.slice(0, limit).map((r) =>
     `<tr><td>${esc(r.key)}</td><td class="num">${esc(r.w)}-${esc(r.l)}</td><td><div class="bar" title="${esc(r.wr)}%"><div style="width:${r.wr || 0}%;background:${r.wr >= 50 ? "var(--good)" : "var(--bad)"}"></div></div><span class="sub">${esc(r.wr)}%</span></td></tr>`).join("") + `</table>`;
 }
+// GitHub-style activity calendar: one square per day for 26 weeks, brighter for more matches, green/red by result.
+function activityCal(cal) {
+  if (!cal || !cal.length) return "";
+  const by = Object.fromEntries(cal.map((c) => [c.day, c]));
+  const today = new Date(); today.setHours(12, 0, 0, 0);
+  const start = new Date(today); start.setDate(start.getDate() - 7 * 26 + 1);
+  start.setDate(start.getDate() - ((start.getDay() + 6) % 7));  // back to Monday
+  const max = Math.max(1, ...cal.map((c) => c.w + c.l));
+  const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  let cols = "", months = "", lastM = -1, wk = 0, tot = [0, 0], active = 0;
+  for (const d = new Date(start); d <= today; wk++) {
+    let col = "";
+    if (d.getMonth() !== lastM) { months += `<span style="grid-column:${wk + 1}">${d.toLocaleString([], { month: "short" })}</span>`; lastM = d.getMonth(); }
+    for (let i = 0; i < 7; i++, d.setDate(d.getDate() + 1)) {
+      if (d > today) { col += `<i class="cday off"></i>`; continue; }
+      const c = by[iso(d)], n = c ? c.w + c.l : 0;
+      if (c) { tot[0] += c.w; tot[1] += c.l; active++; }
+      const wr = n ? c.w / n : 0, a = n ? 0.28 + 0.72 * Math.min(1, n / Math.max(4, max * 0.6)) : 0;
+      const bg = n ? `rgba(${wr >= 0.5 ? "111,208,140" : "255,122,122"},${a.toFixed(2)})` : "";
+      col += `<i class="cday" ${bg ? `style="background:${bg}"` : ""} title="${d.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })}: ${n ? `${c.w}-${c.l}` : "no matches"}"></i>`;
+    }
+    cols += `<div class="cweek">${col}</div>`;
+  }
+  return `<div class="cal"><div class="cmonths" style="grid-template-columns:repeat(${wk},16px)">${months}</div><div class="cgrid">${cols}</div></div>
+    <div class="sub priv" style="margin-top:6px">${active} active days · ${tot[0]}-${tot[1]} in the last 26 weeks · green: won more than half that day, red: fewer; brighter: more matches</div>`;
+}
+// Record against each meta archetype (named from the cards they showed).
+function matchupTable(mu, limit = 12) {
+  if (!mu || !(mu.rows || []).length) return `<div class="sub">No opponents matched a meta deck yet${mu && mu.total ? ` (${esc(mu.total)} Constructed matches checked)` : ""}.</div>`;
+  const rows = mu.rows.slice(0, limit);
+  const tbl = (rs) => `<table><tr><th>Their deck</th><th class="num">Record</th><th>Win rate</th></tr>` + rs.map((r) =>
+    `<tr><td>${esc(r.key)} ${colorSpan(r.colors)}</td><td class="num">${esc(r.w)}-${esc(r.l)}</td><td><div class="bar" title="${esc(r.wr)}%"><div style="width:${r.wr || 0}%;background:${r.wr >= 50 ? "var(--good)" : "var(--bad)"}"></div></div><span class="sub">${esc(r.wr)}%</span></td></tr>`).join("") + `</table>`;
+  const half = Math.ceil(rows.length / 2);
+  return (rows.length > 8 ? `<div class="grid2" style="gap:18px">${tbl(rows.slice(0, half))}${tbl(rows.slice(half))}</div>` : tbl(rows)) +
+    `<div class="sub" style="margin-top:6px">${esc(mu.named)} of ${esc(mu.total)} Constructed matches named from the cards the opponent showed${mu.rows.length > limit ? ` · top ${limit} shown` : ""}.</div>`;
+}
 function renderHistoryPage() {
   const d = cache.history || {}, s = d.summary || {};
   if (!s.total) { $("p-history").innerHTML = '<div class="empty">No matches recorded yet.</div>'; return; }
@@ -1087,11 +1242,13 @@ function renderHistoryPage() {
     <div class="tile priv"><div class="k">On the draw</div><div class="v">${esc(s.on_draw.wr ?? "—")}%</div><div class="s">${esc(s.on_draw.n)} games</div></div>
     <div class="tile priv"><div class="k">Kept 7</div><div class="v">${esc(s.kept7.wr ?? "—")}%</div><div class="s">${esc(s.kept7.n)} games</div></div>
     <div class="tile priv"><div class="k">After a mulligan</div><div class="v">${esc(s.mulled.wr ?? "—")}%</div><div class="s">${esc(s.mulled.n)} games</div></div>
-  </div><div class="priv" style="margin-top:12px">${dayChart(s.days)}</div></section>` + rankChart(d.ranks);
+  </div><div class="priv" style="margin-top:12px">${dayChart(s.days)}</div>
+  ${(s.calendar || []).length ? `<h2 style="margin-top:18px">Activity</h2>${activityCal(s.calendar)}` : ""}</section>` + rankChart(d.ranks);
   h += playbookBox(d.learning) + adviceTracking(d.advice_tracking) + concessionBox(d.concessions);
   if ((d.insights || []).length) h += `<section><h2>Insights</h2>${d.insights.map((i) => `<div class="ins priv ${esc(i.level)}"><b>${esc(i.title)}</b>${esc(i.text)}</div>`).join("")}</section>`;
   h += `<div class="grid2"><section><h2>By deck</h2>${groupTable(s.by_deck, "Deck")}</section>
     <section><h2>By opponent colors</h2>${groupTable(s.by_opp_colors, "Opponent")}</section></div>
+    <section class="pv"><h2>Matchups <span class="sub">your record against each meta deck</span></h2>${matchupTable(d.matchups, 16)}</section>
     <div class="grid2"><section><h2>By event</h2>${groupTable(s.by_event, "Event")}</section>
     <section><h2>Game length</h2><table><tr><th></th><th class="num">Record</th></tr>
       <tr><td>Short games (≤10 turns)</td><td class="num">${wr(s.short_games)}</td></tr>
@@ -1104,7 +1261,7 @@ function renderHistoryPage() {
     d.drafts.map((x) => `<tr><td class="sub">${when(x.when)}</td><td>${esc(x.event)}</td><td class="num">${esc(x.wins)}-${esc(x.losses)}</td>
       <td>${colorSpan(x.colors)} <details style="display:inline"><summary>${esc(x.deck.length)} spells</summary><div class="sub">${esc(x.deck.join(", "))}</div></details></td>
       <td class="sub">${esc(x.rares.join(", "))}</td><td class="num">${x.prize_gems ? esc(x.prize_gems) + " gems" : "—"}</td></tr>`).join("") + `</table></section>`;
-  h += `<section><h2>Matches</h2><input type="search" id="mfilter" placeholder="Filter by deck, opponent card, colors, event…" style="width:100%;margin-bottom:8px">
+  h += `<section><h2>Matches <span class="sub">click one for its turn-by-turn timeline · <a href="/api/export/matches.csv" download>export CSV</a></span></h2><input type="search" id="mfilter" placeholder="Filter by deck, opponent card, colors, event…" style="width:100%;margin-bottom:8px">
     <div class="scroll"><table id="mtable"><tr><th>When</th><th>Event</th><th>Deck</th><th>Opponent</th><th>Result</th><th>Games</th></tr>${matchRows(d.matches || [], "")}</table></div>
     ${d.note ? `<div class="sub" style="margin-top:6px">${esc(d.note)}</div>` : ""}</section>`;
   $("p-history").innerHTML = h;
@@ -1112,6 +1269,138 @@ function renderHistoryPage() {
   bindPlaybook();
   renderReplay();
   $("mfilter").oninput = (e) => { $("mtable").innerHTML = `<tr><th>When</th><th>Event</th><th>Deck</th><th>Opponent</th><th>Result</th><th>Games</th></tr>` + matchRows(d.matches || [], e.target.value.toLowerCase()); };
+  $("mtable").onclick = (e) => { const tr = e.target.closest("tr[data-mid]"); if (tr && !e.target.closest(".cn")) openMatch(tr.dataset.mid); };
+}
+
+// ── deck picture ─────────────────────────────────────────────────────────
+// The decklist as a PNG: card pictures grouped like the Decks page, with counts. Drawn in the browser from the
+// locally cached images; nothing is uploaded.
+async function deckImage(d, show) {
+  if (!d || !(d.cards || []).length) return;
+  const btn = $("dimage"); if (btn) { btn.disabled = true; btn.textContent = "Drawing…"; }
+  try {
+    const kind = (t) => /Land/.test(t) && !/Creature/.test(t) ? 3 : /Creature/.test(t) ? 0 : /Planeswalker/.test(t) ? 1 : 2;
+    const cards = [...d.cards].sort((a, b) => kind(a.type) - kind(b.type) || (a.cmc ?? 0) - (b.cmc ?? 0) || a.name.localeCompare(b.name));
+    const cols = Math.min(10, Math.max(6, Math.ceil(Math.sqrt(cards.length * 1.6)))), cw = 180, ch = Math.round(cw * 680 / 488), gap = 12, pad = 30, head = 96;
+    const rows = Math.ceil(cards.length / cols);
+    const cv = document.createElement("canvas");
+    cv.width = pad * 2 + cols * cw + (cols - 1) * gap; cv.height = head + pad + rows * ch + (rows - 1) * gap + 46;
+    const g = cv.getContext("2d");
+    const bg = g.createLinearGradient(0, 0, cv.width, cv.height); bg.addColorStop(0, "#10151f"); bg.addColorStop(1, "#0b0d12");
+    g.fillStyle = bg; g.fillRect(0, 0, cv.width, cv.height);
+    const font = getComputedStyle(document.body).fontFamily;
+    g.fillStyle = "#e9ecf2"; g.font = `700 36px ${font}`; g.fillText(d.name, pad, 56);
+    const n = cards.reduce((t, c) => t + c.n, 0);
+    g.fillStyle = "#9ba4b5"; g.font = `400 18px ${font}`;
+    g.fillText(`${d.format || ""} · ${n} cards${d.colors ? " · " + [...d.colors].map((c) => COLOR_NAME[c]).join(", ") : ""}`, pad, 84);
+    const imgs = await Promise.all(cards.map((c) => new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = `/img/${c.id}`; })));
+    cards.forEach((c, i) => {
+      const x = pad + (i % cols) * (cw + gap), y = head + Math.floor(i / cols) * (ch + gap), r = 9;
+      g.save(); g.beginPath(); g.roundRect(x, y, cw, ch, r); g.clip();
+      if (imgs[i]) g.drawImage(imgs[i], x, y, cw, ch); else { g.fillStyle = "#1b2029"; g.fillRect(x, y, cw, ch); g.fillStyle = "#e9ecf2"; g.font = `600 15px ${font}`; g.fillText(c.name.slice(0, 22), x + 10, y + 26); }
+      g.restore();
+      if (c.n > 1) {
+        const t = `${c.n}×`; g.font = `700 20px ${font}`; const w = g.measureText(t).width + 16;
+        g.fillStyle = "rgba(8,10,14,.86)"; g.beginPath(); g.roundRect(x + cw - w - 8, y + 8, w, 30, 8); g.fill();
+        g.fillStyle = "#fff"; g.fillText(t, x + cw - w, y + 30);
+      }
+    });
+    g.fillStyle = "#687184"; g.font = `400 14px ${font}`; g.fillText("MTGAI", pad, cv.height - 18);
+    if (show) { cv.style.cssText = "position:fixed;inset:0;z-index:99;width:100vw;height:auto;background:#000"; document.body.append(cv); return; }
+    const blob = await new Promise((res) => cv.toBlob(res, "image/png"));
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+    a.download = `${d.name.replace(/[^\w .-]+/g, "").trim() || "deck"}.png`; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    toast("Deck picture saved");
+  } catch (e) { toast("Couldn't draw the deck picture"); }
+  finally { if (btn) { btn.disabled = false; btn.textContent = "Save as image"; } }
+}
+
+// ── match detail ─────────────────────────────────────────────────────────
+async function openMatch(id, gameNo) {
+  const d = await getJSON("/api/match?id=" + enc(id));
+  if (!d || d.error) { toast("Couldn't open that match"); return; }
+  const games = d.games || [];
+  let sel = gameNo || (games.find((g) => g.has_log) || games[0] || {}).no;
+  const res = d.won == null ? "Unfinished" : d.won ? "Won" : "Lost";
+  const vs = d.archetype ? `${esc(d.archetype.name)} ${colorSpan(d.opp_colors)}` : d.opp_colors ? `a ${colorSpan(d.opp_colors)} deck` : "an unknown deck";
+  const draw = () => {
+    const g = games.find((x) => x.no === sel) || games[0] || {};
+    $("modal").innerHTML = `<div class="box wide">
+      <div class="mhead"><div style="flex:1">
+        <h3><span class="${d.won ? "won" : d.won === false ? "lost" : "sub"}">${res}</span> vs ${vs}</h3>
+        <div class="sub">${esc(d.event_title)} · ${when(d.start)} · ${esc(d.deck || "?")} ${colorSpan(d.my_colors)}${d.reason === "Concede" ? ` · ${d.won ? "they conceded" : "you conceded"}` : ""}</div></div>
+        <button id="mclose" aria-label="Close">✕</button></div>
+      <div class="tiles" style="margin-top:12px">
+        <div class="tile"><div class="k">Games</div><div class="v">${esc(d.games_won ?? 0)}-${esc(d.games_lost ?? 0)}</div><div class="s">${games.length} played</div></div>
+        <div class="tile"><div class="k">Game ${esc(g.no ?? "")}</div><div class="v ${g.won ? "won" : g.won === false ? "lost" : ""}">${g.won == null ? "—" : g.won ? "Won" : "Lost"}</div><div class="s">${g.on_play == null ? "" : g.on_play ? "on the play" : "on the draw"}${g.mulligans ? ` · mulligan to ${7 - g.mulligans}` : ""}</div></div>
+        <div class="tile"><div class="k">Length</div><div class="v">${esc(g.turns ?? "—")}</div><div class="s">turns (both players)</div></div>
+        ${lifeTile(g)}
+        ${d.archetype ? `<div class="tile"><div class="k">Their deck</div><div class="v" style="font-size:17px">${esc(d.archetype.name)}</div><div class="s">${esc(d.archetype.matched.length)} of ${esc(d.archetype.shown)} cards they showed match its list</div></div>` : ""}
+      </div>
+      ${games.length > 1 ? `<div class="gtabs">${games.map((x) => `<button data-g="${x.no}" class="${x.no === sel ? "on" : ""}">Game ${x.no} ${x.won == null ? "" : x.won ? "✓" : "✗"}</button>`).join("")}</div>` : ""}
+      ${g.has_log ? `<h2 style="margin-top:16px">Life</h2>${lifeChart(g)}<h2 style="margin-top:14px">Turn by turn</h2>${timeline(g)}`
+        : `<div class="empty" style="margin-top:14px">No turn-by-turn timeline for this game. MTGAI records one for every game from Nov 30, 2026 on, and for older games still in Arena's log.</div>`}
+      <h2 style="margin-top:16px">Cards they showed <span class="sub">${esc((d.opp_cards || []).length)}</span></h2>
+      <div class="cardstrip">${(d.opp_cards || []).map((n) => imgsOn ? cardImg({ name: n }, { w: 92 }) : `<span class="tag">${cn(n)}</span>`).join("") || '<span class="sub">none recorded</span>'}</div>
+    </div>`;
+    $("modal").classList.add("on");
+    $("mclose").onclick = () => $("modal").classList.remove("on");
+    for (const b of document.querySelectorAll("#modal [data-g]")) b.onclick = () => { sel = Number(b.dataset.g); draw(); };
+  };
+  modalBack = draw;
+  draw();
+}
+function lifeTile(g) {
+  const L = g.life || {}, last = (k) => (L[k] || []).length ? L[k][L[k].length - 1][1] : null;
+  const me = last("me"), opp = last("opp");
+  return me == null && opp == null ? "" : `<div class="tile"><div class="k">Final life</div><div class="v">${me ?? "?"} <span class="sub">–</span> ${opp ?? "?"}</div><div class="s">you – them</div></div>`;
+}
+// Two step lines (you, them) over the game's turns.
+function lifeChart(g) {
+  const L = g.life || {}, T = Math.max(2, g.turns || 0, ...["me", "opp"].flatMap((k) => (L[k] || []).map((p) => p[0])));
+  const all = ["me", "opp"].flatMap((k) => (L[k] || []).map((p) => p[1]));
+  if (!all.length) return '<div class="sub">No life changes recorded.</div>';
+  const W = 1000, H = 150, P = 26, PR = 70, hi = Math.max(20, ...all), lo = Math.min(0, ...all);
+  const x = (t) => P + (W - P - PR) * (Math.max(0, t) / T), y = (v) => 10 + (H - 34) * (1 - (v - lo) / (hi - lo || 1));
+  const path = (pts) => { if (!pts.length) return ""; let d = `M${x(0)},${y(pts[0][0] === 0 ? pts[0][1] : 20)}`, v = pts[0][0] === 0 ? pts[0][1] : 20;
+    for (const [t, l] of pts) { d += ` H${x(t)} V${y(l)}`; v = l; } return d + ` H${x(T)}`; };
+  const end = (pts) => pts.length ? pts[pts.length - 1][1] : 20;
+  let grid = "";
+  for (const v of [0, 10, 20, hi > 25 ? Math.round(hi / 10) * 10 : null].filter((v) => v != null && v >= lo && v <= hi))
+    grid += `<line x1="${P}" x2="${W - PR}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" stroke-width="1"/><text x="${P - 6}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${v}</text>`;
+  let ticks = "";
+  for (let t = 1; t <= T; t++) if (T <= 24 || t % 2 === 1) ticks += `<text x="${x(t) - (W - P - PR) / T / 2}" y="${H - 6}" text-anchor="middle" font-size="10.5" fill="var(--muted)">${t}</text>`;
+  return `<svg class="lifechart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Life totals by turn">${grid}${ticks}
+    <path d="${path(L.opp || [])}" fill="none" stroke="#f0875a" stroke-width="2.5" vector-effect="non-scaling-stroke"/>
+    <path d="${path(L.me || [])}" fill="none" stroke="var(--accent)" stroke-width="2.5" vector-effect="non-scaling-stroke"/>
+    <text x="${W - PR + 6}" y="${y(end(L.me || [])) + 4}" font-size="11" fill="var(--accent)">you ${end(L.me || [])}</text>
+    <text x="${W - PR + 6}" y="${y(end(L.opp || [])) + (Math.abs(end(L.me || []) - end(L.opp || [])) < 3 ? 16 : 4)}" font-size="11" fill="#f0875a">them ${end(L.opp || [])}</text></svg>`;
+}
+// Both sides side by side, one row per turn; each side's events grouped by what happened.
+const TL_ORDER = ["land", "cast", "attack", "put onto the battlefield", "returned to hand", "returned", "conjured", "milled", "discarded",
+  "countered", "destroyed", "died", "sacrificed", "exiled", "put into graveyard", "put into library", "moved"];
+const TL_LABEL = { land: "Land", cast: "Cast", attack: "Attacked with", "put onto the battlefield": "Put in play", "returned to hand": "To hand",
+  returned: "Returned", conjured: "Conjured", milled: "Milled", discarded: "Discarded", countered: "Countered", destroyed: "Destroyed",
+  died: "Died", sacrificed: "Sacrificed", exiled: "Exiled", "put into graveyard": "To graveyard", "put into library": "To library", moved: "Moved" };
+const TL_LOSS = new Set(["countered", "destroyed", "died", "sacrificed", "exiled"]);
+function timeline(g) {
+  const side = (evs) => {
+    const by = {};
+    for (const e of evs) (by[e.kind] = by[e.kind] || []).push(e);
+    return TL_ORDER.filter((k) => by[k]).map((k) => {
+      const names = {};
+      for (const e of by[k]) { names[e.name] = names[e.name] || { n: 0, grp: e.grp }; names[e.name].n++; }
+      const list = Object.entries(names).map(([n, v]) => cn(n, v.grp) + (v.n > 1 ? ` <span class="sub">×${v.n}</span>` : "")).join(", ");
+      return `<div><span class="verb ${TL_LOSS.has(k) ? "lost" : k === "attack" ? "atk" : ""}">${esc(TL_LABEL[k] || k)}</span> ${list}</div>`;
+    }).join("");
+  };
+  const rows = (g.timeline || []).map((t) => {
+    const me = t.events.filter((e) => e.who === "me"), opp = t.events.filter((e) => e.who === "opp");
+    const mine = me.some((e) => e.kind === "land" || e.kind === "attack") || (!opp.some((e) => e.kind === "land" || e.kind === "attack") && me.length > opp.length);
+    return `<div class="side me ${mine ? "active" : ""}">${side(me)}</div><div class="tn">${t.turn}</div><div class="side opp ${mine ? "" : "active"}">${side(opp)}</div>`;
+  }).join("");
+  return `<div class="tl"><div class="hd" style="text-align:right">You</div><div class="hd" style="text-align:center">Turn</div><div class="hd">Opponent</div>${rows}</div>`;
 }
 // ── draft replay ─────────────────────────────────────────────────────────
 async function openReplay(key) {
@@ -1165,7 +1454,7 @@ function matchRows(ms, f) {
   return ms.filter((m) => !f || [m.deck, m.event_title, m.opp_colors, ...(m.opp_cards || [])].join(" ").toLowerCase().includes(f)).slice(0, 300).map((m) => {
     const res = m.won == null ? '<span class="sub">unfinished</span>' : m.won ? '<b class="won">Won</b>' : '<b class="lost">Lost</b>';
     const games = (m.games || []).map((g) => `<span class="tag">${g.on_play == null ? "?" : g.on_play ? "play" : "draw"}${g.mulligans ? ", mull " + esc(g.mulligans) : ""}, T${esc(g.turns)}${g.won == null ? "" : g.won ? " ✓" : " ✗"}</span>`).join("");
-    return `<tr><td class="sub">${when(m.start)}</td><td>${esc(m.event_title)}</td><td>${esc(m.deck || "?")} ${colorSpan(m.my_colors)}</td>
+    return `<tr data-mid="${esc(m.id)}" title="Open this match${m.logged ? " (turn-by-turn timeline)" : ""}"><td class="sub">${when(m.start)}${m.logged ? '<span class="logdot"></span>' : ""}</td><td>${esc(m.event_title)}</td><td>${esc(m.deck || "?")} ${colorSpan(m.my_colors)}</td>
       <td title="${esc((m.opp_cards || []).join(", "))}">${colorSpan(m.opp_colors, '<span class="sub">?</span>')} <span class="sub">${esc((m.opp_cards || []).slice(0, 4).join(", "))}${(m.opp_cards || []).length > 4 ? "…" : ""}</span></td>
       <td>${res}${m.reason === "Concede" ? ' <span class="sub">(concede)</span>' : ""}</td><td>${games}</td></tr>`;
   }).join("");
@@ -1197,19 +1486,19 @@ function renderDecksPage() {
     <input type="search" id="dfilter" placeholder="Filter decks…" value="${esc(window._deckFilter || "")}" style="width:100%;margin-bottom:6px">
     <label class="tog sub"><input type="checkbox" id="dprecon" ${showPrecon ? "checked" : ""}> show unplayed precons</label>
     <div class="scroll" style="max-height:640px"><table>${rows.map((x) => `<tr class="deckrow ${x.id === selDeck ? "sel" : ""}" data-id="${esc(x.id)}">
-      <td>${esc(x.name)}<div class="t sub">${esc(x.format || "")} ${colorSpan(x.colors)}</div></td><td class="num">${x.n ? `${esc(x.w)}-${esc(x.l)}` : '<span class="sub">—</span>'}</td></tr>`).join("")}</table></div></section>
+      <td class="dthumb">${x.tile && imgsOn ? `<i style="background-image:url('/img/${esc(x.tile)}')"></i>` : "<i></i>"}</td><td>${esc(x.name)}<div class="t sub">${esc(x.format || "")} ${colorSpan(x.colors)}</div></td><td class="num">${x.n ? `${esc(x.w)}-${esc(x.l)}` : '<span class="sub">—</span>'}</td></tr>`).join("")}</table></div></section>
     <section><h2>Deck ideas from your collection</h2><div class="sub">Ask the AI for the best deck you can build mostly from cards you own.</div>
       <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">${["Standard", "Historic", "Alchemy", "Explorer", "Timeless"].map((f) => `<button data-ideas="${f}">${f}</button>`).join("")}</div>
       <div id="ideas"></div></section></div><div>`;
   if (d && !d.error) {
     const c = d.curve || {};
-    h += `<section><h2>${esc(d.name)} · ${esc(d.format || "")} ${colorSpan(d.colors)}</h2>
+    h += `<section class="${d.tile && imgsOn ? "dbanner" : ""}" ${d.tile && imgsOn ? `style="--art:url('/img/${esc(d.tile)}')"` : ""}><h2>${esc(d.name)} · ${esc(d.format || "")} ${colorSpan(d.colors)}</h2>
       <div class="tiles"><div class="tile priv"><div class="k">Record</div><div class="v">${d.record.n ? `${esc(d.record.w)}-${esc(d.record.l)}` : "—"}</div><div class="s">${d.record.n ? esc(d.record.wr) + "%" : "not played yet"}</div></div>
       <div class="tile priv"><div class="k">On the play</div><div class="v">${esc(d.on_play.wr ?? "—")}${d.on_play.n ? "%" : ""}</div><div class="s">${esc(d.on_play.n)} games</div></div>
       <div class="tile priv"><div class="k">On the draw</div><div class="v">${esc(d.on_draw.wr ?? "—")}${d.on_draw.n ? "%" : ""}</div><div class="s">${esc(d.on_draw.n)} games</div></div>
       <div class="tile"><div class="k">Lands / avg MV</div><div class="v">${esc(c.lands)} / ${esc(c.avg_mv)}</div><div class="s">${esc(c.total)} cards</div></div></div>
       <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="primary" id="review">Ask AI to review this deck</button>
-        <button id="tobuilder">Edit a copy in the deck builder</button><button id="dexport">Copy for Arena import</button><span class="sub">review uses your record, card stats and collection</span></div>
+        <button id="tobuilder">Edit a copy in the deck builder</button><button id="dexport">Copy for Arena import</button><button id="dimage" title="Download the decklist as a PNG picture">Save as image</button><span class="sub">review uses your record, card stats and collection</span></div>
       ${reportBox(d.report)}</section>`;
     if ((d.illegal || []).length) h += `<section><h2>Not legal in ${esc(d.format)}</h2><div class="missing">${esc(d.illegal.join(", "))}</div></section>`;
     if (d.missing && d.missing.cards.length) h += `<section><h2>Missing cards</h2><div class="missing">${d.missing.cards.map((m) => `${esc(m.need)}× ${cn(m.name)} (${esc(m.rarity)})`).join(", ")}</div>
@@ -1236,6 +1525,7 @@ function renderDecksPage() {
         <div class="sub">Pips: ${Object.entries(c.pips || {}).map(([k, v]) => `<span class="c-${esc(k)}">${esc(k)}</span> ${esc(v)}`).join(" · ")}</div>
         ${(d.opponents || []).length ? `<h2 style="margin-top:14px">Against</h2>${groupTable(d.opponents, "Opponent colors", 8)}` : ""}</section></div>`;
     }
+    if (d.matchups && (d.matchups.rows || []).length) h += `<section class="pv"><h2>Matchups <span class="sub">this deck against each meta deck</span></h2>${matchupTable(d.matchups)}</section>`;
     if ((d.perf || []).length) h += `<section><h2>Card performance</h2><div class="sub">Win rate in games where you drew the card vs games you didn't. Cards seen mostly in long games look worse; small gaps are noise.</div>
       <table><tr><th>Card</th><th class="num">Seen</th><th class="num">Win % seen</th><th class="num">Not seen</th><th class="num">Win % not seen</th><th class="num">Gap</th></tr>${d.perf.map((r) => `<tr><td>${cn(r.name, ids[r.name])}</td><td class="num">${esc(r.seen)}</td><td class="num">${esc(r.wr_seen ?? "—")}</td><td class="num">${esc(r.not_seen)}</td><td class="num">${esc(r.wr_not_seen ?? "—")}</td><td class="num ${r.delta > 3 ? "won" : r.delta < -3 ? "lost" : ""}">${r.delta == null ? "—" : (r.delta > 0 ? "+" : "") + esc(r.delta)}</td></tr>`).join("")}</table></section>`;
     if ((d.common_opp_cards || []).length) h += `<section><h2>Cards you face most with this deck</h2>${imgsOn ? `<div class="crow">${d.common_opp_cards.slice(0, 20).map((n) => cardImg({ name: n }, { w: 84 })).join("")}</div>` : `<div class="chips">${d.common_opp_cards.map((c) => `<span>${cn(c)}</span>`).join("")}</div>`}</section>`;
@@ -1249,6 +1539,7 @@ function renderDecksPage() {
   $("dprecon").onchange = (e) => { window._showPrecon = e.target.checked; renderDecksPage(); };
   if ($("review")) $("review").onclick = () => post("/api/report", { kind: "deck", arg: selDeck });
   if ($("tobuilder")) $("tobuilder").onclick = async () => { const b = await getJSON("/api/build/from_deck?id=" + enc(selDeck)); if (!b.error) { bSet(b); location.hash = "builder"; } };
+  if ($("dimage")) $("dimage").onclick = () => deckImage(cache.deck);
   if ($("dexport")) $("dexport").onclick = async () => { const b = await getJSON("/api/build/from_deck?id=" + enc(selDeck)); if (!b.error) copyText((await (await post("/api/build/export", b)).json()).text, "Decklist copied. In Arena: Decks → Import."); };
   for (const b of document.querySelectorAll("[data-ideas]")) b.onclick = async () => {
     const r = await (await post("/api/report", { kind: "ideas", arg: b.dataset.ideas })).json();
@@ -1267,7 +1558,7 @@ function browserBar(id, st, meta, pick) {
   const opt = (v, l, cur) => `<option value="${esc(v)}"${String(cur) === String(v) ? " selected" : ""}>${esc(l)}</option>`;
   return `<div class="filters" id="${id}-f">
     <input type="search" data-f="q" placeholder="Name, type or rules text…" value="${esc(st.q)}">
-    ${[..."WUBRGC"].map((c) => `<button class="cbtn ${st.colors.includes(c) ? "on" : ""} c-${c}" data-col="${c}" title="${{ W: "White", U: "Blue", B: "Black", R: "Red", G: "Green", C: "Colorless" }[c]}">${c}</button>`).join("")}
+    ${[..."WUBRGC"].map((c) => `<button class="cbtn ${st.colors.includes(c) ? "on" : ""} c-${c}" data-col="${c}" title="${{ W: "White", U: "Blue", B: "Black", R: "Red", G: "Green", C: "Colorless" }[c]}"><i class="ms ms-${c.toLowerCase()} ms-cost" aria-label="${c}"></i></button>`).join("")}
     <select data-f="mode">${opt("within", "within these colors", st.mode)}${opt("any", "has any of them", st.mode)}${opt("exact", "exactly these", st.mode)}</select>
     <select data-f="type">${opt("", "any type", st.type)}${KINDS.map((k) => opt(k, k, st.type)).join("")}</select>
     <select data-f="cmc">${opt("", "any MV", st.cmc)}${[0, 1, 2, 3, 4, 5, 6].map((k) => opt(k, "MV " + k, st.cmc)).join("")}${opt(7, "MV 7+", st.cmc)}</select>
@@ -1516,7 +1807,7 @@ function renderMetaPage() {
     <div class="filters" id="mf">
       <select data-m="fmt">${(v.formats || ["Standard"]).map((f) => opt(f, f, MF.fmt)).join("")}</select>
       <input type="search" data-m="q" placeholder="Deck or card name…" value="${esc(MF.q)}">
-      ${[..."WUBRG"].map((c) => `<button class="cbtn ${MF.colors.includes(c) ? "on" : ""} c-${c}" data-mcol="${c}">${c}</button>`).join("")}
+      ${[..."WUBRG"].map((c) => `<button class="cbtn ${MF.colors.includes(c) ? "on" : ""} c-${c}" data-mcol="${c}"><i class="ms ms-${c.toLowerCase()} ms-cost" aria-label="${c}"></i></button>`).join("")}
       <select data-m="mode">${opt("within", "only these colors", MF.mode)}${opt("has", "includes these colors", MF.mode)}${opt("exact", "exactly these colors", MF.mode)}</select>
       <select data-m="craft">${opt("", "any cost", MF.craft)}${opt("now", "craftable now", MF.craft)}${opt("all", "craftable with sideboard", MF.craft)}${[0, 4, 8, 12, 20].map((n) => opt(n, `≤ ${n} rare+mythic wildcards`, MF.craft)).join("")}</select>
       <select data-m="owned">${opt("", "any owned %", MF.owned)}${[50, 75, 90].map((n) => opt(n, `own ${n}%+`, MF.owned)).join("")}</select>
@@ -1589,7 +1880,7 @@ function autobuildDialog() {
     <div style="display:grid;grid-template-columns:120px 1fr;gap:10px;align-items:center;margin-top:12px">
       <span class="sub">Format</span><div><select id="abfmt">${meta.formats.map((f) => opt(f.key, f.label, ABP.format)).join("")}</select> <span class="sub" id="ablim"></span></div>
       <span class="sub abcmd">Commander</span><div class="abcmd"><select id="abcmd"><option value="">Let the AI choose</option></select> <span class="sub" id="abcmdn"></span></div>
-      <span class="sub">Colors</span><div>${[..."WUBRG"].map((c) => `<button class="cbtn ${ABP.colors.includes(c) ? "on" : ""} c-${c}" data-abcol="${c}">${c}</button>`).join(" ")} <span class="sub">none = let the AI pick</span></div>
+      <span class="sub">Colors</span><div>${[..."WUBRG"].map((c) => `<button class="cbtn ${ABP.colors.includes(c) ? "on" : ""} c-${c}" data-abcol="${c}"><i class="ms ms-${c.toLowerCase()} ms-cost" aria-label="${c}"></i></button>`).join(" ")} <span class="sub">none = let the AI pick</span></div>
       <span class="sub">Strategy</span><select id="abstrat">${[["any", "Strongest available"], ["aggro", "Aggro"], ["midrange", "Midrange"], ["control", "Control"], ["tempo", "Tempo"], ["ramp", "Ramp"], ["combo", "Combo / synergy"]].map(([v, l]) => opt(v, l, ABP.strategy)).join("")}</select>
       <span class="sub">Curve (MV)</span><select id="abcurve">${[["any", "Any"], ["low", "Low (avg ≤ 2)"], ["medium", "Medium (avg 2.5-3)"], ["high", "High (big spells welcome)"]].map(([v, l]) => opt(v, l, ABP.curve)).join("")}</select>
       <span class="sub">Favor types</span><div>${["Creature", "Instant", "Sorcery", "Enchantment", "Artifact", "Planeswalker"].map((t) => `<label class="tog" style="display:inline-flex;margin-right:10px"><input type="checkbox" data-abtype="${t}" ${ABP.types.includes(t) ? "checked" : ""}> ${t}</label>`).join("")}</div>
@@ -1695,7 +1986,7 @@ function limitedDialog(ident) {
   const P = (() => { try { return JSON.parse(localStorage.getItem("limitedbuild") || "{}"); } catch (e) { return {}; } })();
   modalBox(`<h3>Rebuild the deck</h3><div class="sub">The AI builds a 40-card deck from your pool with these preferences.</div>
     <div style="display:grid;grid-template-columns:120px 1fr;gap:10px;align-items:center;margin-top:12px">
-      <span class="sub">Colors</span><div>${[..."WUBRG"].map((c) => `<button class="cbtn ${(P.colors || "").includes(c) ? "on" : ""} c-${c}" data-lcol="${c}">${c}</button>`).join(" ")} <span class="sub">none = AI picks the best two</span></div>
+      <span class="sub">Colors</span><div>${[..."WUBRG"].map((c) => `<button class="cbtn ${(P.colors || "").includes(c) ? "on" : ""} c-${c}" data-lcol="${c}"><i class="ms ms-${c.toLowerCase()} ms-cost" aria-label="${c}"></i></button>`).join(" ")} <span class="sub">none = AI picks the best two</span></div>
       <span class="sub">Splash</span><label class="tog"><input type="checkbox" id="lsplash" ${P.splash !== false ? "checked" : ""}> allow a light splash</label>
       <span class="sub">Strategy</span><select id="lstrat">${[["any", "Strongest available"], ["aggro", "Aggro"], ["midrange", "Midrange"], ["control", "Control"], ["tempo", "Tempo"], ["ramp", "Ramp"], ["combo", "Synergy"]].map(([v, l]) => opt(v, l, P.strategy || "any")).join("")}</select>
       <span class="sub">Curve (MV)</span><select id="lcurve">${[["any", "Any"], ["low", "Low"], ["medium", "Medium"], ["high", "High"]].map(([v, l]) => opt(v, l, P.curve || "any")).join("")}</select>
@@ -1799,7 +2090,7 @@ async function renderCollectionPage() {
     <div class="tile"><div class="k">Snapshot</div><div class="v" style="font-size:16px">${when(m.ts)}</div><div class="s">${esc(c.source)}</div></div></div>${c.note ? `<div class="sub" style="margin-top:6px">${esc(c.note)}</div>` : ""}</section>`;
   h += `<section><h2>Standard set completion (playsets)</h2><table><tr><th>Set</th>${["C", "U", "R", "M"].map((r) => `<th>${r === "C" ? "Common" : r === "U" ? "Uncommon" : r === "R" ? "Rare" : "Mythic"}</th>`).join("")}</tr>` +
     (c.sets || []).map((s) => `<tr><td><a href="#collection" data-browse-set="${esc(s.set)}" style="color:var(--accent)" title="show this set's cards">${esc(s.set)}</a></td>${["C", "U", "R", "M"].map((r) => { const x = s.by_rarity[r]; if (!x) return "<td></td>"; const p = Math.round(100 * x.have / x.total);
-      return `<td><div class="bar" title="${esc(x.have)}/${esc(x.total)} copies, ${esc(x.owned_any)}/${esc(x.unique)} cards owned"><div style="width:${p}%"></div></div><span class="sub">${p}% · ${esc(x.owned_any)}/${esc(x.unique)}</span></td>`; }).join("")}</tr>`).join("") + `</table></section>`;
+      return `<td><div class="bar" title="${esc(x.have)}/${esc(x.total)} copies, ${esc(x.owned_any)}/${esc(x.unique)} cards owned"><div style="width:${p}%;background:${{ C: "#9aa1ad", U: "#9fc3d8", R: "#e2c46d", M: "#f08a3c" }[r]}"></div></div><span class="sub">${p}% · ${esc(x.owned_any)}/${esc(x.unique)}</span></td>`; }).join("")}</tr>`).join("") + `</table></section>`;
   const pk = c.packs;
   if (pk && pk.sets && pk.sets.length) {
     const best = pk.sets[0].chance;
@@ -1848,7 +2139,7 @@ function renderSettings() {
     <div style="padding:10px 0 0"><b>Pop out</b> opens the mini panel as
       <label class="tog" style="padding:4px 0" title="Stays above every window, fullscreen Arena included. Drag it on its screen; ◀ ▶ move it to another screen."><input type="radio" name="ovmode" value="overlay" ${st.overlay_mode !== "window" ? "checked" : ""}> an overlay on top of Arena (◀ ▶ change screens)</label>
       <label class="tog" style="padding:4px 0" title="Drag and resize it like any window, across screens. Fullscreen Arena covers it, so keep it on another screen or play Arena windowed."><input type="radio" name="ovmode" value="window" ${st.overlay_mode === "window" ? "checked" : ""}> a normal window you drag anywhere (fullscreen Arena covers it)</label>
-      <div class="sub">◐ on its bar sets how see-through it is; it turns solid while the pointer is over it.</div></div>
+      <div class="sub">The transparency button (◐) on its bar sets how see-through it is; it turns solid while the pointer is over it.</div></div>
     <div class="sub" style="margin-top:8px">The newest decision replaces an unfinished answer. Reports (deck review, gold plan, deck ideas) run separately.</div></section>
     <section><h2>About</h2><div class="sub">Reads MTGA's Player.log (read-only) and asks the AI you're signed in to (${esc(st.provider_label || st.provider || "")}).
     History, decks, gold and rewards are kept in ~/.local/share/mtgai/mtgai.db. Your collection and set mastery are read from Arena's memory while it runs (read-only).
@@ -1990,12 +2281,82 @@ if (/[?&]static\b/.test(location.search)) {  // one-shot render without live upd
   getJSON("/api/state").then((d) => { S = d; S.reports = S.reports || {}; renderStatus(); renderContext(); renderAdvice(); renderHistory(); });
 } else connect();
 bInit();
-const QP = new URLSearchParams(location.search);  // deep links: ?card=<id or name>, ?build=<saved deck id>, ?meta=<archetype id>&fmt=
+// ── quick search ─────────────────────────────────────────────────────────
+const QS_PAGES = [["live", "Live", "◉"], ["history", "History", "◷"], ["decks", "Decks", "▤"], ["builder", "Deck builder", "✎"],
+  ["meta", "Meta decks", "★"], ["economy", "Gold & rewards", "◈"], ["collection", "Collection", "▦"], ["settings", "Settings", "⚙"]];
+const QS_ACTIONS = [["Ask now", "Ask the AI about the current spot", () => post("/api/ask")],
+  ["Pop out", "Open the mini panel", () => $("popout").click()],
+  ["Card images on/off", "Toggle card pictures", () => $("imgs") && $("imgs").click()]];
+let qsSel = 0, qsItems = [], qsTimer = null, qsDecks = null, qsSeq = 0;
+function qsOpen() {
+  if (MINI) return;
+  $("qs").classList.add("on"); $("qsin").value = ""; qsSel = 0; qsRender("");
+  setTimeout(() => $("qsin").focus(), 0);
+  if (!qsDecks) getJSON("/api/decks").then((d) => { qsDecks = d.decks || []; if ($("qs").classList.contains("on")) qsRender($("qsin").value); }).catch(() => {});
+}
+function qsClose() { $("qs").classList.remove("on"); }
+function qsMatch(text, q) { return !q || text.toLowerCase().includes(q); }
+function qsRender(raw, cards) {
+  const q = raw.trim().toLowerCase();
+  const items = [];
+  for (const [id, label, ic] of QS_PAGES) if (qsMatch(label, q)) items.push({ kind: "page", ic, label, go: () => { location.hash = id; } });
+  for (const [label, sub, fn] of QS_ACTIONS) if (q && qsMatch(label, q)) items.push({ kind: "action", ic: "▸", label, sub, go: fn });
+  if (q) {
+    for (const d of (qsDecks || []).filter((d) => qsMatch(d.name, q) && (!d.precon || d.n)).slice(0, 6))
+      items.push({ kind: "deck", ic: "▤", label: d.name, sub: `${d.format || ""}${d.n ? ` · ${d.w}-${d.l}` : ""}`, cols: d.colors, go: () => {
+        selDeck = d.id; if (page === "decks") load("decks"); else location.hash = "decks"; } });
+    for (const m of ((cache.meta && cache.meta.decks) || []).filter((m) => qsMatch(m.name, q)).slice(0, 4))
+      items.push({ kind: "meta deck", ic: "★", label: m.name, sub: `${cache.meta.format} · ${m.meta}% of the meta`, cols: m.colors, go: () => {
+        metaSel = m.id; if (page === "meta") renderMetaPage(); else location.hash = "meta"; } });
+    for (const c of cards || []) items.push({ kind: "card", label: c.name, sub: c.type, cost: c.cost, grp: c.id, go: () => inspect(c.id) });
+  }
+  qsItems = items; qsSel = Math.min(qsSel, Math.max(0, items.length - 1));
+  $("qsres").innerHTML = items.length ? items.map((it, i) => `<div class="it ${i === qsSel ? "on" : ""}" data-i="${i}">
+      ${it.grp && imgsOn ? `<img src="/img/${esc(it.grp)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : `<span class="ic">${it.ic || "·"}</span>`}
+      <span class="nm">${esc(it.label)} ${it.cost ? mana(esc(it.cost)) : ""} ${it.cols ? colorSpan(it.cols) : ""} ${it.sub ? `<span class="sub">${esc(it.sub)}</span>` : ""}</span>
+      <span class="kd">${esc(it.kind)}</span></div>`).join("")
+    : `<div class="empty" style="padding:14px">${q.length < 2 ? "Type to search" : "Nothing found"}</div>`;
+  if (q.length >= 2 && cards === undefined) {
+    clearTimeout(qsTimer);
+    const seq = ++qsSeq;
+    qsTimer = setTimeout(async () => {
+      try {
+        const r = await getJSON(`/api/search?q=${enc(raw.trim())}&limit=120`);
+        if (seq !== qsSeq) return;
+        const rank = (c) => { const n = c.name.toLowerCase(); return n === q ? 0 : n.startsWith(q) ? 1 : new RegExp("\\b" + q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).test(n) ? 2 : n.includes(q) ? 3 : 4; };
+        const byName = (r.cards || []).sort((a, b) => rank(a) - rank(b) || (b.owned || 0) - (a.owned || 0) || a.name.localeCompare(b.name));
+        qsRender(raw, byName.slice(0, 8));
+      } catch (e) {}
+    }, 160);
+  }
+}
+function qsGo(i) { const it = qsItems[i]; if (!it) return; qsClose(); it.go(); }
+$("qsbtn").onclick = qsOpen;
+$("qsin").oninput = (e) => { qsSel = 0; qsRender(e.target.value); };
+$("qsres").onclick = (e) => { const it = e.target.closest(".it"); if (it) qsGo(Number(it.dataset.i)); };
+$("qsres").onmousemove = (e) => { const it = e.target.closest(".it"); if (it && Number(it.dataset.i) !== qsSel) { qsSel = Number(it.dataset.i); for (const x of document.querySelectorAll("#qsres .it")) x.classList.toggle("on", Number(x.dataset.i) === qsSel); } };
+$("qs").onclick = (e) => { if (e.target.id === "qs") qsClose(); };
+document.addEventListener("keydown", (e) => {
+  const typing = e.target.closest && e.target.closest("input,textarea,select,[contenteditable]");
+  if ((e.key === "k" && (e.ctrlKey || e.metaKey)) || (e.key === "/" && !typing)) { e.preventDefault(); $("qs").classList.contains("on") ? qsClose() : qsOpen(); return; }
+  if (!$("qs").classList.contains("on")) return;
+  if (e.key === "Escape") { qsClose(); e.stopPropagation(); }
+  else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault(); qsSel = (qsSel + (e.key === "ArrowDown" ? 1 : -1) + qsItems.length) % Math.max(1, qsItems.length);
+    for (const x of document.querySelectorAll("#qsres .it")) x.classList.toggle("on", Number(x.dataset.i) === qsSel);
+    const on = document.querySelector("#qsres .it.on"); if (on) on.scrollIntoView({ block: "nearest" });
+  } else if (e.key === "Enter") { e.preventDefault(); qsGo(qsSel); }
+}, true);
+
+const QP = new URLSearchParams(location.search);  // deep links: ?card=<id or name>, ?build=<saved deck id>, ?meta=<archetype id>&fmt=, ?match=<id>&game=
 if (QP.get("replay")) setTimeout(() => openReplay(QP.get("replay")), 300);
 if (QP.get("meta")) { metaSel = QP.get("meta"); if (QP.get("fmt")) MF.fmt = QP.get("fmt"); }
 if (QP.get("build")) getJSON("/api/build?id=" + enc(QP.get("build"))).then((d) => { if (!d.error) { bSet(d, true); renderDeckPanel(); } });
 show(location.hash.slice(1) || "live");
 if (QP.get("card")) setTimeout(() => /^\d+$/.test(QP.get("card")) ? inspect(QP.get("card")) : inspect("", QP.get("card")), 300);
+if (QP.get("match")) setTimeout(() => openMatch(QP.get("match"), Number(QP.get("game")) || undefined), 300);
+if (QP.get("deckimg")) getJSON("/api/deck?id=" + enc(QP.get("deckimg"))).then((d) => deckImage(d, true));  // preview of Save as image
+if (QP.get("search") != null) setTimeout(() => { qsOpen(); $("qsin").value = QP.get("search"); qsRender(QP.get("search")); }, 400);
 </script>
 </body>
 </html>

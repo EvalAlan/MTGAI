@@ -295,6 +295,10 @@ class App:
                                 s["analysis"]["archetype"] = arch
                         except Exception:
                             log.exception("archetype match failed")
+                    try:
+                        s["log"] = self.live_log(s)
+                    except Exception:
+                        log.exception("live game log failed")
                     state["game"] = s
             if d is not None:
                 state["draft"] = self.draft_view(d)
@@ -1426,11 +1430,109 @@ class App:
                     "goals": self.deck_goals(), "packs": self.pack_advice(sets), "craft": self.craft_plan()}
         return self.stats.cached("collection", build)
 
+    def _timeline_view(self, events) -> list[dict]:
+        """[[turn, who, kind, grpId], ...] → [{turn, events: [{who, kind, name, grp}]}], skipping milled lands."""
+        turns: dict[int, list] = {}
+        for t, who, kind, grp in events or []:
+            c = self.db.card(grp)
+            if "Land" in c["type"] and kind in ("milled", "discarded"):
+                continue
+            turns.setdefault(int(t), []).append({"who": who, "kind": kind, "name": c["name"], "grp": grp})
+        return [{"turn": t, "events": ev} for t, ev in sorted(turns.items())]
+
+    def live_log(self, s: dict) -> dict | None:
+        """The game in progress, from the recorder: timeline so far and life by turn (Live → Game log)."""
+        m = self.recorder.m
+        if m is None or m.id != s.get("match_id") or not m.cur or m.cur not in m.games:
+            return None
+        g, me = m.games[m.cur], self.recorder.my_seat
+        who = lambda seat: "me" if seat == me else "opp"
+        return {"timeline": self._timeline_view([[t, who(seat), k, gid] for t, seat, k, gid in list(g.log)]),
+                "life": {who(seat): [list(p) for p in pts] for seat, pts in list(g.life.items())}, "turns": g.turns}
+
+    def match_detail(self, mid: str) -> dict | None:
+        """One match for the History drill-down: each game's timeline (turn by turn, both sides) and life totals,
+        the cards each side showed, and the opponent's likely archetype."""
+        m = next((r for r in self.stats.match_rows() if r["id"] == mid), None)
+        if m is None:
+            return None
+        logs = {r["game_no"]: json.loads(r["log"] or "{}")
+                for r in self.store.q("select game_no, log from gamelogs where match_id=?", (mid,))}
+        card = lambda g: self.db.card(g)
+        games = []
+        for g in m["games"]:
+            lg = logs.get(g["no"]) or {}
+            games.append({**g, "timeline": self._timeline_view(lg.get("events")),
+                          "life": lg.get("life") or {}, "has_log": bool(lg)})
+        row = self.store.one("select deck_cards from matches where match_id=?", (mid,))
+        mine = sorted({card(x)["name"] for x in json.loads(row[0] or "[]")} if row else set())
+        arch = None
+        try:
+            arch = self.meta.identify(m["opp_cards"], m["event"]) if not m["limited"] else None
+        except Exception:
+            log.exception("archetype for match %s failed", mid)
+        return {**m, "games": games, "my_cards": mine, "archetype": arch}
+
+    def matches_csv(self) -> str:
+        """Every recorded match, one row per game, for spreadsheets (History → Export)."""
+        import csv
+        import io
+        self.matchups()  # fills the archetype cache for the current data
+        names = {m["id"]: a for m, a, _ in self._mu_cache[1] or []}
+        out = io.StringIO()
+        w = csv.writer(out)
+        w.writerow(["match_id", "start_utc", "event", "format", "deck", "my_colors", "opponent_deck", "opponent_colors",
+                    "match_result", "games_won", "games_lost", "reason", "game", "on_play", "mulligans", "turns",
+                    "game_result", "opponent_cards"])
+        for m in self.stats.match_rows():
+            res = lambda x: "" if x is None else "won" if x else "lost"
+            for g in m["games"] or [{}]:
+                w.writerow([m["id"], m["start"], m["event_title"], "Limited" if m["limited"] else (m["format"] or ""),
+                            m["deck"] or "", m["my_colors"], names.get(m["id"]) or "", m["opp_colors"], res(m["won"]),
+                            m["games_won"], m["games_lost"], m["reason"] or "", g.get("no", ""),
+                            "" if g.get("on_play") is None else ("play" if g["on_play"] else "draw"),
+                            g.get("mulligans", ""), g.get("turns", ""), res(g.get("won")), "; ".join(m["opp_cards"])])
+        return out.getvalue()
+
+    _mu_cache: tuple = (None, None)
+
+    def matchups(self, deck_id: str | None = None) -> dict:
+        """Your record against each meta archetype, naming opponents from the cards they showed (Constructed only)."""
+        ver = self.store.version
+        if self._mu_cache[0] != ver:
+            named = []
+            for m in self.stats.match_rows():
+                if m["limited"] or m["won"] is None:
+                    continue
+                try:
+                    a = self.meta.identify(m["opp_cards"], m["event"]) if len(m["opp_cards"]) >= 2 else None
+                except Exception:
+                    a = None
+                named.append((m, a["name"] if a else None, a.get("colors") if a else None))
+            self._mu_cache = (ver, named)
+        named = self._mu_cache[1]
+        if deck_id:
+            row = self.store.one("select name from decks where deck_id=?", (deck_id,))
+            dname = self.stats.loc.deck_name(row[0]) if row and row[0] else None
+            named = [x for x in named if x[0]["deck_id"] == deck_id or (dname and x[0]["deck"] == dname)]
+        groups: dict = {}
+        for m, name, cols in named:
+            if name:
+                g = groups.setdefault(name, {"key": name, "w": 0, "l": 0, "colors": cols or "", "last": ""})
+                g["w" if m["won"] else "l"] += 1
+                g["last"] = max(g["last"], m["start"] or "")
+        rows = []
+        for g in groups.values():
+            n = g["w"] + g["l"]
+            rows.append({**g, "n": n, "wr": round(100 * g["w"] / n, 1)})
+        rows.sort(key=lambda r: (-r["n"], r["key"]))
+        return {"rows": rows, "named": sum(1 for x in named if x[1]), "total": len(named)}
+
     def history_view(self) -> dict:
         return {"summary": self.stats.summary(), "insights": self.stats.insights(), "drafts": self.stats.drafts(),
                 "draft_replays": self.drafts_list(), "ranks": self.stats.rank_history(), "matches": self.stats.match_rows()[:300], "note": self.backfill_note,
                 "advice_tracking": self.adherence_view(), "concessions": self.concessions_view(),
-                "learning": self.learning.view()}
+                "learning": self.learning.view(), "matchups": self.matchups()}
 
     def publish_data(self) -> None:
         """Tell the panel's history/deck/economy tabs to refetch when the database changed."""
@@ -1577,7 +1679,11 @@ class App:
                 n += import_scry(rec)
             if self.log_path:
                 prev = self.log_path.with_name("Player-prev.log")
-                n += import_log(rec, prev)
+                # Game timelines (match detail) are newer than earlier imports: read the old log once more for them.
+                again = self.store.get("gamelogs_backfill") != 1
+                n += import_log(rec, prev, force=again)
+                if again:
+                    self.store.put("gamelogs_backfill", 1)
                 self.backfill_drafts(prev)
             self.backfill_pick_advice()
         except Exception:
@@ -1613,6 +1719,28 @@ class App:
     def publish_state(self) -> None:
         self.hub.publish("state", self.state)
 
+    def _today_form(self) -> dict | None:
+        """Matches since local midnight: record and time spent in them."""
+        from datetime import datetime
+        day = datetime.now().date()
+        w = l = 0
+        secs = 0.0
+        for m in self.stats.match_rows():
+            try:
+                st = datetime.fromisoformat((m["start"] or "").replace("Z", "+00:00")).astimezone()
+            except ValueError:
+                continue
+            if st.date() != day:
+                continue
+            if m["won"] is not None:
+                w, l = w + bool(m["won"]), l + (not m["won"])
+            try:
+                en = datetime.fromisoformat((m["end"] or "").replace("Z", "+00:00")).astimezone()
+                secs += max(0.0, min(3 * 3600, (en - st).total_seconds()))
+            except ValueError:
+                pass
+        return {"w": w, "l": l, "minutes": round(secs / 60)} if w + l else None
+
     def home(self) -> dict:
         """The Live tab between games: season, rewards left, tokens, form, playbook and data freshness."""
         def build():
@@ -1640,7 +1768,8 @@ class App:
                 goals = []
             return {"season": e.get("season"), "rank": e.get("rank"), "mastery": e.get("mastery"), "season_goals": goals,
                     "periodic": e.get("periodic"), "quests": e.get("quests"), "token_plan": e.get("token_plan"),
-                    "form": {"last10": sm.get("last10"), "total": sm.get("total"), "streak": sm.get("streak")},
+                    "form": {"last10": sm.get("last10"), "total": sm.get("total"), "streak": sm.get("streak"),
+                             "today": self._today_form()},
                     "best_deck": next((i for i in self.stats.insights() if i["title"] == "Best deck lately"), None),
                     "advice": {"followed": at.get("followed"), "checked": at.get("checked")},
                     "concessions": {"n": cv.get("n"), "open": (cv.get("by") or {}).get("open")},

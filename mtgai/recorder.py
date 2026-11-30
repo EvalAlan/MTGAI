@@ -85,6 +85,14 @@ def attrs(summary: dict) -> dict:
     return out
 
 
+# Zone-transfer categories worth showing in a game's timeline, by the verb shown for them.
+TIMELINE_KINDS = {"CastSpell": "cast", "PlayLand": "land", "Destroy": "destroyed", "SBA_Damage": "died",
+                  "SBA_Deathtouch": "died", "SBA_ZeroToughness": "died", "SBA_ZeroLoyalty": "died",
+                  "Sacrifice": "sacrificed", "Exile": "exiled", "Countered": "countered", "Discard": "discarded",
+                  "Return": "returned", "Put": "moved", "Mill": "milled", "Conjure": "conjured"}
+LOG_MAX = 600
+
+
 class Game:
     def __init__(self, no):
         self.no = no
@@ -97,6 +105,13 @@ class Game:
         self.seen_inst: set = set()
         self.start = None
         self.end = None
+        # Timeline for the match detail view: what each side cast, played, attacked with and lost, turn by turn,
+        # and life totals. Names are resolved later from grpIds; instances are mapped as they appear, because
+        # Arena deletes objects soon after they change zones.
+        self.objs: dict[int, tuple] = {}     # instanceId -> (grpId, controller seat)
+        self.log: list[list] = []            # [turn, seat, kind, grpId]
+        self.life: dict[int, list] = {}      # seat -> [[turn, life], ...]
+        self.attacked: set = set()           # (instanceId, turn)
 
 
 class Match:
@@ -506,6 +521,7 @@ class Recorder:
                 g.on_play = active_me if tn % 2 == 1 else not active_me
         for z in gs.get("zones") or []:
             m.zones[z.get("zoneId")] = (z.get("type"), z.get("ownerSeatId"))
+        self._timeline(g, gs, tn or g.turns, m.zones)
         for o in gs.get("gameObjects") or []:
             gid, owner = o.get("grpId"), o.get("ownerSeatId")
             if not gid or o.get("type") != "GameObjectType_Card" or owner is None:
@@ -531,6 +547,43 @@ class Recorder:
                 if myteam is not None and m.won is None:
                     m.won = r["winningTeamId"] == myteam
                     m.reason = short(r.get("reason"))
+
+    @staticmethod
+    def _timeline(g: Game, gs: dict, turn: int, zones: dict | None = None) -> None:
+        for o in gs.get("gameObjects") or []:
+            if o.get("type") == "GameObjectType_Card" and o.get("grpId"):
+                seat = o.get("controllerSeatId", o.get("ownerSeatId"))
+                g.objs[o["instanceId"]] = (o["grpId"], seat)
+                if o.get("attackState") in ("AttackState_Attacking", "AttackState_Declared") \
+                        and (o["instanceId"], turn) not in g.attacked and len(g.log) < LOG_MAX:
+                    g.attacked.add((o["instanceId"], turn))
+                    g.log.append([turn, seat, "attack", o["grpId"]])
+        for p in gs.get("players") or []:
+            seat, life = p.get("systemSeatNumber"), p.get("lifeTotal")
+            if seat is not None and isinstance(life, int):
+                pts = g.life.setdefault(seat, [])
+                if not pts or pts[-1][1] != life:
+                    if pts and pts[-1][0] == turn:
+                        pts[-1][1] = life
+                    else:
+                        pts.append([turn, life])
+        for a in gs.get("annotations") or []:
+            if "AnnotationType_ZoneTransfer" not in a.get("type", []):
+                continue
+            cat = next(((x.get("valueString") or [None])[0] for x in a.get("details", []) if x.get("key") == "category"), None)
+            kind = TIMELINE_KINDS.get(cat or "")
+            if not kind:
+                continue
+            if cat in ("Put", "Return"):  # say where it went: these cover hand, battlefield and more
+                dest = next(((x.get("valueInt32") or [None])[0] for x in a.get("details", []) if x.get("key") == "zone_dest"), None)
+                zt = ((zones or {}).get(dest) or (None,))[0]
+                kind = {"ZoneType_Hand": "returned to hand", "ZoneType_Battlefield": "put onto the battlefield",
+                        "ZoneType_Library": "put into library", "ZoneType_Graveyard": "put into graveyard",
+                        "ZoneType_Exile": "exiled"}.get(zt, kind)
+            for i in a.get("affectedIds", []):
+                o = g.objs.get(i)
+                if o and len(g.log) < LOG_MAX:
+                    g.log.append([turn, o[1], kind, o[0]])
 
     def _cur_game(self) -> Game | None:
         m = self.m
@@ -597,4 +650,11 @@ class Recorder:
                          (m.id, g.no, None if g.on_play is None else int(g.on_play), max(0, len(g.mull_msgs) - 1),
                           g.turns, None if g.won is None else int(g.won), jdump(sorted(g.opp_cards)),
                           jdump(sorted(g.my_cards)), g.start, g.end))
+                if g.log or g.life:
+                    who = lambda seat: "me" if seat == me else "opp"
+                    log = {"events": [[t, who(seat), k, gid] for t, seat, k, gid in g.log],
+                           "life": {who(seat): pts for seat, pts in g.life.items()}}
+                    self.s.x("insert into gamelogs(match_id, game_no, log) values(?,?,?) on conflict(match_id, game_no) "
+                             "do update set log=case when length(excluded.log)>=length(gamelogs.log) then excluded.log "
+                             "else gamelogs.log end", (m.id, g.no, jdump(log)))
         self.changed.add("matches")

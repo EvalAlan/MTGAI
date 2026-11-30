@@ -1135,5 +1135,34 @@ class TurnMemory(unittest.TestCase):
             db.reload(b)
             self.assertEqual((db.path, db.loc(1)), (b, "New"))
 
+    def test_game_timeline(self):
+        from mtgai.recorder import Game, Recorder
+        g = Game(1)
+        zones = {31: ("ZoneType_Hand", 1), 28: ("ZoneType_Battlefield", None)}
+        card = lambda i, grp, seat, **k: {"instanceId": i, "grpId": grp, "type": "GameObjectType_Card",
+                                          "controllerSeatId": seat, **k}
+        zt = lambda cat, i, dest=None: {"type": ["AnnotationType_ZoneTransfer"], "affectedIds": [i], "details": [
+            {"key": "category", "valueString": [cat]}] + ([{"key": "zone_dest", "valueInt32": [dest]}] if dest else [])}
+        Recorder._timeline(g, {"gameObjects": [card(5, 100, 1), card(6, 200, 2, attackState="AttackState_Attacking")],
+                               "players": [{"systemSeatNumber": 1, "lifeTotal": 20}, {"systemSeatNumber": 2, "lifeTotal": 20}],
+                               "annotations": [zt("CastSpell", 5), zt("Return", 5, 31), zt("Draw", 5)]}, 3, zones)
+        Recorder._timeline(g, {"gameObjects": [card(6, 200, 2, attackState="AttackState_Attacking")],
+                               "players": [{"systemSeatNumber": 1, "lifeTotal": 17}]}, 3, zones)
+        Recorder._timeline(g, {"players": [{"systemSeatNumber": 1, "lifeTotal": 15}]}, 5, zones)
+        self.assertEqual(g.log, [[3, 2, "attack", 200], [3, 1, "cast", 100], [3, 1, "returned to hand", 100]])
+        self.assertEqual(g.life[1], [[3, 17], [5, 15]])  # one point per turn, the latest value wins
+
+    def test_activity_calendar(self):
+        from datetime import datetime, timedelta, timezone
+        from mtgai.stats import Stats
+        now = datetime.now(timezone.utc)
+        iso = lambda d: d.strftime("%Y-%m-%dT%H:%M:%SZ")
+        ms = [{"start": iso(now), "won": True}, {"start": iso(now), "won": False},
+              {"start": iso(now - timedelta(weeks=40)), "won": True}, {"start": "", "won": True}]
+        cal = Stats._calendar(ms)
+        self.assertEqual(len(cal), 1)  # the 40-week-old match and the one without a date are left out
+        self.assertEqual((cal[0]["w"], cal[0]["l"]), (1, 1))
+        self.assertEqual(cal[0]["day"], now.astimezone().date().isoformat())  # local day, not UTC
+
 if __name__ == "__main__":
     unittest.main()

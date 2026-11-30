@@ -44,7 +44,10 @@ Everywhere: hover a card image or an underlined card name for a large preview; c
 
 ![A game in the Live tab: advice, the decision, and the opponent's likely meta deck](images/live.jpg)
 
-- Life totals, hand/library counts, open mana and colors for both players.
+- Life totals (with a bar that turns amber, then red, as it drops), hand/library counts, open mana and colors
+  for both players. Lands show as chips; tapped ones are dimmed.
+- **Game log** (folded under the board): this game turn by turn, both sides side by side, with a life chart. It's
+  the same view as a finished match's timeline in History.
 - **Decision**: what Arena is waiting for (an action, attackers, blockers, targets, a choice), with the
   options as card images. Cards you can cast or play right now have a **green** outline; cards you can't
   afford are greyed out.
@@ -138,12 +141,16 @@ Daily and weekly win rewards left (and their gold), open quests and unused token
 
 - Tiles: all matches, last 10 and current streak, win rate on the play vs on the draw, kept 7 vs after a
   mulligan.
-- Daily wins/losses chart.
+- Daily wins/losses chart, and an **activity calendar**: one square per day for the last 26 weeks, brighter for
+  more matches, green or red by how the day went.
 - **Rank this season**: Constructed and Limited rank as a step chart (hover for the rank at any time; a table
   view underneath).
 - **Insights**: plain-language findings from your numbers (for example a big play/draw gap, mulligan
   results, your toughest matchup).
 - Record by deck, by opponent colors and by event; short vs long games.
+- **Matchups**: your record against each meta deck. Each Constructed opponent is named from the cards they showed,
+  matched against the cached meta lists (two or more matching cards that make up at least half of what they showed).
+  The same table is on each deck's page in **Decks**.
 - Drafts and Sealed: record, colors, deck, rares, prize.
 - **Draft replays**: every draft MTGAI saw, pick by pick.
 
@@ -155,24 +162,32 @@ Daily and weekly win rewards left (and their gold), open quests and unused token
   Step with **← / →** or the pick strip. **Ask AI to review this draft** names the picks that cost you most and
   what to do differently next time.
 - Match list with a filter (deck, opponent card, colors, event); each game shows play/draw, mulligans,
-  turns and result.
+  turns and result. **Export CSV** downloads every match, one row per game, with the opponent's deck when it was
+  named.
+- **Match detail**: click a match for its result, each game's length, final life and the opponent's likely deck,
+  a **life chart** (both players, turn by turn), and a **turn-by-turn timeline** with your plays and theirs side by
+  side: lands, spells cast, attackers, and what died, was destroyed, exiled, countered, milled or returned. Card
+  names show the card on hover; click one for the inspector (with a way back to the match). MTGAI records the
+  timeline for every game from Nov 30, 2026 on, and for older games still in Arena's log; matches that have one
+  are marked with a dot. Link straight to one with `?match=<id>`.
 
 ## Decks
 
-- All your Arena decks (filter by name or format; unplayed precons hidden by default).
+- All your Arena decks with their cover-card art (filter by name or format; unplayed precons hidden by default).
 - For the selected deck:
   - record and play/draw split;
   - lands and average mana value, the land count Frank Karsten's formula suggests for that curve, and the odds of a
     2–5-land opening hand and of hitting your 3rd and 4th land drops on the play and on the draw;
   - curve, card types and color pips;
-  - your record against each opponent color pair.
+  - your record against each opponent color pair, and **matchups**: your record against each meta deck.
 - **Decklist** as card images grouped by type, with copies you don't own dimmed.
 - **Missing cards** and the wildcards to craft them; cards not legal in the deck's format.
 - **Card performance**: win rate in games where you drew each card vs games you didn't.
 - **Cards you face most** with this deck.
 - **Ask AI to review this deck**: uses the record, card stats, matchups and your collection. Every card
   the AI suggests is checked: owned or not, legal or not, and how many wildcards it costs.
-- **Edit a copy in the deck builder** and **Copy for Arena import**.
+- **Edit a copy in the deck builder**, **Copy for Arena import**, and **Save as image**: the decklist as a PNG of
+  card pictures with counts, to share (drawn in your browser from the cached images).
 - **Deck ideas from your collection**: the AI's best deck per format from cards you own.
 
 ## Deck builder
@@ -380,6 +395,12 @@ The History tab shows how your concessions split, and lists the ones that weren'
   reads it (`~/.mtga_follower.ini`, readable only by you), and runs it in the background (`mtgai-17lands`) on the
   same Player.log. You get 17lands' personal stats pages and add to the public data draft ratings come from.
   **Turn off** stops it.
+
+## Quick search
+
+Press **Ctrl+K** (or **/**, or **⌕ Search** in the header) to search everything from one box: pages, actions (Ask
+now, Pop out, card images), your decks (with record), the meta decks of the format you last opened, and every Arena
+card (by name first, then rules text; cards you own first). **↑ / ↓** and **Enter** open the result.
 
 ## Card inspector
 

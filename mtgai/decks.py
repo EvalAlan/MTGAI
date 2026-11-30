@@ -73,7 +73,7 @@ class Decks:
         versions = [{"ts": v["ts"], "hash": v["hash"]} for v in
                     self.s.q("select ts, hash from deck_versions where deck_id=? order by ts desc", (deck_id,))]
         return {
-            "id": deck_id, "name": name, "format": r["format"], "colors": self.stats.colors(main),
+            "id": deck_id, "name": name, "format": r["format"], "colors": self.stats.colors(main), "tile": r["tile"],
             "cards": cards, "side": self._grouped(side), "ids": {self.db.card(g)["name"]: g for g in main + side + cmd}, "command": [self.db.card(g)["name"] for g in cmd],
             "list": self._grouped(main), "curve": curve(self.db, main),
             "record": rec(sum(m["won"] for m in ms), sum(not m["won"] for m in ms)),

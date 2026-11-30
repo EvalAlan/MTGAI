@@ -26,6 +26,7 @@ from .library import MAIN_FORMATS
 
 log = logging.getLogger("mtgai.server")
 WEB = Path(__file__).resolve().parent / "web"
+STATIC = WEB / "static"
 
 
 def make_handler(app):
@@ -40,6 +41,20 @@ def make_handler(app):
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _static(self, name: str):
+            """Bundled fonts and styles (mtgai/web/static), cached by the browser for a day."""
+            types = {".css": "text/css; charset=utf-8", ".woff2": "font/woff2", ".svg": "image/svg+xml", ".png": "image/png"}
+            f = STATIC / name
+            if "/" in name or name.startswith(".") or f.suffix not in types or not f.is_file():
+                return self._send(404, b"not found", "text/plain")
+            body = f.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", types[f.suffix])
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "max-age=86400")
             self.end_headers()
             self.wfile.write(body)
 
@@ -59,18 +74,22 @@ def make_handler(app):
             elif path == "/api/state":
                 self._json(app.full())
             elif path in ("/api/history", "/api/decks", "/api/deck", "/api/economy", "/api/collection", "/api/drafts", "/api/draft",
-                          "/api/home"):
+                          "/api/home", "/api/match"):
                 qs = {k: v[0] for k, v in parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "").items()}
                 try:
                     if path == "/api/history":
                         out = app.history_view()
                     elif path == "/api/home":
                         out = app.home()
+                    elif path == "/api/match":
+                        out = app.match_detail(qs.get("id", "")) or {"error": "no such match"}
                     elif path == "/api/decks":
                         out = {"decks": app.decks.listing()}
                     elif path == "/api/deck":
                         out = app.decks.detail(qs.get("id", "")) or {"error": "no such deck"}
                         out["report"] = app.report(f"deck:{qs.get('id', '')}")
+                        if not out.get("error"):
+                            out["matchups"] = app.matchups(qs.get("id", ""))
                     elif path == "/api/drafts":
                         out = {"drafts": app.drafts_list()}
                     elif path == "/api/draft":
@@ -84,6 +103,16 @@ def make_handler(app):
                     log.exception("api %s failed", path)
                     out = {"error": str(e)}
                 self._json(out)
+            elif path == "/api/export/matches.csv":
+                body = app.matches_csv().encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/csv; charset=utf-8")
+                self.send_header("Content-Disposition", 'attachment; filename="mtgai-matches.csv"')
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            elif path.startswith("/static/"):
+                self._static(path[len("/static/"):])
             elif path.startswith("/img/"):
                 self._image(path)
             elif path in ("/api/meta", "/api/meta/deck"):

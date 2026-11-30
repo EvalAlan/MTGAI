@@ -36,6 +36,8 @@ create table if not exists matches (
 create table if not exists games (
   match_id text, game_no int, on_play int, mulligans int, turns int, won int, opp_cards text, my_cards text,
   start text, end text, primary key (match_id, game_no));
+create table if not exists gamelogs (
+  match_id text, game_no int, log text, primary key (match_id, game_no));
 create table if not exists ranks (
   id integer primary key, ts text, season int, c_class text, c_level int, c_step int, c_won int, c_lost int,
   l_class text, l_level int, l_step int, l_won int, l_lost int, c_pct real, l_pct real);

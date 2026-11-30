@@ -75,6 +75,7 @@ class Stats:
 
     def _match_rows(self) -> list[dict]:
         games = self._games()
+        logged = {r[0] for r in self.s.q("select distinct match_id from gamelogs")}
         out = []
         for m in self.s.q("select * from matches order by start desc"):
             gs = games.get(m["match_id"], [])
@@ -89,7 +90,7 @@ class Stats:
                 "limited": limited, "start": m["start"], "end": m["end"], "opp": m["opp_name"],
                 "deck_id": m["deck_id"], "deck": self.loc.deck_name(m["deck_name"]) if m["deck_name"] else None,
                 "won": None if m["won"] is None else bool(m["won"]), "games_won": m["games_won"],
-                "games_lost": m["games_lost"], "reason": m["reason"],
+                "games_lost": m["games_lost"], "reason": m["reason"], "logged": m["match_id"] in logged,
                 "my_colors": self.colors(jload(m["deck_cards"], [])),
                 "opp_colors": self.colors(opp_nonland),
                 "opp_cards": sorted({self.name(x) for x in opp_nonland})[:40],
@@ -98,6 +99,21 @@ class Stats:
                            "won": None if g["won"] is None else bool(g["won"])} for g in gs],
             })
         return out
+
+    @staticmethod
+    def _calendar(ms) -> list[dict]:
+        """Matches per local day for the last 26 weeks (the History activity calendar)."""
+        from datetime import datetime, timedelta
+        cut = (datetime.now() - timedelta(weeks=26)).date().isoformat()
+        days = defaultdict(lambda: [0, 0])
+        for m in ms:
+            try:
+                d = datetime.fromisoformat((m["start"] or "").replace("Z", "+00:00")).astimezone().date().isoformat()
+            except ValueError:
+                continue
+            if d >= cut:
+                days[d][0 if m["won"] else 1] += 1
+        return [{"day": d, "w": w, "l": l} for d, (w, l) in sorted(days.items())]
 
     def summary(self) -> dict:
         return self.cached("summary", self._summary)
@@ -129,6 +145,7 @@ class Stats:
             "kept7": gr(lambda g: g["mulligans"] == 0), "mulled": gr(lambda g: (g["mulligans"] or 0) > 0),
             "short_games": gr(lambda g: 0 < (g["turns"] or 0) <= 10), "long_games": gr(lambda g: (g["turns"] or 0) > 16),
             "days": [{"day": d, "w": w, "l": l} for d, (w, l) in sorted(days.items())][-30:],
+            "calendar": self._calendar(ms),
             "last10": rec(sum(m["won"] for m in ms[:10]), sum(not m["won"] for m in ms[:10])),
         }
 
