@@ -1094,6 +1094,12 @@ function adviceTracking(a) {
       ${g.misses.map((m) => `<div class="t"><span class="${st[m.status]}">T${esc(m.turn)} ${esc(m.label)}</span>: advice “${esc(m.do)}”; you ${esc(m.did || "did something else")}.</div>`).join("")}</div>`).join("")}` : ""}
   </section>`;
 }
+// ?anon: blur win-loss records and win rates the playbook text quotes ("leads at 120–86 (58.3%)", "(6–11)", "off 1–4"),
+// but not ranges like "turns 2–5"
+const pbText = (x) => !ANON ? esc(x) : esc(x)
+  .replace(/\b(at|off|went|record|is|from|after) (\d+[–-]\d+)\b/g, '$1 <span class="priv">$2</span>')
+  .replace(/\((\d+[–-]\d+)\)/g, '(<span class="priv">$1</span>)')
+  .replace(/\d+(?:\.\d+)?%/g, (m) => `<span class="priv">${m}</span>`);
 function playbookBox(l) {
   if (!l) return "";
   const secs = {}, order = ["PLAY", "DRAFT", "DECKS"];
@@ -1107,8 +1113,8 @@ function playbookBox(l) {
   const names = { PLAY: "Playing", DRAFT: "Drafting", DECKS: "Your decks" };
   return `<section class="pv playbook"><h2>Your playbook <span class="sub">${l.version ? `v${esc(l.version)} · updated ${when(l.at * 1000)}` : "not built yet"}</span></h2>
     <div class="sub">What MTGAI has learned from your ${esc(l.lessons)} game and draft reviews. It's added to every piece of advice, and rewritten after every ${esc(l.every)} new reviews${l.pending ? ` (${esc(l.pending)} waiting)` : ""}.</div>
-    ${l.playbook ? `<div class="pbgrid">${order.filter((k) => (secs[k] || []).length).map((k) => `<div class="pbcol"><div class="pbh">${names[k]}</div><ul>${secs[k].map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>`).join("")}</div>
-      ${l.changed ? `<div class="sub" style="margin-top:6px">Last change: ${esc(l.changed)}</div>` : ""}` : `<div class="empty" style="margin-top:8px">${busy ? "Building your first playbook…" : "Builds after a few reviewed games."}</div>`}
+    ${l.playbook ? `<div class="pbgrid">${order.filter((k) => (secs[k] || []).length).map((k) => `<div class="pbcol"><div class="pbh">${names[k]}</div><ul>${secs[k].map((x) => `<li>${pbText(x)}</li>`).join("")}</ul></div>`).join("")}</div>
+      ${l.changed ? `<div class="sub" style="margin-top:6px">Last change: ${pbText(l.changed)}</div>` : ""}` : `<div class="empty" style="margin-top:8px">${busy ? "Building your first playbook…" : "Builds after a few reviewed games."}</div>`}
     <div style="display:flex;gap:8px;margin-top:10px"><button id="pbupd" ${busy || !l.pending ? "disabled" : ""}>${busy ? '<span class="spin"></span> Updating…' : "Update now"}</button><button id="pbreset">Start over</button></div>
   </section>`;
 }
