@@ -216,7 +216,8 @@ def draft_prompt(d: dict) -> str:
          f"{d['analysis']['pool_size']} cards picked.",
          "PACK (ranked by score = GIH adjusted for color fit):"]
     for r in d["analysis"]["rows"]:
-        g = f"GIH {r['gih']}" + ("*" if r["low_sample"] else "") if r["gih"] is not None else "GIH --"
+        g = (f"GIH ~{r['gih']} (estimated from {'games played' if r.get('est') == 'gp' else 'pick order, rough'})"
+             if r.get("est") else f"GIH {r['gih']}" + ("*" if r["low_sample"] else "")) if r["gih"] is not None else "GIH --"
         extra = f" IWD {r['iwd']:+}" if r.get("iwd") is not None else ""
         extra += f" ATA {r['ata']}" if r.get("ata") else ""
         L.append(f"  {r['name']} {r['cost']} [{r['rarity']}] {r['type']} {r['pt']} | {g}{extra} | fit {r['fit']} "

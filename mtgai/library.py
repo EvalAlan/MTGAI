@@ -226,7 +226,7 @@ class Library:
                 if s and ratings_path(s).is_file():
                     r = rate(c, json.loads(ratings_path(s).read_text()))
                     if r:
-                        rating = {"set": s, **{k: r.get(k) for k in ("gih_wr", "iwd", "ata", "games")}}
+                        rating = {"set": s, **{k: r.get(k) for k in ("gih_wr", "est", "iwd", "ata", "games")}}
                         break
         except Exception:
             rating = None

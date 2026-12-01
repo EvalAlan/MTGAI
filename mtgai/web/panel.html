@@ -447,6 +447,8 @@ function cardImg(o, opt = {}) {
     (opt.cap ? `<div class="cap">${opt.cap}</div>` : "") + `</div>`;
 }
 const cn = (name, grp) => name ? `<span class="cn" data-name="${esc(name)}"${grp ? ` data-grp="${esc(grp)}"` : ""}>${esc(name)}</span>` : "";
+// a 17lands GIH figure: "~" when MTGAI estimated it (17lands hasn't rated the card yet), "*" for a small sample
+const gihv = (r) => (r.est ? "~" : "") + esc(r.gih) + (r.low_sample ? "*" : "");
 const cnList = (names) => (names || []).map((n) => cn(n)).join(", ");
 function linkNames(text, names) {
   // Escape text, then turn known card names into hoverable links.
@@ -513,7 +515,7 @@ async function inspect(grp, name) {
         <div class="tile"><div class="k">You own</div><div class="v ${d.owned != null && d.owned < 4 && d.rarity !== "L" ? "missing" : ""}">${d.owned == null ? "?" : d.owned >= 99 ? "∞" : esc(d.owned) + "/4"}</div><div class="s">${d.owned == null ? "collection not loaded" : ""}</div></div>
         ${recTile("You, when drawn", d.mine, "not drawn in a recorded game")}
         ${recTile("Opponents with it", d.theirs ? { ...d.theirs, wr: d.theirs.n ? Math.round(1000 - d.theirs.wr * 10) / 10 : null, w: d.theirs.l, l: d.theirs.w } : null, "never faced")}
-        ${d.rating ? `<div class="tile"><div class="k">17lands ${esc(d.rating.set)}</div><div class="v">${esc(d.rating.gih_wr ?? "—")}</div><div class="s">GIH win % · ATA ${esc(d.rating.ata ?? "—")}</div></div>` : ""}
+        ${d.rating ? `<div class="tile"><div class="k">17lands ${esc(d.rating.set)}</div><div class="v">${d.rating.est && d.rating.gih_wr != null ? "~" : ""}${esc(d.rating.gih_wr ?? "—")}</div><div class="s">${d.rating.est ? (d.rating.est === "gp" ? "estimated from games played · " : "rough estimate from pick order · ") : ""}GIH win % · ATA ${esc(d.rating.ata ?? "—")}</div></div>` : ""}
       </div>
       ${d.theirs && d.theirs.n ? `<div class="sub">“Opponents with it” is their win rate against you in games where they showed it.</div>` : ""}
       ${(d.legal || []).length ? `<div class="legal" style="margin-top:10px">${d.legal.map((l) => `<span class="${l.legal ? "y" : "n"}">${esc(l.label)}</span>`).join("")}</div>` : ""}
@@ -894,8 +896,8 @@ function miniDraft(d) {
   const adv = new Set(advisedNames());
   const top = a.rows.slice(0, 6);
   return `<section><div class="mrow"><b>Pack ${esc(d.pack)} pick ${esc(d.pick)}</b> <span class="sub">· your colors ${colorSpan(d.pool_summary.lane, "open")} · ${esc(d.pool.length)} picked</span></div>
-    ${imgsOn ? `<div class="crow" style="margin-top:6px">${top.map((r, i) => cardImg(r, { w: 84, badge: "#" + (i + 1), cls: adv.has(r.name) ? "adv" : "", cap: r.gih != null ? "GIH " + esc(r.gih) : "" })).join("")}</div>`
-             : top.map((r, i) => `<div class="mrow">#${i + 1} ${cn(r.name, r.id)} <span class="sub">${r.gih != null ? "GIH " + esc(r.gih) : ""}</span></div>`).join("")}
+    ${imgsOn ? `<div class="crow" style="margin-top:6px">${top.map((r, i) => cardImg(r, { w: 84, badge: "#" + (i + 1), cls: adv.has(r.name) ? "adv" : "", cap: r.gih != null ? "GIH " + gihv(r) : "" })).join("")}</div>`
+             : top.map((r, i) => `<div class="mrow">#${i + 1} ${cn(r.name, r.id)} <span class="sub">${r.gih != null ? "GIH " + gihv(r) : ""}</span></div>`).join("")}
     ${a.signals && a.signals.length ? `<div class="sub" style="margin-top:4px">${esc(a.signals[0])}</div>` : ""}</section>`;
 }
 // Deck tracker: what's left in your library and the chance of drawing it.
@@ -920,12 +922,12 @@ function renderDraft(d) {
   if (a) {
     const adv = new Set(advisedNames());
     h += `<h2 style="margin-top:12px">Pack ${esc(d.pack)} pick ${esc(d.pick)}${d.source === "screen" ? " (read from screen)" : ""}</h2>`;
-    if (imgsOn) h += `<div class="crow">${a.rows.map((r, i) => cardImg(r, { w: 138, cls: (i === 0 ? "can" : "") + (adv.has(r.name) ? " adv" : ""), badge: "#" + (i + 1), badge2: r.gih != null ? `${r.gih}${r.low_sample ? "*" : ""}` : "",
+    if (imgsOn) h += `<div class="crow">${a.rows.map((r, i) => cardImg(r, { w: 138, cls: (i === 0 ? "can" : "") + (adv.has(r.name) ? " adv" : ""), badge: "#" + (i + 1), badge2: r.gih != null ? gihv(r) : "",
       cap: `<span class="fit-${esc(r.fit)}">${esc(r.fit)}</span> · score ${esc(r.score)}${r.ata != null ? " · ATA " + esc(r.ata) : ""}` })).join("")}</div>
       <details style="margin-top:8px"><summary>Numbers</summary>`;
     h += `<table><tr><th>Card</th><th>Col</th><th class="num">GIH</th><th class="num">IWD</th><th class="num">ATA</th><th>Fit</th><th class="num">Score</th></tr>` +
       a.rows.map((r, i) => `<tr class="${i === 0 ? "best" : ""}" title="${esc(r.text)}"><td>${cn(r.name, r.id)} <span class="cost">${esc(r.cost)}</span> <span class="tag">${esc(r.rarity)}</span><div class="t sub">${esc(r.type)} ${esc(r.pt)}</div></td>
-        <td>${colorSpan(r.colors, '<span class="sub">C</span>')}</td><td class="num">${r.gih != null ? esc(r.gih) + (r.low_sample ? "*" : "") : "—"}</td>
+        <td>${colorSpan(r.colors, '<span class="sub">C</span>')}</td><td class="num">${r.gih != null ? gihv(r) : "—"}</td>
         <td class="num">${r.iwd != null ? esc(r.iwd) : "—"}</td><td class="num">${r.ata != null ? esc(r.ata) : "—"}</td>
         <td class="fit-${esc(r.fit)}">${esc(r.fit)}</td><td class="num">${esc(r.score)}</td></tr>`).join("") + `</table>`;
     if (imgsOn) h += `</details>`;
@@ -1446,7 +1448,7 @@ function renderReplay() {
   const strip = v.steps.map((x, j) => `${x.pick === 1 ? `<span class="sub pklab">P${esc(x.pack)}</span>` : ""}<button class="pk ${j === i ? "on" : ""}" data-rstep="${j}" title="P${x.pack}p${x.pick}${x.took_rank ? " · took #" + x.took_rank : ""}"><span class="${rankCls(x.took_rank, x.took_rated)}">${x.pick}</span></button>`).join("");
   const took = new Set(st.took);
   const cards = st.rows.length ? st.rows.map((r, k) => cardImg(r, { w: 112, badge: "#" + (k + 1), cls: (took.has(r.id) ? "can" : "") + (r.name === st.advised ? " adv" : ""),
-      cap: `${r.gih != null ? "GIH " + esc(r.gih) : "no rating yet"}${took.has(r.id) ? " · <b class='won'>taken</b>" : ""}` })).join("")
+      cap: `${r.gih != null ? "GIH " + gihv(r) : "no rating yet"}${took.has(r.id) ? " · <b class='won'>taken</b>" : ""}` })).join("")
     : st.took.map((g) => cardImg({ id: g, name: "" }, { w: 112, cls: "can", cap: "taken (pack not logged)" })).join("");
   const rv = S.reports["draftreview:" + v.key] || v.review;
   box.innerHTML = `<section><h2>Draft replay · ${esc(v.event)} · ${when(v.start)}${v.record ? ` · <span class="priv">${esc(v.record.w)}-${esc(v.record.l)}</span>` : ""}</h2>
@@ -1457,7 +1459,7 @@ function renderReplay() {
       ${st.lane ? `<span class="sub">· your colors then ${colorSpan(st.lane)}</span>` : ""}<button data-rclose style="margin-left:auto">Close</button></div>
     ${st.advice ? `<div class="row"><b class="gold">AI</b> ${esc(st.advice)}</div>` : ""}
     <div class="crow" style="margin-top:6px">${cards}</div>
-    <div class="sub" style="margin-top:6px">Green = your pick, gold = the AI's advice. Ranked by 17lands GIH win rate adjusted for your colors at that pick; unrated cards rank low. ← / → keys step through.</div>
+    <div class="sub" style="margin-top:6px">Green = your pick, gold = the AI's advice. Ranked by 17lands GIH win rate adjusted for your colors at that pick; ~ = estimated, because 17lands hasn't rated that card yet; unrated cards rank low. ← / → keys step through.</div>
     <div style="margin-top:10px"><button class="primary" data-rreview>${rv && rv.status === "done" ? "Review again" : "Ask AI to review this draft"}</button></div>${reportBox(rv)}</section>`;
 }
 document.addEventListener("click", (e) => {
@@ -2241,6 +2243,9 @@ function renderSeventeen(msg) {
       ${ok(v.running)}<div>${v.enabled ? `Uploading: ${v.running ? '<span class="won">running</span>' : '<span class="lost">not running</span>'} <button data-sl="disable">Turn off</button>`
         : `<button class="primary" data-sl="enable" ${v.installed && v.token_set ? "" : "disabled"}>Turn on uploading</button>`}</div>
     </div>
+    ${v.uploaded ? (() => { const u = v.uploaded; return `<div style="margin-top:10px">Sent in the last 7 days: <b>${esc(u.limited)}</b> draft/sealed match${u.limited === 1 ? "" : "es"}${u.picks ? ` (${esc(u.picks)} picks)` : ""}, <b>${esc(u.constructed)}</b> Constructed match${u.constructed === 1 ? "" : "es"}.</div>
+      <div class="sub" style="margin-top:4px">17lands' Event History only lists draft and sealed events, so Ladder and Play games are sent but never appear there.${u.limited ? "" : " Your next draft or sealed event will be the first thing to show up."}
+      17lands doesn't confirm tokens, so if a draft doesn't appear, check that the client token at <a href="https://www.17lands.com/account" target="_blank" rel="noopener" style="color:var(--accent)">17lands.com/account ↗</a> ends in <b>${esc((v.token_hint || "").replace("…", ""))}</b>.</div>`; })() : ""}
     ${msg ? `<div class="${msg.ok === false ? "err" : "sub"}" style="margin-top:8px">${esc(msg.text)}</div>` : ""}
     ${(v.log || []).length ? `<details style="margin-top:8px"><summary class="sub">Client log</summary><pre class="sub" style="white-space:pre-wrap;margin:4px 0 0">${esc(v.log.join("\n"))}</pre></details>` : ""}
   </section>`;

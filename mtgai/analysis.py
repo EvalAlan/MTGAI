@@ -63,8 +63,8 @@ def draft_pick(db: CardDB, pack: list[int], pool_ids: list[int], pick_no: tuple[
         if "Land" in c["type"] and not c["colors"] and "Basic" in c["type"]:
             score -= 20
         rows.append({"id": gid, "name": c["name"], "cost": c["cost"], "rarity": c["rarity"], "colors": c["colors"],
-                     "type": c["type"], "gih": g, "iwd": r.get("iwd"), "ata": r.get("ata"),
-                     "low_sample": bool(r) and r.get("gih_n", 0) < MIN_SAMPLE, "fit": fit, "score": round(score, 1),
+                     "type": c["type"], "gih": g, "est": r.get("est"), "iwd": r.get("iwd"), "ata": r.get("ata"),
+                     "low_sample": bool(r) and not r.get("est") and r.get("gih_n", 0) < MIN_SAMPLE, "fit": fit, "score": round(score, 1),
                      "text": c["text"], "pt": c["pt"]})
     rows.sort(key=lambda x: x["score"], reverse=True)
     pk, pi = pick_no

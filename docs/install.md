@@ -69,8 +69,10 @@ the game: it is sent to OpenAI or Anthropic. `knowledge/*.md` is git-ignored.
 - **Card images**: images of the cards in your decks are fetched in the background after startup (about
   85 KB each); others load the first time you see them.
 - **Draft ratings**: 17lands data for a set is downloaded (1-5 minutes) the first time you draft it. For a
-  brand-new set 17lands may not have published its dataset yet; MTGAI then uses its card-ratings data, which
-  only covers cards with enough games so far and is refreshed daily.
+  brand-new set 17lands may not have published its dataset yet; MTGAI then uses its card-ratings data from every
+  draft format, refreshed daily. 17lands only gives a card a win rate once it has about 500 games, so for cards
+  without one MTGAI estimates it, shown with a **~**: from the card's games-played win rate when 17lands has
+  that (close), otherwise from how early drafters take it (rough). The AI is told which numbers are estimates.
 
 ## Update
 

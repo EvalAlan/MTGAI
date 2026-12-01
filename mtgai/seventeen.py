@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import configparser
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -113,7 +114,28 @@ def recent_log(n: int = 6) -> list[str]:
     return [ln for ln in out.splitlines() if ln.strip()][-n:]
 
 
+CLIENT_LOG = Path.home() / ".seventeenlands" / "seventeenlands.log"
+_GAME = re.compile(r"Completed game: \{'event_name': '([^']*)', 'match_id': '([^']*)'")
+_PICK = re.compile(r"(?:Human )?[Dd]raft pick")
+
+
+def uploaded() -> dict:
+    """What the client has sent, from its own log files (the last 7 days): Limited vs Constructed matches and draft
+    picks. 17lands' Event History only lists draft and sealed events, so Constructed games never show there."""
+    lim, con, picks = set(), set(), 0
+    for f in sorted(CLIENT_LOG.parent.glob(CLIENT_LOG.name + "*")):
+        try:
+            text = f.read_text(errors="replace")
+        except OSError:
+            continue
+        for ev, mid in _GAME.findall(text):
+            (lim if any(k in ev for k in ("Draft", "Sealed", "Cube")) else con).add(mid)
+        picks += len(_PICK.findall(text))
+    return {"limited": len(lim), "constructed": len(con), "picks": picks}
+
+
 def status(enabled: bool) -> dict:
     t = token()
     return {"enabled": enabled, "installed": installed(), "version": VERSION, "token_set": bool(t),
-            "token_hint": f"…{t[-4:]}" if t else None, "running": running(), "log": recent_log() if enabled else []}
+            "token_hint": f"…{t[-4:]}" if t else None, "running": running(), "log": recent_log() if enabled else [],
+            "uploaded": uploaded() if enabled else None}

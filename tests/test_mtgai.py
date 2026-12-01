@@ -1181,5 +1181,37 @@ class TurnMemory(unittest.TestCase):
         self.assertIsNone(App.opponent_memory(fake, "Sparky"))
         self.assertIsNone(App.opponent_memory(fake, "Stranger"))
 
+    def test_rating_estimates(self):
+        from mtgai.ratings import with_estimates
+        cards = {f"c{i}": {"name": f"c{i}", "gih_wr": 55.0 + i % 5, "gp_wr": 54.0 + i % 5, "alsa": 6.0 - i % 5} for i in range(25)}
+        cards["gp"] = {"name": "gp", "gih_wr": None, "gp_wr": 57.0, "alsa": None}
+        cards["early"] = {"name": "early", "gih_wr": None, "gp_wr": None, "alsa": 1.5}
+        cards["late"] = {"name": "late", "gih_wr": None, "gp_wr": None, "alsa": 9.0}
+        cards["none"] = {"name": "none", "gih_wr": None, "gp_wr": None, "alsa": None}
+        d = with_estimates({"meta": {"baseline_wr": 55.0}, "cards": cards})
+        c = d["cards"]
+        self.assertEqual((c["gp"]["gih_wr"], c["gp"]["est"]), (58.0, "gp"))  # this set's GIH - GP offset is +1
+        self.assertEqual(c["early"]["est"], "pick")
+        self.assertGreater(c["early"]["gih_wr"], c["late"]["gih_wr"])  # taken earlier: estimated better
+        self.assertIsNone(c["none"]["gih_wr"])
+        self.assertNotIn("est", c["c1"])
+        self.assertIsNone(cards["gp"]["gih_wr"])  # the input (the cache file's data) is left alone
+        self.assertEqual((d["meta"]["rated"], d["meta"]["est_gp"], d["meta"]["est_pick"]), (25, 1, 2))
+
+    def test_seventeen_uploaded(self):
+        from mtgai import seventeen
+        with tempfile.TemporaryDirectory() as td:
+            log = Path(td) / "seventeenlands.log"
+            log.write_text("x,INFO,17Lands,Completed game: {'event_name': 'Ladder', 'match_id': 'a', 'on_play': False}\n"
+                           "x,INFO,17Lands,Completed game: {'event_name': 'Ladder', 'match_id': 'a', 'on_play': False}\n"
+                           "x,INFO,17Lands,Draft pick: {'x': 1}\n")
+            (Path(td) / "seventeenlands.log.2026-11-29").write_text(
+                "x,INFO,17Lands,Completed game: {'event_name': 'QuickDraft_TRK_20261119', 'match_id': 'b'}\n")
+            old, seventeen.CLIENT_LOG = seventeen.CLIENT_LOG, log
+            try:
+                self.assertEqual(seventeen.uploaded(), {"limited": 1, "constructed": 1, "picks": 1})
+            finally:
+                seventeen.CLIENT_LOG = old
+
 if __name__ == "__main__":
     unittest.main()

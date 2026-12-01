@@ -1208,13 +1208,13 @@ class App:
             if pack:
                 seen[(pk, pi)] = pack
                 a = analysis.draft_pick(self.db, pack, pool, (pk, pi), ratings, seen)
-                step["rows"] = [{"id": x["id"], "name": x["name"], "score": x["score"], "gih": x["gih"], "fit": x["fit"]}
+                step["rows"] = [{"id": x["id"], "name": x["name"], "score": x["score"], "gih": x["gih"], "est": x.get("est"), "fit": x["fit"]}
                                 for x in a["rows"]]
                 step["lane"] = a["lane"]
                 names = [x["name"] for x in a["rows"]]
                 for i, x in enumerate(a["rows"]):
                     if x["id"] in took:
-                        step["took_rank"], step["took_rated"] = i + 1, x["gih"] is not None
+                        step["took_rank"], step["took_rated"] = i + 1, x["gih"] is not None and not x.get("est")
                         break
                 if step["took_rank"] and step.get("took_rated"):
                     top1 += step["took_rank"] == 1
