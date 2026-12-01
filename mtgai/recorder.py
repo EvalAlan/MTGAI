@@ -112,6 +112,8 @@ class Game:
         self.log: list[list] = []            # [turn, seat, kind, grpId]
         self.life: dict[int, list] = {}      # seat -> [[turn, life], ...]
         self.attacked: set = set()           # (instanceId, turn)
+        self.hand_ids: list | None = None   # your hand's instances, latest seen
+        self.opening: list | None = None    # grpIds of the hand you kept (your hand when turn 1 starts)
 
 
 class Match:
@@ -521,7 +523,11 @@ class Recorder:
                 g.on_play = active_me if tn % 2 == 1 else not active_me
         for z in gs.get("zones") or []:
             m.zones[z.get("zoneId")] = (z.get("type"), z.get("ownerSeatId"))
+            if z.get("type") == "ZoneType_Hand" and me is not None and z.get("ownerSeatId") == me and g.opening is None:
+                g.hand_ids = list(z.get("objectInstanceIds") or [])
         self._timeline(g, gs, tn or g.turns, m.zones)
+        if g.opening is None and tn and g.hand_ids is not None:
+            g.opening = [g.objs[i][0] for i in g.hand_ids if i in g.objs]
         for o in gs.get("gameObjects") or []:
             gid, owner = o.get("grpId"), o.get("ownerSeatId")
             if not gid or o.get("type") != "GameObjectType_Card" or owner is None:
@@ -653,7 +659,7 @@ class Recorder:
                 if g.log or g.life:
                     who = lambda seat: "me" if seat == me else "opp"
                     log = {"events": [[t, who(seat), k, gid] for t, seat, k, gid in g.log],
-                           "life": {who(seat): pts for seat, pts in g.life.items()}}
+                           "life": {who(seat): pts for seat, pts in g.life.items()}, "opening": g.opening}
                     self.s.x("insert into gamelogs(match_id, game_no, log) values(?,?,?) on conflict(match_id, game_no) "
                              "do update set log=case when length(excluded.log)>=length(gamelogs.log) then excluded.log "
                              "else gamelogs.log end", (m.id, g.no, jdump(log)))

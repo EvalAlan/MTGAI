@@ -163,26 +163,82 @@ class Stats:
         return [m for m in self.match_rows() if m["deck_id"] == deck_id or (deck_name and m["deck"] == deck_name)]
 
     def card_performance(self, deck_id: str, deck_cards: list[int]) -> list[dict]:
-        """Win rate in games where you saw each card (drawn or in the opening hand) vs games you didn't."""
+        """Per card: win rate in games where you saw it (drawn or in the opening hand) vs games you didn't, how sure
+        that gap is, and, for games with a timeline (2026-11-30 on), win rate when it was in your kept opening hand
+        and when you cast or played it."""
         names = {self.name(g) for g in deck_cards if not self.is_land(g)}
         mids = {r[0] for r in self.s.q("select match_id from matches where deck_id=?", (deck_id,))}
         seen = defaultdict(lambda: [0, 0])
         total = [0, 0]
-        for r in self.s.q("select match_id, my_cards, won from games where won is not null"):
+        won_of = {}
+        games = []  # (length bucket, won, card names seen)
+        for r in self.s.q("select match_id, game_no, my_cards, won, turns from games where won is not null"):
             if r["match_id"] not in mids:
                 continue
+            won_of[(r["match_id"], r["game_no"])] = bool(r["won"])
             total[0 if r["won"] else 1] += 1
-            for nm in {self.name(g) for g in jload(r["my_cards"], [])}:
+            got = {self.name(g) for g in jload(r["my_cards"], [])} & names
+            games.append((self._length_bucket(r["turns"] or 0), bool(r["won"]), got))
+            for nm in got:
+                seen[nm][0 if r["won"] else 1] += 1
+        oh, cast = defaultdict(lambda: [0, 0]), defaultdict(lambda: [0, 0])
+        logged = [0, 0]  # games with an opening hand recorded
+        for r in self.s.q("select match_id, game_no, log from gamelogs"):
+            won = won_of.get((r["match_id"], r["game_no"]))
+            if won is None:
+                continue
+            lg = jload(r["log"], {}) or {}
+            i = 0 if won else 1
+            if lg.get("opening") is not None:
+                logged[i] += 1
+                for nm in {self.name(g) for g in lg["opening"]}:
+                    if nm in names:
+                        oh[nm][i] += 1
+            for nm in {self.name(e[3]) for e in lg.get("events") or [] if e[1] == "me" and e[2] in ("cast", "land")}:
                 if nm in names:
-                    seen[nm][0 if r["won"] else 1] += 1
+                    cast[nm][i] += 1
         out = []
         for nm in sorted(names):
             w, l = seen[nm]
             nw, nl = total[0] - w, total[1] - l
             wr_s, wr_n = pct(w, w + l), pct(nw, nw + nl)
+            raw = round(wr_s - wr_n, 1) if wr_s is not None and wr_n is not None else None
+            adj, z = self._adjusted_gap(games, nm)
             out.append({"name": nm, "seen": w + l, "wr_seen": wr_s, "not_seen": nw + nl, "wr_not_seen": wr_n,
-                        "delta": round(wr_s - wr_n, 1) if wr_s is not None and wr_n is not None else None})
+                        "raw_delta": raw, "delta": adj, "z": z,
+                        "sure": None if z is None else "likely" if abs(z) >= 2 else "maybe" if abs(z) >= 1.3 else "noise",
+                        "oh": sum(oh[nm]), "wr_oh": pct(oh[nm][0], sum(oh[nm])),
+                        "cast": sum(cast[nm]), "wr_cast": pct(cast[nm][0], sum(cast[nm]))})
         return sorted(out, key=lambda r: (r["delta"] is None, -(r["delta"] or 0)))
+
+    @staticmethod
+    def _length_bucket(turns: int) -> int:
+        """Game length bands (turns counted for both players). You see more of your deck in long games, and
+        aggro decks win short ones, so card gaps are compared within a band."""
+        return 0 if turns <= 6 else 1 if turns <= 9 else 2 if turns <= 12 else 3 if turns <= 16 else 4
+
+    @staticmethod
+    def _adjusted_gap(games: list, name: str) -> tuple[float | None, float | None]:
+        """Seen-vs-not-seen win-rate gap within game-length bands, weighted across bands, and its
+        Cochran-Mantel-Haenszel z score. (None, None) without enough games on both sides."""
+        num = den = a_sum = e_sum = v_sum = 0.0
+        for b in {g[0] for g in games}:
+            band = [g for g in games if g[0] == b]
+            x = [g[1] for g in band if name in g[2]]
+            y = [g[1] for g in band if name not in g[2]]
+            n1, n2 = len(x), len(y)
+            if n1 < 2 or n2 < 2:
+                continue
+            wt = n1 * n2 / (n1 + n2)
+            num += wt * (sum(x) / n1 - sum(y) / n2)
+            den += wt
+            n, wins = n1 + n2, sum(x) + sum(y)
+            a_sum += sum(x)
+            e_sum += n1 * wins / n
+            v_sum += n1 * n2 * wins * (n - wins) / (n * n * (n - 1))
+        if not den or sum(1 for g in games if name in g[2]) < 5 or sum(1 for g in games if name not in g[2]) < 5:
+            return None, None
+        return round(100 * num / den, 1), (round((a_sum - e_sum) / v_sum ** 0.5, 2) if v_sum else None)
 
     # ── anticipating the opponent ───────────────────────────────────────────
     def opp_index(self):
@@ -221,7 +277,7 @@ class Stats:
     def predict_opponent(self, seen_names: list[str], fmt: str | None, event: str | None, limit: int = 8) -> dict:
         """Cards that showed up alongside these in your past games against similar decks."""
         seen = {n for n in seen_names if n}
-        if not seen:
+        if len(seen) < 2:  # one card (a Seam Rip) fits too many decks: it called a Boros opponent a white Auras mirror
             return {"similar": 0, "cards": []}
         limited = fmt == "Limited"
         score = Counter()
@@ -233,8 +289,7 @@ class Stats:
             if not limited and f == "Limited":
                 continue
             ov = len(seen & names)
-            need = 1 if len(seen) == 1 else 2
-            if ov < need:
+            if ov < 2:
                 continue
             w = ov / len(seen)
             weight_total += w

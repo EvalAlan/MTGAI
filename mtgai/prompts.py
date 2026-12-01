@@ -17,6 +17,11 @@ WHY: the key reason, at most two short sentences.
 WATCH: what the opponent is likely to do next or the trick to respect (anticipate their line).
 NEXT: your plan for the next turn or the next picks.
 - For mulligans, DO is "Keep" or "Mulligan". For draft picks, DO is "Take <card name>".
+- Name cards exactly as the state lists them. Call tokens "<name> token" (e.g. "Spider token") so they can't be
+  mistaken for a card of that name, and name the card, not the ability word ("Veteran Survivor's trigger", not
+  "Survival"). Only suggest casting cards under DECISION NOW or YOUR HAND.
+- Count damage only from abilities that are active now. A Saga's next chapter happens when its line says, not this
+  turn.
 - When two lines are close, pick the safer one and say the risk in WHY.
 - Conceding: only when the ANALYSIS has a "Concede check" and you agree the game is lost: no card in hand and
   no realistic draw (use the YOUR LIBRARY chances) stops their lethal or wins first. Then DO is "Concede" and WHY
@@ -63,6 +68,25 @@ def parse_answer(text: str) -> dict:
 # ── game ────────────────────────────────────────────────────────────────────
 
 
+def _saga(o: dict) -> str | None:
+    """Which Saga chapters have happened and when the next one comes, so the AI doesn't count chapter III's
+    double strike on the turn chapter II resolved."""
+    if "Saga" not in (o.get("type") or ""):
+        return None
+    lore = 0
+    for c in o.get("counters", []):
+        n, _, kind = c.partition(" ")
+        if kind.lower() == "lore" and n.isdigit():
+            lore = int(n)
+    chapters = [p.strip() for p in (o.get("text") or "").split(" / ") if p.strip()]
+    if not chapters or not lore:
+        return None
+    if lore >= len(chapters):
+        return f"final chapter {lore} done, sacrificed once it resolves"
+    return (f"chapter{'s 1-' if lore > 1 else ' '}{lore} done; chapter {lore + 1} ({chapters[lore]}) comes at its "
+            "controller's next precombat main")
+
+
 def _perm(o: dict, text: bool = True) -> str:
     s = o["name"]
     if o.get("cost"):
@@ -77,6 +101,9 @@ def _perm(o: dict, text: bool = True) -> str:
     if o.get("damage"):
         flags.append(f"{o['damage']} damage")
     flags += o.get("counters", [])
+    saga = _saga(o)
+    if saga:
+        flags.append(saga)
     if o.get("keywords"):
         flags += o["keywords"]
     if flags:
@@ -273,9 +300,14 @@ def deck_review_prompt(d: dict) -> str:
     if d.get("side"):
         L.append("SIDEBOARD: " + ", ".join(f"{n}x {c}" for c, n in d["side"]))
     if d.get("perf"):
-        L.append("CARD PERFORMANCE (win rate in games you saw the card vs games you didn't):")
-        L += [f"  {r['name']}: {r['wr_seen']}% seen in {r['seen']} games vs {r['wr_not_seen']}% "
-              f"({r['delta']:+})" for r in d["perf"] if r["delta"] is not None and r["seen"] >= 3][:30]
+        L.append("CARD PERFORMANCE (win rate in games you saw the card vs games you didn't; the gap compares games of "
+                 "similar length, because you see more cards in long games; 'likely' = statistically solid, 'noise' = "
+                 "don't act on it):")
+        L += [f"  {r['name']}: {r['wr_seen']}% seen in {r['seen']} games vs {r['wr_not_seen']}% not seen; "
+              f"same-length gap {r['delta']:+} ({r['sure']})"
+              + (f"; in opening hand {r['oh']} games {r['wr_oh']}%" if r.get("oh") else "")
+              + (f"; cast {r['cast']} games {r['wr_cast']}%" if r.get("cast") else "")
+              for r in d["perf"] if r["delta"] is not None and r["seen"] >= 3][:30]
     if d.get("opponents"):
         L.append("OPPONENT COLORS FACED: " + ", ".join(f"{o['key']} {o['w']}-{o['l']}" for o in d["opponents"][:8]))
     if d.get("common_opp_cards"):

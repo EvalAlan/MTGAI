@@ -81,8 +81,34 @@ class Decks:
             "opponents": opp_cols, "common_opp_cards": [c for c, _ in faced.most_common(30)],
             "perf": self.stats.card_performance(deck_id, main) if ms else [],
             "matches": ms[:30], "missing": missing, "illegal": legal(self.db, main + side, fmt) if fmt else [],
-            "versions": versions[:20], "collection": self.coll.source,
+            "versions": versions[:20], "history": self.version_history(deck_id), "collection": self.coll.source,
         }
+
+    def version_history(self, deck_id: str) -> list[dict]:
+        """Each list you played this deck with (from the decklist saved with every match), oldest first: when, your
+        record with it, and what changed from the list before. Empty until the deck has been played with two lists."""
+        rows = self.s.q("select deck_cards, start, won from matches where deck_id=? and deck_cards is not null "
+                        "order by start", (deck_id,))
+        vers: list[dict] = []
+        for r in rows:
+            key = tuple(sorted(jload(r["deck_cards"], [])))
+            if not key:
+                continue
+            if not vers or vers[-1]["key"] != key:
+                vers.append({"key": key, "first": r["start"], "last": r["start"], "w": 0, "l": 0})
+            v = vers[-1]
+            v["last"] = r["start"]
+            if r["won"] is not None:
+                v["w" if r["won"] else "l"] += 1
+        if len(vers) < 2:
+            return []
+        out = []
+        for i, v in enumerate(vers):
+            cur = Counter(self.db.card(g)["name"] for g in v["key"])
+            prev = Counter(self.db.card(g)["name"] for g in vers[i - 1]["key"]) if i else Counter()
+            out.append({"first": v["first"], "last": v["last"], **rec(v["w"], v["l"]), "cards": sum(cur.values()),
+                        "added": sorted((cur - prev).items()) if i else [], "removed": sorted((prev - cur).items()) if i else []})
+        return out[::-1]
 
     def review_context(self, deck_id: str) -> dict | None:
         d = self.detail(deck_id)

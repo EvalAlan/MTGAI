@@ -1213,5 +1213,50 @@ class TurnMemory(unittest.TestCase):
             finally:
                 seventeen.CLIENT_LOG = old
 
+    def test_card_gap_adjusts_for_game_length(self):
+        from mtgai.stats import Stats
+        # "X" is only seen in long games, which this deck loses more often; within each length band it changes nothing
+        games = [(0, True, set())] * 16 + [(0, False, set())] * 4 + [(0, True, {"X"})] * 4 + [(0, False, {"X"})] * 1 \
+              + [(4, True, set())] * 2 + [(4, False, set())] * 3 + [(4, True, {"X"})] * 8 + [(4, False, {"X"})] * 12
+        gap, z = Stats._adjusted_gap(games, "X")
+        self.assertEqual(gap, 0.0)
+        self.assertAlmostEqual(z, 0.0, places=2)
+        bad = [(0, True, set())] * 20 + [(0, False, set())] * 5 + [(0, True, {"Y"})] * 5 + [(0, False, {"Y"})] * 20
+        gap, z = Stats._adjusted_gap(bad, "Y")
+        self.assertLess(gap, -50)
+        self.assertLess(z, -2)
+        self.assertEqual(Stats._adjusted_gap(bad[:3], "Y"), (None, None))
+        self.assertEqual([Stats._length_bucket(t) for t in (4, 8, 12, 15, 30)], [0, 1, 2, 3, 4])
+
+    def test_deck_version_history(self):
+        from types import SimpleNamespace as NS
+        from mtgai.decks import Decks
+        from mtgai.store import Store
+        with tempfile.TemporaryDirectory() as td:
+            st = Store(Path(td) / "t.db")
+            ins = lambda mid, cards, start, won: st.x(
+                "insert into matches(match_id, deck_id, deck_cards, start, won) values(?,?,?,?,?)",
+                (mid, "d", json.dumps(cards), start, won))
+            ins("a", [1, 1, 2], "2026-11-01", 1); ins("b", [2, 1, 1], "2026-11-02", 0)
+            ins("c", [1, 3, 3], "2026-11-03", 1); ins("x", [9], "2026-11-04", 1)
+            st.x("update matches set deck_id='other' where match_id='x'")
+            db = NS(card=lambda g: {"name": {1: "One", 2: "Two", 3: "Three"}.get(g, "?")})
+            h = Decks(st, db, None, None, None).version_history("d")
+            self.assertEqual(len(h), 2)  # a and b are the same list in a different order
+            self.assertEqual((h[0]["w"], h[0]["l"], h[0]["added"], h[0]["removed"]), (1, 0, [("Three", 2)], [("One", 1), ("Two", 1)]))
+            self.assertEqual((h[1]["w"], h[1]["l"], h[1]["first"], h[1]["last"]), (1, 1, "2026-11-01", "2026-11-02"))
+            st.x("delete from matches where match_id='c'")
+            self.assertEqual(Decks(st, db, None, None, None).version_history("d"), [])
+
+    def test_saga_chapter_timing_in_prompt(self):
+        from mtgai.prompts import _perm
+        o = {"name": "Origin of Spider-Man", "cost": "{1}{W}", "type": "Enchantment — Saga", "counters": ["2 Lore"],
+             "text": "Create a 2/1 Spider. / Put a +1/+1 counter on target creature. / Target creature gains double strike."}
+        line = _perm(o)
+        self.assertIn("chapters 1-2 done; chapter 3 (Target creature gains double strike.)", line)
+        self.assertIn("final chapter 3 done", _perm(dict(o, counters=["3 Lore"])))
+        self.assertNotIn("chapter", _perm({"name": "Bear", "type": "Creature — Bear", "power": 2, "toughness": 2}))
+
+
 if __name__ == "__main__":
     unittest.main()

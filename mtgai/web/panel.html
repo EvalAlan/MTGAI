@@ -1346,6 +1346,28 @@ function oppMemory(om, inMatch) {
 }
 
 document.addEventListener("click", (e) => { const r = e.target.closest(".omrow[data-mid]"); if (r && !e.target.closest(".cn")) openMatch(r.dataset.mid); });
+// Deck page: win rate with and without each card. The gap compares games of similar length (you see more of your
+// deck in long games, and fast decks win short ones), with how sure it is; opening-hand and cast columns appear
+// once games have a timeline.
+function perfTable(perf, ids) {
+  const hasOh = perf.some((r) => r.oh), hasCast = perf.some((r) => r.cast);
+  const SURE = { likely: ["likely real", ""], maybe: ["maybe", ""], noise: ["probably noise", "sub"] };
+  const gap = (r) => {
+    if (r.delta == null) return '<td class="num sub">—</td>';
+    const [lab, cls] = SURE[r.sure] || ["", "sub"];
+    const col = r.sure === "noise" || !r.sure ? "sub" : r.delta > 0 ? "won" : "lost";
+    return `<td class="num ${col}" title="Raw gap ${r.raw_delta > 0 ? "+" : ""}${esc(r.raw_delta)}; z ${esc(r.z ?? "—")}">${r.delta > 0 ? "+" : ""}${esc(r.delta)}</td><td class="${cls}">${r.sure === "likely" ? `<b>${lab}</b>` : lab}</td>`;
+  };
+  const cell = (n, wr) => n ? `<td class="num">${esc(wr ?? "—")}% <span class="sub">${esc(n)}</span></td>` : '<td class="num sub">—</td>';
+  const stand = perf.filter((r) => r.sure === "likely");
+  const note = stand.length ? `<div style="margin:6px 0">${stand.map((r) => `${cn(r.name, ids[r.name])} <span class="${r.delta > 0 ? "won" : "lost"}">${r.delta > 0 ? "+" : ""}${esc(r.delta)}</span>`).join(" · ")} <span class="sub">stand${stand.length === 1 ? "s" : ""} out beyond chance.</span></div>` : "";
+  return `<section><h2>Card performance</h2>
+    <div class="sub">Win rate in games where you saw the card (drawn or in your opening hand) vs games you didn't. The gap compares games
+      of similar length, because you see more of your deck in long games and fast decks win the short ones. Only "likely real" gaps are worth acting on.${hasOh || hasCast ? " Opening hand and Cast count games with a timeline (Nov 30, 2026 on)." : ""}</div>
+    ${note}
+    <table><tr><th>Card</th><th class="num">Seen</th><th class="num">Win % seen</th><th class="num">Not seen</th><th class="num">Win % not seen</th><th class="num">Gap</th><th></th>${hasOh ? '<th class="num">Opening hand</th>' : ""}${hasCast ? '<th class="num">Cast</th>' : ""}</tr>
+    ${perf.map((r) => `<tr><td>${cn(r.name, ids[r.name])}</td><td class="num">${esc(r.seen)}</td><td class="num priv">${esc(r.wr_seen ?? "—")}</td><td class="num">${esc(r.not_seen)}</td><td class="num priv">${esc(r.wr_not_seen ?? "—")}</td>${gap(r)}${hasOh ? cell(r.oh, r.wr_oh) : ""}${hasCast ? cell(r.cast, r.wr_cast) : ""}</tr>`).join("")}</table></section>`;
+}
 async function openMatch(id, gameNo) {
   const d = await getJSON("/api/match?id=" + enc(id));
   if (!d || d.error) { toast("Couldn't open that match"); return; }
@@ -1556,8 +1578,12 @@ function renderDecksPage() {
         ${(d.opponents || []).length ? `<h2 style="margin-top:14px">Against</h2>${groupTable(d.opponents, "Opponent colors", 8)}` : ""}</section></div>`;
     }
     if (d.matchups && (d.matchups.rows || []).length) h += `<section class="pv"><h2>Matchups <span class="sub">this deck against each meta deck</span></h2>${matchupTable(d.matchups)}</section>`;
-    if ((d.perf || []).length) h += `<section><h2>Card performance</h2><div class="sub">Win rate in games where you drew the card vs games you didn't. Cards seen mostly in long games look worse; small gaps are noise.</div>
-      <table><tr><th>Card</th><th class="num">Seen</th><th class="num">Win % seen</th><th class="num">Not seen</th><th class="num">Win % not seen</th><th class="num">Gap</th></tr>${d.perf.map((r) => `<tr><td>${cn(r.name, ids[r.name])}</td><td class="num">${esc(r.seen)}</td><td class="num">${esc(r.wr_seen ?? "—")}</td><td class="num">${esc(r.not_seen)}</td><td class="num">${esc(r.wr_not_seen ?? "—")}</td><td class="num ${r.delta > 3 ? "won" : r.delta < -3 ? "lost" : ""}">${r.delta == null ? "—" : (r.delta > 0 ? "+" : "") + esc(r.delta)}</td></tr>`).join("")}</table></section>`;
+    if ((d.perf || []).length) h += perfTable(d.perf, d.ids || {});
+    if ((d.history || []).length) h += `<section><h2>Versions <span class="sub">each list you played, newest first, with your record</span></h2>
+      <table><tr><th>Played</th><th class="num">Record</th><th>Changes from the list before</th></tr>
+      ${d.history.map((v) => `<tr><td class="sub">${when(v.first)}${v.last !== v.first ? ` – ${when(v.last)}` : ""}</td>
+        <td class="num priv ${v.wr >= 50 ? "won" : v.wr != null ? "lost" : ""}">${esc(v.w)}-${esc(v.l)}${v.wr != null ? ` <span class="sub">${esc(v.wr)}%</span>` : ""}</td>
+        <td>${v.added.length || v.removed.length ? [...v.added.map(([n, k]) => `<span class="won">+${esc(k)}</span> ${cn(n)}`), ...v.removed.map(([n, k]) => `<span class="lost">−${esc(k)}</span> ${cn(n)}`)].join(", ") : '<span class="sub">first list</span>'}</td></tr>`).join("")}</table></section>`;
     if ((d.common_opp_cards || []).length) h += `<section><h2>Cards you face most with this deck</h2>${imgsOn ? `<div class="crow">${d.common_opp_cards.slice(0, 20).map((n) => cardImg({ name: n }, { w: 84 })).join("")}</div>` : `<div class="chips">${d.common_opp_cards.map((c) => `<span>${cn(c)}</span>`).join("")}</div>`}</section>`;
   } else {
     h += `<section><div class="empty">Pick a deck.</div></section>`;
@@ -2383,6 +2409,7 @@ document.addEventListener("keydown", (e) => {
 
 const QP = new URLSearchParams(location.search);  // deep links: ?card=<id or name>, ?build=<saved deck id>, ?meta=<archetype id>&fmt=, ?match=<id>&game=
 if (QP.get("replay")) setTimeout(() => openReplay(QP.get("replay")), 300);
+if (QP.get("deck")) selDeck = QP.get("deck");  // ?deck=<deck id>#decks
 if (QP.get("meta")) { metaSel = QP.get("meta"); if (QP.get("fmt")) MF.fmt = QP.get("fmt"); }
 if (QP.get("build")) getJSON("/api/build?id=" + enc(QP.get("build"))).then((d) => { if (!d.error) { bSet(d, true); renderDeckPanel(); } });
 show(location.hash.slice(1) || "live");

@@ -187,7 +187,14 @@ Daily and weekly win rewards left (and their gold), open quests and unused token
   - your record against each opponent color pair, and **matchups**: your record against each meta deck.
 - **Decklist** as card images grouped by type, with copies you don't own dimmed.
 - **Missing cards** and the wildcards to craft them; cards not legal in the deck's format.
-- **Card performance**: win rate in games where you drew each card vs games you didn't.
+- **Card performance**: win rate in games where you saw each card (drawn or in your opening hand) vs games you
+  didn't. The gap compares games of similar length, because you see more of your deck in long games and fast decks
+  win the short ones (a raw comparison makes every card in an aggro deck look bad). Each gap is marked "likely
+  real", "maybe" or "probably noise" (a Cochran-Mantel-Haenszel test), and the cards that stand out beyond chance
+  are named above the table. For games from Nov 30, 2026 on it also shows win rate with the card in your kept
+  opening hand and when you cast it. The AI deck review gets all of this.
+- **Versions**: each list you've played the deck with, newest first, with your record and what changed (+/−
+  cards). Appears once you've played two different lists.
 - **Cards you face most** with this deck.
 - **Ask AI to review this deck**: uses the record, card stats, matchups and your collection. Every card
   the AI suggests is checked: owned or not, legal or not, and how many wildcards it costs.
