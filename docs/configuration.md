@@ -34,6 +34,8 @@ provider, auto advice or triggers in the panel writes it. Any key you leave out 
 | `codex.model` / `codex.effort` | `null` / `"low"` | Model and reasoning effort passed to `codex exec`. `null` = the CLI's default model. |
 | `claude.model` / `claude.effort` | `"sonnet"` / `"low"` | Model and effort passed to `claude -p`. Low effort measured about a third fewer output tokens and faster answers with similar advice; `null` = Claude's default. |
 | `agy.model` | `"gemini-3.8-flash-low"` | Model passed to `agy -p`. Note: Antigravity's CLI adds about 19k tokens of its own instructions to every call (measured), so it uses the most tokens per question of the three providers; `agy models` lists them (Gemini, plus Claude and GPT-OSS models through Antigravity). The low-effort Flash model answers in about 5 s; medium and high are slower but more careful. |
+| `hard_effort` | `"medium"` | Reasoning effort for hard spots (lethal or a deadly swing back on board, a concede check, low life, a big board), about one decision in six. |
+| `build_effort` | `"high"` | Reasoning effort for Draft and Sealed deck builds (no clock; about a minute). |
 | `host` / `port` | `127.0.0.1` / `47380` | Where the panel listens. Keep `127.0.0.1` unless you know why: the panel has no login. |
 | `auto` | `true` | Ask the AI automatically at the triggers below. Off = only when you press **Ask now**. |
 | `triggers.*` | all `true` | `mulligan` (and play/draw), `main` (your main phases), `attack`, `block`, `targets`, `choices` (scry, surveil, etc.), `response` (opponent spells/attacks), `draft` (each pick), `deck` (deck build after a draft), `sealed`, `sideboard` (Bo3), `review` (after each game). |

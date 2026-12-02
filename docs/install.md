@@ -59,6 +59,10 @@ Copy `knowledge/player.example.md` to `knowledge/player.md` and edit it (how you
 you want). Every `*.md` in `knowledge/` except `*.example.md` is added to each AI question, so keep it about
 the game: it is sent to OpenAI or Anthropic. `knowledge/*.md` is git-ignored.
 
+`knowledge/sets/<SET>.md` holds set primers (shipped, e.g. `TRK.md`), and `knowledge/decks/*.md` your own
+deck notes (git-ignored; start each with `# <Deck Name>` exactly as Arena names the deck). See
+[features](features.md#how-the-ai-is-asked).
+
 ## First run
 
 - **History**: built from `Player.log` as you play. If [Scry 2](https://github.com/ShawnMcCool/scry-2) is

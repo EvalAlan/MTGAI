@@ -5,3 +5,6 @@ tests/fixtures/*.log
 # personal AI context (see knowledge/player.example.md)
 knowledge/*.md
 !knowledge/*.example.md
+
+# per-deck notes come from your own games
+knowledge/decks/

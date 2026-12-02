@@ -40,6 +40,21 @@ def bot_pick(event, pk, pi, card):
     return "[UnityCrossThreadLogger]==> BotDraft_DraftPick " + json.dumps({"id": "x", "request": json.dumps(req)}) + "\n"
 
 
+class _FakeTypesDB:
+    """Just enough card database for Snapshotter.obj."""
+    def card(self, gid):
+        return {"name": "Nog, Ambitious Cadet", "cost": "{B}{G}", "type": "Legendary Creature — Ferengi Rogue",
+                "text": "Menace / {1}: If Nog is a Rogue, he becomes a Ferengi Scout.", "keywords": ["Menace"]}
+
+    def q(self, sql, args=()):
+        if "Abilities" in sql:
+            return [({10: 1, 11: 2}[args[0]],)]
+        return [("Legendary",), ("Creature",), ("Ferengi",), ("Scout",), ("Rogue",), ("El-Aurian",)]
+
+    def loc(self, i):
+        return {1: "{1}: If CARDNAME is a Rogue, he becomes a Ferengi Scout.", 2: "Whenever this creature attacks, scry 1."}[i]
+
+
 class LogTail(unittest.TestCase):
     def test_multiline_and_inline_json(self):
         p = EntryParser()
@@ -143,6 +158,51 @@ class Combat(unittest.TestCase):
         a = prompts.parse_answer("**DO:** Attack with both\nWHY: they're tapped out\nWATCH: nothing\nNEXT: cast the 4-drop")
         self.assertEqual(a["do"], "Attack with both")
         self.assertEqual(a["next"], "cast the 4-drop")
+        self.assertEqual(a["steps"], [])
+
+    def test_steps(self):
+        a = prompts.parse_answer("DO: 1. Play Forest 2. Cast Elves on nothing 3) Attack with Bear, keep Wall back\nWHY: x")
+        self.assertEqual(a["steps"], ["Play Forest", "Cast Elves on nothing", "Attack with Bear, keep Wall back"])
+        self.assertEqual(prompts.parse_answer("DO:\n1. Play Forest\n2. Pass\nWHY: x")["steps"], ["Play Forest", "Pass"])
+        self.assertEqual(prompts.steps("Attack with 2 creatures"), [])
+        self.assertEqual(prompts.steps("Keep"), [])
+
+    def test_compact_history(self):
+        h = ["T5 you: CastSpell Bear", "T5 you: Resolve Bear", "T5 life opp -4", "T5 life opp -1",
+             "T6 opp: CastSpell Shock", "T6 opp: PlayLand Mountain"]
+        self.assertEqual(prompts.compact_history(h),
+                         ["T5 you: cast Bear", "T5 life opp -5", "T6 opp: cast Shock", "T6 opp: land Mountain"])
+
+    def test_option_ability_shortened(self):
+        long = "Unexplored Territory: {1}, {T}, Sacrifice CARDNAME: Search your library for a basic land card, put it onto the battlefield tapped"
+        out = prompts._opt(long)
+        self.assertTrue(out.startswith("Unexplored Territory: {1}, {T}, Sacrifice Unexplored Territory"))
+        self.assertTrue(out.endswith("…") and len(out) < len(long))
+        self.assertEqual(prompts._opt("Bat'leth: Equip {2}"), "Bat'leth: Equip {2}")
+
+    def test_same_card_text_once(self):
+        seen = set()
+        o = {"name": "Bear", "type": "Creature — Bear", "power": 2, "toughness": 2, "text": "Vigilance (It doesn't tap.)"}
+        self.assertTrue(prompts._perm(o, seen=seen).endswith(":: Vigilance"))  # reminder text dropped
+        self.assertTrue(prompts._perm(o, seen=seen).endswith("(same text as above)"))
+
+    def test_notes_by_kind(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            k = Path(d)
+            (k / "player.md").write_text("I like green.")
+            (k / "sets").mkdir()
+            (k / "sets" / "ABC.md").write_text("# ABC\n## Rules\nrule-x\n## Draft\ndraft-y\n")
+            (k / "decks").mkdir()
+            (k / "decks" / "d.md").write_text("# Mono-Green Stompy\n- deck-z\n")
+            self.assertIn("I like green.", prompts.knowledge(k))
+            g = prompts.notes(k, "game", "event PremierDraft_ABC_2026 | your deck: Mono-Green Stompy")
+            self.assertIn("rule-x", g)
+            self.assertNotIn("draft-y", g)
+            self.assertIn("deck-z", g)
+            self.assertIn("draft-y", prompts.notes(k, "pick", "Draft pick: x (set ABC, human)"))
+            self.assertEqual(prompts.notes(k, "game", "event Ladder | your deck: Other"), "")
+            self.assertTrue(prompts.with_context("Q?", g).endswith("---\n\nQ?"))
 
 
 @unittest.skipUnless(HAVE_DB, "MTGA card database not installed")
@@ -214,6 +274,36 @@ class ConcedeCheck(unittest.TestCase):
         self.assertEqual(analysis._through(att, one), 7)
         self.assertEqual(analysis._through(att, one + [dict(one[0], id=10)]), 0)
 
+    def _an(self, s):
+        for side in (s["me"], s["opp"]):
+            side.setdefault("open_colors", "")
+        s.setdefault("hand", [])
+        from mtgai.cards import CardDB
+        if not hasattr(ConcedeCheck, "_db"):
+            ConcedeCheck._db = CardDB(find_card_db())
+        return analysis.game_analysis(ConcedeCheck._db, s, None, False, None)
+
+    def test_lethal_on_board_and_swing_back(self):
+        s = self.state([(1, 3, 3), (2, 3, 3)], [(10, 1, 1)], life=20, their_life=3)
+        notes = " ".join(self._an(s)["notes"])
+        self.assertIn("LETHAL ON BOARD", notes)  # one chump: 3 still gets through
+        s = self.state([(1, 3, 3), (2, 2, 2, {"sick": True})], [(10, 1, 1), (11, 5, 5, {"kw": ["Flying"]})],
+                       life=5, their_life=20)
+        an = self._an(s)
+        self.assertEqual(an["alpha"]["back"], 5)  # the sick 2/2 stays home but can't block the flyer
+        self.assertIn("WHICH WOULD KILL YOU", " ".join(an["notes"]))
+        s["opp"]["permanents"][1]["keywords"] = []
+        s["me"]["life"] = 20
+        self.assertNotIn("WHICH WOULD KILL YOU", " ".join(self._an(s)["notes"]))
+
+    def test_hard_spot(self):
+        s = self.state([(1, 3, 3)], [(10, 1, 1)], life=20, their_life=20)
+        s["analysis"] = self._an(s)
+        self.assertFalse(analysis.hard_spot(s))
+        s = self.state([(1, 3, 3)], [(10, 9, 9)], life=5, their_life=20)
+        s["analysis"] = self._an(s)
+        self.assertTrue(analysis.hard_spot(s))
+
     def test_boosts_make_concede_check_fire(self):
         # Game 1 of the TRK Premier run: Vash alone vs Captain, Kirk and Una at 7 life.
         s = self.state([(1, 2, 4)], [(10, 2, 3, {"text": self.CAPTAIN}), (11, 3, 3), (12, 4, 5, {"text": self.UNA})],
@@ -221,6 +311,18 @@ class ConcedeCheck(unittest.TestCase):
         c = analysis.concede_check(s)
         self.assertIsNotNone(c)
         self.assertGreaterEqual(c["through"], 7)
+
+    def test_resolved_boosts_not_counted_twice(self):
+        # Their turn, combat: the Captain's beginning-of-combat pump already shows in the 4/3 on the board.
+        theirs = [(10, 5, 3, {"text": self.CAPTAIN, "attacking": True}), (11, 4, 3, {"attacking": True})]
+        s = self.state([(1, 2, 4)], theirs, life=7, active="opp", phase="Combat", step="DeclareBlock")
+        self.assertEqual(analysis.pending_boosts(s), [])
+        s["phase"], s["step"] = "Main1", ""
+        for o in s["opp"]["permanents"]:
+            o.pop("attacking")
+        self.assertTrue(analysis.pending_boosts(s))  # before combat it's still to come
+        s["phase"], s["step"], s["stack"] = "Combat", "BeginCombat", [{"who": "opp", "name": "ability of C10"}]
+        self.assertTrue(analysis.pending_boosts(s))  # on the stack: not in the numbers yet
 
 
 class AdviceTracking(unittest.TestCase):
@@ -1045,7 +1147,7 @@ class TurnMemory(unittest.TestCase):
             def ask(self, *a, **k):
                 raise llm.Cancelled()
         fake.provider, fake.cfg, fake.done_keys = P(), {"knowledge_dir": "/nonexistent"}, set()
-        fake.learning = type("L", (), {"prompt_text": lambda self: ""})()
+        fake.learning = type("L", (), {"prompt_text": lambda self, *a: ""})()
         seen = []
         fake.set_advice = lambda adv, final=False: seen.append(adv["status"])
         fake._log_advice = lambda job, adv: None
@@ -1057,6 +1159,40 @@ class TurnMemory(unittest.TestCase):
         self.assertEqual(seen[-1], "superseded")
         self.assertNotIn(main, fake.done_keys)  # the plan asks again when the main phase returns
         self.assertIn(tgt, fake.done_keys)      # a target you already answered doesn't
+
+    def test_run_job_layout_and_effort(self):
+        """The system prompt stays the same between calls (prompt cache); notes and playbook go with the question;
+        hard spots ask for more effort."""
+        from mtgai.app import App, Job
+        with tempfile.TemporaryDirectory() as d:
+            k = Path(d)
+            (k / "player.md").write_text("player-note")
+            (k / "decks").mkdir()
+            (k / "decks" / "a.md").write_text("# Mono-White Auras\n- deck-note\n")
+            calls = []
+            class P:
+                label = staticmethod(lambda: "fake")
+                def ask(self, system, user, **kw):
+                    calls.append((system, user, kw.get("effort")))
+                    return "DO: 1. Play Plains 2. Attack\nWHY: w\nWATCH: x\nNEXT: y"
+            fake = type("F", (), {})()
+            fake.provider, fake.cfg, fake.done_keys = P(), {"knowledge_dir": d}, set()
+            fake.learning = type("L", (), {"prompt_text": lambda self, *a: "THIS PLAYER'S PLAYBOOK:\nPLAY:\n- pb-line"})()
+            got = []
+            fake.set_advice = lambda adv, final=False: got.append(adv)
+            fake._log_advice = lambda job, adv: None
+            App.run_job(fake, Job(("g", 1), "game", "x", "Q? | your deck: Mono-White Auras"))
+            App.run_job(fake, Job(("g", 2), "game", "y", "Q2? | your deck: Mono-White Auras", context={"hard": True}))
+        (s1, u1, e1), (s2, u2, e2) = calls
+        self.assertEqual(s1, s2)
+        self.assertIn("player-note", s1)
+        self.assertNotIn("deck-note", s1)
+        self.assertNotIn("pb-line", s1)
+        self.assertIn("deck-note", u1)
+        self.assertIn("pb-line", u1)
+        self.assertTrue(u1.endswith("Q? | your deck: Mono-White Auras"))
+        self.assertEqual((e1, e2), (None, "medium"))
+        self.assertEqual(got[-1]["answer"]["steps"], ["Play Plains", "Attack"])
 
     def test_idle_main_phase(self):
         from mtgai.app import App
@@ -1254,8 +1390,40 @@ class TurnMemory(unittest.TestCase):
              "text": "Create a 2/1 Spider. / Put a +1/+1 counter on target creature. / Target creature gains double strike."}
         line = _perm(o)
         self.assertIn("chapters 1-2 done; chapter 3 (Target creature gains double strike.)", line)
+        self.assertIn("on your next turn, NOT this turn", _perm(dict(o, _saga_when="on your next turn, NOT this turn")))
         self.assertIn("final chapter 3 done", _perm(dict(o, counters=["3 Lore"])))
         self.assertNotIn("chapter", _perm({"name": "Bear", "type": "Creature — Bear", "power": 2, "toughness": 2}))
+
+
+    def test_playbook_relevant_lines(self):
+        from mtgai.learning import relevant
+        pb = ("PLAY:\n- Keep two-landers on the play. Leave white up for Rescue against Get Lost.\n"
+              "DRAFT:\n- Take He's Dead, Jim early.\n"
+              "DECKS:\n- In Superior Spider-Man, keep mill. Bait counters with Ardyn.\n"
+              "- Mono-White Auras: save Ghosts for the blocker; use Feather to fly over.\n"
+              "CHANGED: stuff")
+        g = relevant(pb, "game", "your deck: Sultai | hand: Superior Spider-Man, Ardyn, the Usurper")
+        self.assertIn("Keep two-landers on the play.", g)
+        self.assertNotIn("Rescue", g)          # names nothing in this game
+        self.assertIn("Superior Spider-Man", g)
+        self.assertNotIn("Feather", g)
+        self.assertNotIn("He's Dead", g)       # draft lessons stay out of games
+        self.assertNotIn("CHANGED", g)
+        self.assertIn("He's Dead, Jim", relevant(pb, "pick", "Draft pick"))
+
+    def test_live_types_and_gained_abilities(self):
+        from mtgai.games import Snapshotter
+        sn = Snapshotter(_FakeTypesDB())
+        o = {"instanceId": 1, "grpId": 5, "superTypes": ["SuperType_Legendary"], "cardTypes": ["CardType_Creature"],
+             "subtypes": ["SubType_Ferengi", "SubType_Scout"], "controllerSeatId": 1,
+             "uniqueAbilities": [{"grpId": 10}, {"grpId": 11}]}
+        d = sn.obj(o, {}, 1)
+        self.assertEqual(d["type"], "Legendary Creature — Ferengi Scout")  # printed: Ferengi Rogue
+        self.assertIn("NOW ALSO: Whenever this creature attacks, scry 1.", d["text"])
+        self.assertEqual(d["text"].count("If Nog is a Rogue"), 1)  # CARDNAME version of a printed ability isn't "gained"
+        same = dict(o, subtypes=["SubType_Ferengi", "SubType_Rogue"], uniqueAbilities=[{"grpId": 10}])
+        self.assertEqual(sn.obj(same, {}, 1)["type"], "Legendary Creature — Ferengi Rogue")
+        self.assertEqual(sn.type_name("SubType_ElAurian"), "El-Aurian")
 
 
 if __name__ == "__main__":

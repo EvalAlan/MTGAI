@@ -16,7 +16,9 @@ from pathlib import Path
 from .paths import STATE
 
 CODEX_DISABLE = ["shell_tool", "unified_exec", "apps", "plugins", "browser_use", "computer_use", "view_image",
-                 "hooks", "image_generation", "skill_search", "tool_suggest", "goals", "multi_agent"]
+                 "hooks", "image_generation", "skill_search", "tool_suggest", "goals", "multi_agent", "sleep_tool",
+                 "code_mode_host", "deferred_tool_world_state", "incremental_tools", "guardian_approval",
+                 "workspace_dependencies", "mentions_v2"]
 CODEX_MUST_DISABLE = {"shell_tool", "unified_exec", "apps", "plugins", "browser_use", "computer_use", "hooks"}
 
 
@@ -85,7 +87,8 @@ class Codex:
     def label(self) -> str:
         return f"Codex{' ' + self.model if self.model else ''} ({self.effort})"
 
-    def ask(self, system: str, user: str, image: str | None = None, cancel=None, timeout: float = 90) -> str:
+    def ask(self, system: str, user: str, image: str | None = None, cancel=None, timeout: float = 90,
+            effort: str | None = None) -> str:
         wd = _workdir()
         with tempfile.TemporaryDirectory(dir=wd) as td:
             sysf, outf = Path(td) / "system.md", Path(td) / "answer.txt"
@@ -96,7 +99,10 @@ class Codex:
                        "-c", f"model_instructions_file='{sysf}'", "-c", "web_search='disabled'",
                        "-c", "project_doc_max_bytes=0", "-c", "skills.include_instructions=false",
                        "-c", "skills.bundled.enabled=false", "-c", "personality='none'",
-                       "-c", f"model_reasoning_effort='{self.effort}'"]
+                       # No coding tools or sandbox notes: about 250 fewer tokens on every call.
+                       "-c", "include_apply_patch_tool=false", "-c", "include_plan_tool=false",
+                       "-c", "include_permissions_instructions=false", "-c", "include_environment_context=false",
+                       "-c", f"model_reasoning_effort='{effort or self.effort}'"]
                 if self.model:
                     cmd += ["--model", self.model]
                 for f in self.disable:
@@ -148,7 +154,8 @@ class Claude:
     def label(self) -> str:
         return f"Claude {self.model}"
 
-    def ask(self, system: str, user: str, image: str | None = None, cancel=None, timeout: float = 90) -> str:
+    def ask(self, system: str, user: str, image: str | None = None, cancel=None, timeout: float = 90,
+            effort: str | None = None) -> str:
         wd = _workdir()
         with tempfile.TemporaryDirectory(dir=wd) as td:
             sysf = Path(td) / "system.md"
@@ -163,8 +170,8 @@ class Claude:
             cmd = [self.bin, "-p", "--output-format", "json", "--system-prompt-file", str(sysf),
                    "--no-session-persistence", *tools, "--strict-mcp-config", "--setting-sources", "",
                    "--disable-slash-commands", "--model", self.model]
-            if self.effort:
-                cmd += ["--effort", self.effort]
+            if effort or self.effort:
+                cmd += ["--effort", effort or self.effort]
             stdout, stderr, rc = _run(cmd, user, timeout, cancel, Path(td))
             try:
                 d = json.loads(stdout)
@@ -192,7 +199,8 @@ class Antigravity:
     def label(self) -> str:
         return f"Antigravity {self.model}"
 
-    def ask(self, system: str, user: str, image: str | None = None, cancel=None, timeout: float = 90) -> str:
+    def ask(self, system: str, user: str, image: str | None = None, cancel=None, timeout: float = 90,
+            effort: str | None = None) -> str:
         wd = _workdir()
         with tempfile.TemporaryDirectory(dir=wd) as td:
             prompt = f"<instructions>\n{system}\n</instructions>\n\n"
@@ -228,7 +236,8 @@ class DryRun:
     def label(self) -> str:
         return "no AI (dry run)"
 
-    def ask(self, system: str, user: str, image: str | None = None, cancel=None, timeout: float = 90) -> str:
+    def ask(self, system: str, user: str, image: str | None = None, cancel=None, timeout: float = 90,
+            effort: str | None = None) -> str:
         t0 = time.time()
         while time.time() - t0 < self.delay:
             if cancel is not None and cancel.is_set():

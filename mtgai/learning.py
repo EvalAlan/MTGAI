@@ -94,13 +94,17 @@ class Learning:
     def playbook(self) -> dict | None:
         return self.app.store.get("playbook")
 
-    def prompt_text(self) -> str:
-        """The playbook as it goes into every coaching prompt."""
+    def prompt_text(self, kind: str | None = None, prompt: str = "") -> str:
+        """The playbook as it goes into a coaching prompt: for game decisions the PLAY lessons plus the lessons that
+        name a card or deck in this game; for draft picks and Limited builds the DRAFT lessons plus matching ones."""
         pb = self.playbook()
         if not pb or not pb.get("text"):
             return ""
-        return ("\n\nTHIS PLAYER'S PLAYBOOK (learned from their own games; apply it when it fits the spot, never over "
-                "the legal options or the board):\n" + pb["text"][:PLAYBOOK_CHARS])
+        text = relevant(pb["text"], kind, prompt) if kind else pb["text"]
+        if not text:
+            return ""
+        return ("THIS PLAYER'S PLAYBOOK (learned from their own games; apply it when it fits the spot, never over "
+                "the legal options or the board):\n" + text[:PLAYBOOK_CHARS])
 
     def pending(self) -> int:
         pb = self.playbook() or {}
@@ -182,4 +186,62 @@ def sections(text: str) -> dict[str, list[str]]:
         elif cur and line.strip().startswith(("-", "•", "*")):
             out[cur].append(line.strip().lstrip("-•* ").strip())
     return out
+
+
+_STOP = {"Against", "Before", "After", "Keep", "When", "With", "Without", "Then", "Into", "Your", "Their", "This",
+         "That", "Only", "Play", "Aim", "Save", "Take", "Kill", "Stop", "Make", "Leave", "Check", "Count", "Use", "Mono",
+         "Aura", "Creature", "Enchantment", "Artifact", "Equipment", "Saga", "Vehicle", "Token", "Land", "Instant",
+         "Sorcery", "Planeswalker"}
+_SECTION = re.compile(r"^([A-Z]{3,}):\s*$")
+
+
+def _names(line: str) -> set[str]:
+    """Capitalized words in a lesson that aren't just a sentence's first word: card, deck and archetype names."""
+    out = set()
+    for sent in re.split(r"(?<=[.;:!?])\s+|^-\s*", line):
+        words = re.findall(r"[A-Z][\w'’-]{3,}", sent)
+        first = re.match(r"\s*([A-Z][\w'’-]*)", sent)
+        for w in words:
+            if (first and w == first.group(1)) or w in _STOP:
+                continue
+            out.add(w.replace("’", "'"))
+    return out
+
+
+def relevant(text: str, kind: str, prompt: str) -> str:
+    """Only the playbook lines that apply: whole PLAY (game) or DRAFT (pick/build) section, plus any other lesson
+    naming something in this prompt. Drops CHANGED. Cuts the playbook's tokens by about half in a game."""
+    want = {"game": "PLAY", "review": "PLAY", "sideboard": "PLAY", "pick": "DRAFT", "screen": "DRAFT", "deck": "DRAFT"}.get(kind)
+    if want is None:
+        return text
+    body = prompt.replace("’", "'")
+    strict = want == "PLAY"  # game lessons name one deck's cards; draft lessons apply to any pick
+    out, sec, kept = [], None, []
+    for line in text.splitlines():
+        if line.strip().startswith("CHANGED:"):
+            break
+        m = _SECTION.match(line.strip())
+        if m:
+            if kept:
+                out += [f"{sec}:"] + kept
+            sec, kept = m.group(1), []
+            continue
+        if not line.strip() or sec in (None, "CHANGED"):
+            continue
+        # Sentence by sentence: general advice stays in its own section; a sentence naming cards or decks stays
+        # only if they're in this game (one name for its own section, two elsewhere so a passing mention of one of
+        # your cards doesn't pull in another deck's lesson).
+        keep = []
+        for sent in re.split(r"(?<=[.;!?])\s+", line.strip().lstrip("-• ").strip()):
+            names = _names(sent)
+            hits = sum(1 for n in names if n in body)
+            if sec == want and (not names or hits or not strict):
+                keep.append(sent)
+            elif names and hits >= min(2, len(names)):
+                keep.append(sent)
+        if keep:
+            kept.append("- " + " ".join(keep))
+    if kept:
+        out += [f"{sec}:"] + kept
+    return "\n".join(out)
 

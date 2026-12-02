@@ -205,6 +205,26 @@ def combat_boosts(side: dict) -> list[dict]:
     return out
 
 
+def pending_boosts(s: dict) -> list[dict]:
+    """The opponent's combat boosts that haven't happened yet. Once a pump resolves, Arena's power and toughness
+    already include it, so adding it again would count their buffed creatures twice."""
+    boosts = combat_boosts(s["opp"])
+    if s.get("active") != "opp" or not boosts:
+        return boosts
+    phase = s.get("phase")
+    waiting = {(x.get("name") or "").removeprefix("ability of ") for x in s.get("stack") or [] if x.get("who") == "opp"}
+    attacked = any(o.get("attacking") for o in s["opp"]["permanents"])
+    after_combat = phase in ("Main2", "Ending")
+
+    def done(b):
+        if b["source"] in waiting:
+            return False  # the trigger is on the stack: not in the numbers yet
+        if b["when"] == "beginning of combat":
+            return phase == "Combat" or after_combat
+        return attacked or after_combat
+    return [b for b in boosts if not done(b)]
+
+
 def boosted(attackers: list[dict], boosts: list[dict]) -> list[dict]:
     """Attackers with the opponent's combat boosts applied (single-target ones on the biggest attacker)."""
     att = [dict(a, keywords=list(a.get("keywords", []))) for a in attackers]
@@ -257,7 +277,7 @@ def concede_check(s: dict) -> dict | None:
             return None  # their combat is over; your turn comes first
         my_blockers = [o for o in my_blk if not o.get("tapped")]
         my_shot = 0
-    through = _through(boosted(incoming, combat_boosts(opp)), my_blockers)
+    through = _through(boosted(incoming, pending_boosts(s)), my_blockers)
     if through < life or my_shot >= their_life:
         return None
     return {"through": through, "life": life, "hand": me.get("hand", 0), "open_mana": me.get("open_mana", 0),
@@ -277,7 +297,7 @@ def concession(s: dict) -> dict:
     theirs = [o for o in opp["permanents"] if "power" in o and not _kw(o, "Defender")]
     untap = lambda L: [dict(o, tapped=False) for o in L]
     life, their_life = me.get("life") or 0, opp.get("life") or 0
-    their_hit = _through(boosted(theirs, combat_boosts(opp)), untap([o for o in me["permanents"] if "power" in o]))
+    their_hit = _through(boosted(theirs, pending_boosts(s)), untap([o for o in me["permanents"] if "power" in o]))
     my_hit = _through(mine, untap([o for o in opp["permanents"] if "power" in o]))
     clock = lambda hp, dmg: -(-hp // dmg) if dmg > 0 and hp > 0 else None
     their_clock, my_clock = clock(life, their_hit), clock(their_life, my_hit)
@@ -325,7 +345,7 @@ def game_analysis(db: CardDB, s: dict, ratings: dict | None, limited: bool, set_
         notes.append(f"Their board has {opp_power} power vs your {me['life']} life "
                      f"(~{-(-me['life'] // opp_power)} turns unblocked).")
 
-    boosts = combat_boosts(opp)
+    boosts = pending_boosts(s)
     if boosts:
         out["boosts"] = boosts
         notes.append("Their attack boosts (not in the power shown): " + "; ".join(
@@ -343,6 +363,24 @@ def game_analysis(db: CardDB, s: dict, ratings: dict | None, limited: bool, set_
             notes.append(f"Their next attack{' with those boosts' if boosts else ''} gets about {nxt} through "
                          f"{'if you keep every creature back' if s['phase'] in ('Beginning', 'Main1') else 'your untapped blockers'}"
                          f" (you'd go to {me['life'] - nxt}); every creature you tap or lose makes it worse.")
+
+    if s["active"] == "me" and s["phase"] in ("Beginning", "Main1") and opp.get("life") \
+            and ptype not in ("MulliganReq", "ChooseStartingPlayerReq"):
+        # This turn's attack, worked out before the AI plans it: is there lethal on board, and what swings back?
+        ready = [o for o in my_cr if not o.get("tapped") and (not o.get("sick") or _kw(o, "Haste"))
+                 and not _kw(o, "Defender") and o.get("power", 0) > 0]
+        if ready:
+            dmg = _through(ready, [o for o in opp_cr if not o.get("tapped")])
+            home = [o for o in my_cr if o not in ready or _kw(o, "Vigilance")]
+            back = _through(boosted([o for o in opp_cr if not _kw(o, "Defender")], boosts), home) if me.get("life") else 0
+            out["alpha"] = {"through": dmg, "back": back}
+            if dmg >= opp["life"]:
+                notes.append(f"LETHAL ON BOARD: attacking with everything that can attack gets about {dmg} through their "
+                             f"best blocks vs their {opp['life']} life (before tricks, removal or fogs). Check it first.")
+            else:
+                notes.append(f"All-out attack now: about {dmg} gets past their best blocks (they'd go to "
+                             f"{opp['life'] - dmg}); their swing back into what stays home is about {back} vs your "
+                             f"{me['life']} life" + (", WHICH WOULD KILL YOU: keep blockers back." if back >= me["life"] else "."))
 
     cc = concede_check(s)
     if cc:
@@ -382,9 +420,12 @@ def game_analysis(db: CardDB, s: dict, ratings: dict | None, limited: bool, set_
                                                                  "they die" if bd else "bounce") for b, ad, bd in res]})
         out["attack"] = rows
         # Crack-back if everything attacks: their untapped-next-turn creatures vs your life.
-        if me.get("life") and opp_power >= me["life"]:
-            notes.append(f"Careful: their creatures have {opp_power} power (more with boosts) vs your {me['life']} life; "
-                         f"keep enough blockers back.")
+        if me.get("life") and opp_cr:
+            home = [o for o in my_cr if o not in atk or _kw(o, "Vigilance")]
+            back = _through(boosted([o for o in opp_cr if not _kw(o, "Defender")], boosts), home)
+            if back >= me["life"]:
+                notes.append(f"Careful: if all of these attack, their swing back gets about {back} past what stays home, "
+                             f"vs your {me['life']} life. Keep enough blockers back.")
     elif ptype == "DeclareBlockersReq":
         attackers = {i: by_id[i] for b in p.get("blocks", []) for i in b.get("attackers", []) if i in by_id}
         attackers.update({o["id"]: o for o in opp_cr if o.get("attacking")})
@@ -406,8 +447,10 @@ def game_analysis(db: CardDB, s: dict, ratings: dict | None, limited: bool, set_
                 a = by_id.get(ai)
                 if a:
                     ad, bd = fight(a, bl)
+                    over = max(0, a.get("power", 0) - (bl.get("toughness", 0) - bl.get("damage", 0))) if _kw(a, "Trample") else 0
                     opts.append(f"vs {a['name']} {pt(a)}: " + ("trade" if ad and bd else "you kill it" if ad else
-                                                              "your blocker dies (chump)" if bd else "nothing dies"))
+                                                              "your blocker dies (chump)" if bd else "nothing dies")
+                                + (f", {over} tramples over" if over else ""))
             rows.append({"name": bl["name"], "pt": pt(bl), "options": opts})
         out["block"] = rows
     elif ptype == "MulliganReq":
@@ -519,3 +562,20 @@ def possible_tricks(db: CardDB, s: dict, ratings: dict | None, set_code: str, pr
     rar = {"C": 0, "U": 1, "R": 2, "M": 3}
     out.sort(key=lambda t: (not (protect_first and t["protects"]), -(t["gih"] or 0), rar.get(t["rarity"], 4)))
     return out[:8]
+
+
+def hard_spot(s: dict) -> bool:
+    """A decision worth more thinking time: lethal or a deadly swing on board, a concede check, low life, or a big
+    board. About one decision in six; the rest stay on the fast setting."""
+    an = s.get("analysis") or {}
+    p = (s.get("pending") or {}).get("type")
+    if p not in ("ActionsAvailableReq", "DeclareAttackersReq", "DeclareBlockersReq"):
+        return False
+    if s.get("active") != "me" and p == "ActionsAvailableReq":
+        return False
+    notes = " ".join(an.get("notes", []))
+    if re.search(r"LETHAL|WOULD KILL YOU|Careful:|Concede check", notes):
+        return True
+    n = sum("power" in o for side in (s["me"], s["opp"]) for o in side["permanents"])
+    return n >= 7 or 0 < (s["me"].get("life") or 99) <= 7
+

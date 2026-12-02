@@ -2,6 +2,7 @@
 opponent's hidden hand or library). Produces a structured snapshot for the panel and the advisor."""
 from __future__ import annotations
 
+import re
 from collections import Counter, defaultdict
 from math import comb
 
@@ -57,6 +58,8 @@ def pct(k: int, n: int, draws: int = 1) -> float:
     """Chance (%) of at least one of k copies in the next `draws` cards of an n-card library."""
     if n <= 0 or k <= 0:
         return 0.0
+    if k >= n:  # the log's library count can lag cards exiled or milled from it
+        return 100.0
     draws = min(draws, n)
     return round(100 * (1 - comb(n - k, draws) / comb(n, draws)), 1)
 
@@ -231,7 +234,36 @@ class Snapshotter:
         self.db = db
         self._abil: dict[int, str] = {}
         self._counters: dict[int, str] | None = None
+        self._types: dict[str, str] | None = None
         self._g: Game | None = None
+
+    def type_name(self, gre: str) -> str:
+        """'SubType_ElAurian' -> 'El-Aurian', from the card database's own names."""
+        if self._types is None:
+            rows = self.db.q("select l.Loc from Enums e join Localizations_enUS l on l.LocId=e.LocId "
+                             "where e.Type in ('CardType','SuperType','SubType')")
+            self._types = {re.sub(r"[^A-Za-z0-9]", "", r[0]).lower(): r[0] for r in rows if r[0]}
+        bare = gre.split("_", 1)[-1]
+        return self._types.get(re.sub(r"[^A-Za-z0-9]", "", bare).lower()) or re.sub(r"(?<=[a-z])(?=[A-Z])", " ", bare)
+
+    @staticmethod
+    def _printed(ability: str, text: str) -> bool:
+        """Is this ability already in the printed text? Arena's ability text says CARDNAME where the card says
+        "Nog" or "this creature"."""
+        if ability in text:
+            return True
+        pat = r"\s*".join(re.escape(w).replace("CARDNAME", r".{1,40}?") for w in ability.split())
+        return re.search(pat, text) is not None
+
+    def live_type(self, o: dict, printed: str) -> str:
+        """The card's types as they are now (Nog became a Scout, a land became a creature), not as printed."""
+        if not o.get("cardTypes"):
+            return printed
+        main = [self.type_name(x) for x in (o.get("superTypes") or []) + o["cardTypes"]]
+        sub = [self.type_name(x) for x in o.get("subtypes") or []]
+        live = " ".join(main) + (" — " + " ".join(sub) if sub else "")
+        words = lambda t: set(re.sub(r"[—-]", " ", t.replace("’", "'")).split())
+        return printed if words(live) == words(printed) else live
 
     def ability_text(self, aid) -> str:
         aid = int(aid or 0)
@@ -251,8 +283,14 @@ class Snapshotter:
         c = self.db.card(o.get("grpId") or 0)
         ab = [self.ability_text(a.get("grpId")) for a in o.get("uniqueAbilities", [])]
         kws = keywords({"text": " / ".join(a for a in ab if a)}) or c["keywords"]
-        d = {"id": o["instanceId"], "grpId": o.get("grpId"), "name": c["name"], "cost": c["cost"], "type": c["type"],
-             "text": c["text"], "mine": o.get("controllerSeatId") == me, "keywords": kws}
+        text = c["text"]
+        land = "Land" in c["type"]
+        gained = [a for a in dict.fromkeys(ab) if a and a != "Loyalty" and a not in kws
+                  and not (land and a.startswith("{T}: Add")) and not self._printed(a, text)]
+        if gained:  # abilities it has now that aren't printed on it (from an Aura, an upgrade, a copy effect)
+            text = (text + " / " if text else "") + "NOW ALSO: " + " / ".join(gained)
+        d = {"id": o["instanceId"], "grpId": o.get("grpId"), "name": c["name"], "cost": c["cost"],
+             "type": self.live_type(o, c["type"]), "text": text, "mine": o.get("controllerSeatId") == me, "keywords": kws}
         if o.get("power") is not None or o.get("toughness") is not None:
             d["power"] = o.get("power", {}).get("value", 0)
             d["toughness"] = o.get("toughness", {}).get("value", 0)

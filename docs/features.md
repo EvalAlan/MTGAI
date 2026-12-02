@@ -52,15 +52,17 @@ Everywhere: hover a card image or an underlined card name for a large preview; c
   options as card images. Cards you can cast or play right now have a **green** outline; cards you can't
   afford are greyed out.
 - **Advice** in four lines:
-  - **DO**: the action;
+  - **DO**: the action. A turn with several actions comes as a numbered list in the order to click them
+    (land, spells with their targets, the attack, what to keep open);
   - **WHY**: the key reason;
   - **WATCH**: what the opponent is likely to do and what to play around;
   - **NEXT**: the plan for the next turn.
 
   The card the advice says to play is shown beside it and outlined in **gold** in your hand (only the DO line
   counts, and cards it tells you *not* to play aren't outlined).
-- **Quick read** (instant, no AI): lethal checks, the clock, attack and block math (first strike,
-  deathtouch, flying/reach, trample), and in Limited the opponent's possible instant-speed tricks for
+- **Quick read** (instant, no AI): lethal checks (including "lethal on board" at the start of your turn and
+  what an all-out attack would let swing back), the clock, attack and block math (first strike,
+  deathtouch, flying/reach, trample and how much tramples over a chump), and in Limited the opponent's possible instant-speed tricks for
   their open mana. At a mulligan: the chance this hand hits its 3rd and 4th land drops on time, on the
   play and on the draw.
 - **Concede check**: when the opponent's next attack kills you even after your best blocks, and you can't
@@ -72,7 +74,8 @@ Everywhere: hover a card image or an underlined card name for a large preview; c
   games it flagged 9 of 18 losses and none of the 13 wins.
 - **Attack boosts**: the opponent's beginning-of-combat and "whenever you attack" pumps (for example +1/+0 and
   menace to one creature once their creatures total 8 power) are read from their cards' text and added to
-  the attack math, since Arena's power shows only what's on the board now. Menace needs two blockers. On your
+  the attack math, since Arena's power shows only what's on the board now. Once a pump has resolved (their
+  combat has started or they've attacked), Arena's numbers already include it, so it isn't added again. Menace needs two blockers. On your
   turn the Quick read says how much their next attack would get through if you keep everything back, and warns
   when tapping creatures (attacking, crewing, stationing) would make it lethal.
 - **Protection tricks**: in Limited, when you're about to cast a spell or pick a target on your own turn, the
@@ -305,7 +308,7 @@ Every post-game review and draft review saves its lesson. After every 5 new less
 - your concession breakdown;
 - your record insights.
 
-The playbook is added to every later prompt: game advice, picks, deck builds and reviews. That way the advice adapts to your habits and to the decks that keep beating you. You can read it, update it now, or start over (your lessons are kept). On first run it's seeded from your earlier reviews.
+The playbook is added to every later prompt: game advice, picks, deck builds and reviews. Only the lines that apply go in: a game gets the PLAY lessons plus any lesson that names a card or deck in that game, and a pick gets the DRAFT lessons. That way the advice adapts to your habits and to the decks that keep beating you. You can read it, update it now, or start over (your lessons are kept). On first run it's seeded from your earlier reviews.
 
 ### New sets
 
@@ -424,3 +427,16 @@ card (by name first, then rules text; cards you own first). **↑ / ↓** and **
 - Legality in Standard, Alchemy, Explorer, Historic, Timeless, Brawl and Historic Brawl.
 - Your decks that run it.
 - **+ Deck / + Sideboard** add it to the deck open in the builder; a link opens it on Scryfall.
+
+### How the AI is asked
+
+- **Thinking time.** Live advice uses the fast setting (`codex.effort`, `"low"`). Hard spots get `hard_effort`
+  (`"medium"`): lethal or a deadly swing back on board, a concede check, low life or a big board. That's about
+  one decision in six. Draft and Sealed deck builds have no clock and use `build_effort` (`"high"`).
+- **Set and deck notes.** `knowledge/sets/<SET>.md` is a researched primer for a Limited set (mechanics, the
+  best color pairs and commons from 17lands, underperformers). Games get its Rules section, picks its Format
+  and Draft sections. `knowledge/decks/*.md` holds notes for one of your decks, matched by its `# Deck Name`
+  title, and goes into games played with that deck.
+- **Prompt cache.** The system prompt (coaching rules and your `knowledge/*.md`) is the same on every call, so
+  the provider serves it from cache. Notes and playbook lines that change go at the top of the question.
+

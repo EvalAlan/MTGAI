@@ -48,6 +48,11 @@ section { background: linear-gradient(180deg, rgba(255,255,255,.018), transparen
 section h2 { margin: 0 0 12px; font-size: 12px; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); font-weight: 650; }
 #advice .label { color: var(--muted); font-size: 13px; display: flex; gap: 10px; align-items: center; }
 #advice .do { font-size: 26px; font-weight: 650; margin: 8px 0 10px; line-height: 1.25; }
+#advice ol.steps { margin: 0; padding-left: 1.4em; font-size: 22px; }
+#advice ol.steps li { margin: 2px 0 6px; padding-left: 2px; }
+#advice ol.steps li::marker { color: var(--accent, #d4a64a); font-weight: 700; }
+#advice ol.steps.small { font-size: 14px; font-weight: 500; margin: 2px 0; }
+#advice ol.steps.small li { margin: 0 0 2px; }
 #advice .row { margin: 6px 0; }
 #advice .row b { display: inline-block; min-width: 64px; font-size: 12px; letter-spacing: .6px; color: var(--muted); }
 #advice .watch { color: var(--warn); }
@@ -148,6 +153,8 @@ body.mini nav, body.mini main > aside { display: none; }
 body.mini main { grid-template-columns: 1fr; padding: 8px; gap: 8px; }
 body.mini section { padding: 10px 12px; margin-bottom: 8px; }
 body.mini #advice .do { font-size: 18px; }
+body.mini #advice ol.steps { font-size: 16px; }
+body.mini #advice ol.steps li { margin: 1px 0 3px; }
 body.mini #advice .label { flex-wrap: wrap; gap: 2px 8px; font-size: 11.5px; } body.mini #advice .label .spacer { display: none; }
 body.mini .advgrid { display: block; } body.mini .advgrid .crow { display: none; }
 .mrow { margin: 2px 0; } .mrow.hot { color: var(--warn); font-weight: 600; }
@@ -650,6 +657,15 @@ function advisedNames() {
   });
 }
 
+// "1. Play Forest 2. Cast Elves 3. Attack" -> the actions in order; [] for one-action advice (same rule as prompts.steps).
+function doSteps(t) {
+  const re = /(?:^|\s)(\d{1,2})[.)]\s+/g, marks = [];
+  for (let m; (m = re.exec(t || ""));) marks.push({ n: m[1], at: m.index, end: m.index + m[0].length });
+  if (marks.length < 2 || marks[0].n !== "1") return [];
+  return marks.map((m, i) => t.slice(m.end, i + 1 < marks.length ? marks[i + 1].at : t.length).trim().replace(/[;,]$/, "")).filter(Boolean);
+}
+const doHtml = (t, L, cls = "steps") => { const st = doSteps(t); return st.length ? `<ol class="${cls}">${st.map((x) => `<li>${L(x)}</li>`).join("")}</ol>` : L(t); };
+
 function renderAdvice() {
   const a = S.advice, el = $("advice");
   if (tick) { clearInterval(tick); tick = null; }
@@ -665,7 +681,7 @@ function renderAdvice() {
     body = `<div class="do sub">Replaced by a newer decision.</div>`;
   } else if (ans.do || ans.why) {
     const conc = /^\s*concede\b/i.test(ans.do || "");
-    body = `<div class="do${conc ? " concede" : ""}">${conc ? "<b>⚑</b> " : ""}${L(ans.do || "")}</div>` +
+    body = `<div class="do${conc ? " concede" : ""}">${conc ? "<b>⚑</b> " : ""}${doHtml(ans.do || "", L)}</div>` +
       (ans.why ? `<div class="row"><b>WHY</b>${L(ans.why)}</div>` : "") +
       (ans.watch ? `<div class="row watch"><b>WATCH</b>${L(ans.watch)}</div>` : "") +
       (ans.next ? `<div class="row next"><b>NEXT</b>${L(ans.next)}</div>` : "");
@@ -677,7 +693,7 @@ function renderAdvice() {
   if (a.kind === "game" && !/^(Precombat|Postcombat|Asked|Mulligan|Play or draw)/.test(a.label || "")) {
     const plan = (S.history || []).find((h) => h !== a && h.kind === "game" && h.status === "done" && (h.context || {}).game === ctx.game
       && (h.context || {}).turn === ctx.turn && /^(Precombat|Postcombat|Asked)/.test(h.label || "") && (h.answer || {}).do);
-    if (plan) body += `<div class="row plan"><b>PLAN</b>${L(plan.answer.do)} <span class="sub">(${esc(plan.label)})</span></div>`;
+    if (plan) body += `<div class="row plan"><b>PLAN</b><div>${doHtml(plan.answer.do, L, "steps small")} <span class="sub">(${esc(plan.label)})</span></div></div>`;
   }
   const named = imgsOn && (ans.do || "") ? names.filter((n) => n.length > 2 && ans.do.includes(n)).slice(0, 3) : [];
   const u = a.usage, k = (n) => n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n);

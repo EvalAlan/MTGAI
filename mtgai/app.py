@@ -64,6 +64,8 @@ DEFAULTS = {
     "seventeenlands": {"enabled": False},  # upload games and drafts to 17lands with their official client (Settings)               # attack step / planned targets reuse this turn's advice instead of a new AI call
     "knowledge_dir": str(ROOT / "knowledge"),
     "timeout": 90,
+    "hard_effort": "medium",           # lethal or a deadly swing back, concede check, big board (~1 decision in 6)
+    "build_effort": "high",            # draft/sealed deck builds: no clock
 }
 
 
@@ -229,9 +231,15 @@ class App:
                     snap = self.snap.snapshot(self.games)
                     if snap and snap.get("over"):
                         self.done_keys.add((g.match_id, g.game_no, "review"))  # nor review an old game
-                self.refresh(force=True)
+                try:
+                    self.refresh(force=True)
+                except Exception:
+                    log.exception("refresh failed")
             elif entries and self.live:
-                self.refresh()
+                try:  # one bad snapshot must not stop the watcher for the rest of the session
+                    self.refresh()
+                except Exception:
+                    log.exception("refresh failed")
             if not entries:
                 self.stop.wait(0.15)
 
@@ -278,6 +286,9 @@ class App:
                     limited = s.get("format") == "Limited" or is_limited(s.get("event"))
                     s["analysis"] = analysis.game_analysis(self.db, s, self.ratings.get(set_code) if limited else None,
                                                            limited, set_code)
+                    m = self.recorder.m
+                    if m is not None and m.id == s.get("match_id") and m.deck and m.deck[1]:
+                        s["deck_name"] = m.deck[1]
                     if s["analysis"].get("concede"):
                         s["analysis"]["concede"]["stakes"] = self.concede_stakes(s, limited)
                         s["analysis"]["notes"].append("  " + s["analysis"]["concede"]["stakes"])
@@ -432,7 +443,8 @@ class App:
             log.info("followed the plan: %s", label)
             return
         self.submit(Job(key, "game", label, prompts.game_prompt(s, s["analysis"], self.turn_advice(s)),
-                        context={"turn": s["turn"], "decision": label, "game": self._game_id(s), "track": self._track_ctx(s)}))
+                        context={"turn": s["turn"], "decision": label, "game": self._game_id(s), "track": self._track_ctx(s),
+                                 "hard": analysis.hard_spot(s)}))
 
     def main_again(self, s: dict, key: tuple, label: str):
         """The main-phase advice for this phase is done, but a card came into your hand since (Commune with
@@ -625,7 +637,8 @@ class App:
         rk = f"limited:{ident}"
         self.limited_pools[ident] = (label, event, set_code, list(pool))
         self.submit(Job(done_key or ("limited", ident, time.time()), "deck", label, prompt,
-                        context={"limited": True, "report": rk, "params": p, "pool": list(pool)}))
+                        context={"limited": True, "report": rk, "params": p, "pool": list(pool),
+                                 "set_hint": f"set {set_code}" if set_code else ""}))
         return rk
 
     def game_trigger(self, s: dict):
@@ -781,7 +794,8 @@ class App:
                 s = st["game"]
                 self.submit(Job(("manual", time.time()), "game", f"Asked: turn {s['turn']} {s['phase']}",
                                 prompts.game_prompt(s, s["analysis"], self.turn_advice(s)),
-                                context={"turn": s["turn"], "game": self._game_id(s), "track": self._track_ctx(s)}))
+                                context={"turn": s["turn"], "game": self._game_id(s), "track": self._track_ctx(s),
+                                         "hard": analysis.hard_spot(s)}))
             elif self.view == "draft" and st.get("draft"):
                 dv = st["draft"]
                 if dv.get("analysis"):
@@ -817,12 +831,16 @@ class App:
 
     def run_job(self, job: Job) -> None:
         t0 = time.time()
-        adv = {"label": job.label, "kind": job.kind, "status": "thinking", "started": t0, "provider":
-               self.provider.label(), "context": job.context}
-        self.set_advice(adv)
         limited = job.context.get("limited")
-        system = (prompts.BUILD_SYSTEM if limited else prompts.SYSTEM) + prompts.knowledge(Path(self.cfg["knowledge_dir"])) \
-            + self.learning.prompt_text()
+        adv = {"label": job.label, "kind": job.kind, "status": "thinking", "started": t0, "provider":
+               self.provider.label() + (f" · {self.cfg.get('build_effort', 'high')} effort for the build" if limited else
+                                        f" · {self.cfg.get('hard_effort', 'medium')} for a hard spot" if job.context.get("hard") else ""),
+               "context": job.context}
+        self.set_advice(adv)
+        kdir = Path(self.cfg["knowledge_dir"])
+        system = (prompts.BUILD_SYSTEM if limited else prompts.SYSTEM) + prompts.knowledge(kdir)
+        user = prompts.with_context(job.prompt, prompts.notes(kdir, job.kind, job.prompt + " " + (job.context.get("set_hint") or "")),
+                                    self.learning.prompt_text(job.kind, job.prompt))
         if limited:
             self._limited_report(job, {"label": job.label, "status": "thinking", "started": t0})
         try:
@@ -830,8 +848,13 @@ class App:
                 self.screen_job(job, adv)
                 return
             llm._usage.value = None
-            text = self.provider.ask(system, job.prompt, image=job.image, cancel=job.cancel,
-                                     timeout=self.cfg.get("timeout", 90))
+            # Draft/sealed deck builds have no clock: think harder than live advice does.
+            # Hard spots (lethal, a deadly swing back, a big board) get medium; the rest stay fast.
+            effort = self.cfg.get("build_effort", "high") if limited else \
+                self.cfg.get("hard_effort", "medium") if job.context.get("hard") else None
+            text = self.provider.ask(system, user, image=job.image, cancel=job.cancel,
+                                     timeout=max(self.cfg.get("timeout", 90), 420) if limited else self.cfg.get("timeout", 90),
+                                     effort=effort)
             adv.update(status="done", answer=prompts.parse_answer(text), seconds=round(time.time() - t0, 1),
                        usage=llm.last_usage())
             if job.kind == "pick" and job.context.get("draft"):
@@ -989,11 +1012,14 @@ class App:
             self.reports[job.report] = rep
             self.hub.publish("report", {"key": job.report, "report": rep})
             system = job.context.get("system") or prompts.SYSTEM
+            user = job.prompt
             if not job.context.get("no_knowledge"):
-                system += prompts.knowledge(Path(self.cfg["knowledge_dir"])) + self.learning.prompt_text()
+                kdir = Path(self.cfg["knowledge_dir"])
+                system += prompts.knowledge(kdir)
+                user = prompts.with_context(job.prompt, prompts.notes(kdir, "report", job.prompt), self.learning.prompt_text())
             try:
                 llm._usage.value = None
-                text = self.provider.ask(system, job.prompt, cancel=job.cancel, timeout=max(self.cfg.get("timeout", 90), 180))
+                text = self.provider.ask(system, user, cancel=job.cancel, timeout=max(self.cfg.get("timeout", 90), 180))
                 rep.update(status="done", answer=prompts.parse_answer(text), seconds=round(time.time() - t0, 1),
                            at=time.strftime("%Y-%m-%d %H:%M"), usage=llm.last_usage())
             except llm.Cancelled:
