@@ -225,6 +225,71 @@ def pending_boosts(s: dict) -> list[dict]:
     return [b for b in boosts if not done(b)]
 
 
+_ENTERS = re.compile(r"whenever (?:this creature or )?another [a-z -]+? (?:you control )?enters")
+_GROW_SELF = re.compile(r"(?:this creature|it) gets \+(\d+)/\+(\d+)")
+_GROW_ONE = re.compile(r"target creature you control gets \+(\d+)/\+(\d+)")
+_GROW_ALL = re.compile(r"(?:other )?creatures you control get \+(\d+)/\+(\d+)")
+
+
+def enter_growth(side: dict) -> list[dict]:
+    """A player's creatures that grow whenever another creature enters on their side (Bristlebane Battler losing a
+    -1/-1 counter, Kinsbaile Aspirant's +1/+1, Thoughtweft Lieutenant's pump). Each creature they cast before
+    attacking makes their attack bigger than the board shows."""
+    out = []
+    for o in side["permanents"]:
+        for clause in (o.get("text") or "").split(" / "):
+            low = clause.lower()
+            if not _ENTERS.search(low):
+                continue
+            g = {"source": o["name"], "id": o.get("id"), "trample": "gains trample" in low}
+            if "remove a -1/-1 counter from this creature" in low:
+                left = sum(int(c.split()[0]) for c in o.get("counters", []) if "-1/-1" in c and c.split()[0].isdigit())
+                if left:
+                    out.append(dict(g, scope="self", power=1, toughness=1, max=left))
+            elif m := _GROW_ONE.search(low):
+                out.append(dict(g, scope="one", power=int(m.group(1)), toughness=int(m.group(2))))
+            elif m := _GROW_ALL.search(low):
+                out.append(dict(g, scope="all", power=int(m.group(1)), toughness=int(m.group(2))))
+            elif "put a +1/+1 counter on this creature" in low or "put a +1/+1 counter on it" in low:
+                out.append(dict(g, scope="self", power=1, toughness=1))
+            elif m := _GROW_SELF.search(low):
+                out.append(dict(g, scope="self", power=int(m.group(1)), toughness=int(m.group(2))))
+    return out
+
+
+def grown(attackers: list[dict], growth: list[dict], casts: int) -> list[dict]:
+    """Attackers after `casts` more creatures enter on their side first."""
+    att = [dict(a, keywords=list(a.get("keywords", []))) for a in attackers]
+    if not att:
+        return att
+    for g in growth:
+        for _ in range(min(casts, g.get("max", casts))):
+            targets = att if g["scope"] == "all" else [a for a in att if a.get("id") == g["id"]] if g["scope"] == "self" \
+                else [max(att, key=lambda a: a.get("power", 0))]
+            for a in targets:
+                a["power"] = a.get("power", 0) + g["power"]
+                a["toughness"] = a.get("toughness", 0) + g["toughness"]
+                if g["trample"] and "Trample" not in a["keywords"]:
+                    a["keywords"].append("Trample")
+    return att
+
+
+def swing_back(s: dict, attackers: list[dict], home: list[dict], boosts: list[dict]) -> tuple[int, int, str]:
+    """Their next attack into `home`: on the board as it is, and if they first cast creatures from hand that make
+    their board grow. Returns (now, with casts, explanation)."""
+    att = boosted(attackers, boosts)
+    now = _through(att, home)
+    growth = enter_growth(s["opp"])
+    casts = min(s["opp"].get("hand", 0), 2)
+    if not growth or not casts:
+        return now, now, ""
+    more = _through(grown(att, growth, casts), home)
+    if more <= now:
+        return now, now, ""
+    names = ", ".join(dict.fromkeys(g["source"] for g in growth))
+    return now, more, f"about {more} if they cast {casts} creature{'s' if casts > 1 else ''} first, since {names} get bigger whenever a creature enters"
+
+
 def boosted(attackers: list[dict], boosts: list[dict]) -> list[dict]:
     """Attackers with the opponent's combat boosts applied (single-target ones on the biggest attacker)."""
     att = [dict(a, keywords=list(a.get("keywords", []))) for a in attackers]
@@ -354,8 +419,11 @@ def game_analysis(db: CardDB, s: dict, ratings: dict | None, limited: bool, set_
     if s["active"] == "me" and me.get("life") and opp_cr and ptype not in ("MulliganReq", "ChooseStartingPlayerReq"):
         # Their next attack, boosts included, into everything you could keep back.
         home = [dict(o, tapped=False) for o in my_cr] if s["phase"] in ("Beginning", "Main1") else [o for o in my_cr if not o.get("tapped")]
-        nxt = _through(boosted([o for o in opp_cr if not _kw(o, "Defender")], boosts), home)
-        if nxt >= me["life"]:
+        nxt, more, why = swing_back(s, [o for o in opp_cr if not _kw(o, "Defender")], home, boosts)
+        if why and more >= me["life"] > nxt:
+            notes.append(f"Careful: their next attack gets about {nxt} through on the board as it is, but {why}, "
+                         f"vs your {me['life']} life.")
+        elif nxt >= me["life"]:
             notes.append(f"Careful: their next attack{' with those boosts' if boosts else ''} gets about {nxt} through even "
                          f"if {'you keep every creature back' if s['phase'] in ('Beginning', 'Main1') else 'your untapped creatures block'}"
                          f", vs your {me['life']} life.")
@@ -372,15 +440,18 @@ def game_analysis(db: CardDB, s: dict, ratings: dict | None, limited: bool, set_
         if ready:
             dmg = _through(ready, [o for o in opp_cr if not o.get("tapped")])
             home = [o for o in my_cr if o not in ready or _kw(o, "Vigilance")]
-            back = _through(boosted([o for o in opp_cr if not _kw(o, "Defender")], boosts), home) if me.get("life") else 0
-            out["alpha"] = {"through": dmg, "back": back}
+            back, more, why = swing_back(s, [o for o in opp_cr if not _kw(o, "Defender")], home, boosts) \
+                if me.get("life") else (0, 0, "")
+            out["alpha"] = {"through": dmg, "back": back, "back_with_casts": more}
             if dmg >= opp["life"]:
                 notes.append(f"LETHAL ON BOARD: attacking with everything that can attack gets about {dmg} through their "
                              f"best blocks vs their {opp['life']} life (before tricks, removal or fogs). Check it first.")
             else:
                 notes.append(f"All-out attack now: about {dmg} gets past their best blocks (they'd go to "
                              f"{opp['life'] - dmg}); their swing back into what stays home is about {back} vs your "
-                             f"{me['life']} life" + (", WHICH WOULD KILL YOU: keep blockers back." if back >= me["life"] else "."))
+                             f"{me['life']} life" + (f", or {why}" if why else "")
+                             + (", WHICH WOULD KILL YOU: keep blockers back." if back >= me["life"] else
+                                ", WHICH COULD KILL YOU: keep blockers back unless this attack wins." if more >= me["life"] else "."))
 
     cc = concede_check(s)
     if cc:
@@ -422,10 +493,10 @@ def game_analysis(db: CardDB, s: dict, ratings: dict | None, limited: bool, set_
         # Crack-back if everything attacks: their untapped-next-turn creatures vs your life.
         if me.get("life") and opp_cr:
             home = [o for o in my_cr if o not in atk or _kw(o, "Vigilance")]
-            back = _through(boosted([o for o in opp_cr if not _kw(o, "Defender")], boosts), home)
-            if back >= me["life"]:
-                notes.append(f"Careful: if all of these attack, their swing back gets about {back} past what stays home, "
-                             f"vs your {me['life']} life. Keep enough blockers back.")
+            back, more, why = swing_back(s, [o for o in opp_cr if not _kw(o, "Defender")], home, boosts)
+            if more >= me["life"]:
+                notes.append(f"Careful: if all of these attack, their swing back gets about {back} past what stays home"
+                             + (f", {why}" if why else "") + f", vs your {me['life']} life. Keep enough blockers back.")
     elif ptype == "DeclareBlockersReq":
         attackers = {i: by_id[i] for b in p.get("blocks", []) for i in b.get("attackers", []) if i in by_id}
         attackers.update({o["id"]: o for o in opp_cr if o.get("attacking")})
@@ -574,7 +645,7 @@ def hard_spot(s: dict) -> bool:
     if s.get("active") != "me" and p == "ActionsAvailableReq":
         return False
     notes = " ".join(an.get("notes", []))
-    if re.search(r"LETHAL|WOULD KILL YOU|Careful:|Concede check", notes):
+    if re.search(r"LETHAL|WOULD KILL YOU|COULD KILL YOU|Careful:|Concede check", notes):
         return True
     n = sum("power" in o for side in (s["me"], s["opp"]) for o in side["permanents"])
     return n >= 7 or 0 < (s["me"].get("life") or 99) <= 7

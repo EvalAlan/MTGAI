@@ -75,7 +75,9 @@ Everywhere: hover a card image or an underlined card name for a large preview; c
 - **Attack boosts**: the opponent's beginning-of-combat and "whenever you attack" pumps (for example +1/+0 and
   menace to one creature once their creatures total 8 power) are read from their cards' text and added to
   the attack math, since Arena's power shows only what's on the board now. Once a pump has resolved (their
-  combat has started or they've attacked), Arena's numbers already include it, so it isn't added again. Menace needs two blockers. On your
+  combat has started or they've attacked), Arena's numbers already include it, so it isn't added again.
+  Creatures that grow whenever another creature enters (losing a -1/-1 counter, +1/+1 pumps) are counted too:
+  the swing-back estimate says how big their attack gets if they cast up to two creatures from hand first. Menace needs two blockers. On your
   turn the Quick read says how much their next attack would get through if you keep everything back, and warns
   when tapping creatures (attacking, crewing, stationing) would make it lethal.
 - **Protection tricks**: in Limited, when you're about to cast a spell or pick a target on your own turn, the
@@ -308,7 +310,9 @@ Every post-game review and draft review saves its lesson. After every 5 new less
 - your concession breakdown;
 - your record insights.
 
-The playbook is added to every later prompt: game advice, picks, deck builds and reviews. Only the lines that apply go in: a game gets the PLAY lessons plus any lesson that names a card or deck in that game, and a pick gets the DRAFT lessons. That way the advice adapts to your habits and to the decks that keep beating you. You can read it, update it now, or start over (your lessons are kept). On first run it's seeded from your earlier reviews.
+Each game review starts by saying what decided the game: **DRAWS** (mulligans, missing lands or creatures), **OPPONENT** (their deck or draw was just stronger) or **MISPLAY** (a named decision). Only misplays become playing rules, so bad luck doesn't turn into advice. Reviews don't see the playbook, so they judge each game on its own instead of repeating old lessons.
+
+The playbook is added to every later prompt: game advice, picks and deck builds. Only the lines that apply go in: a game gets the PLAY lessons plus any lesson that names a card or deck in that game, and a pick gets the DRAFT lessons. That way the advice adapts to your habits and to the decks that keep beating you. You can read it, update it now, or start over (your lessons are kept). On first run it's seeded from your earlier reviews.
 
 ### New sets
 

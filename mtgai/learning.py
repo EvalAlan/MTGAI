@@ -17,7 +17,9 @@ PLAYBOOK_CHARS = 1600
 SYSTEM = """You are an expert Magic: The Gathering Arena coach keeping a short personal playbook for one player.
 You get the current playbook, the lessons from their recent game and draft reviews, and numbers on how they play.
 Rewrite the playbook: keep what still holds, merge duplicates, drop what one game doesn't support, add what the
-new lessons show more than once. Be concrete and about THIS player (their habits, their decks, what beats them),
+new lessons show more than once. Game lessons start with what decided the game: DRAWS and OPPONENT are not
+the player's mistakes, so don't turn them into play rules (they can inform mulligans or matchup notes); build PLAY
+rules from MISPLAY lessons. Be concrete and about THIS player (their habits, their decks, what beats them),
 not generic Magic advice.
 Answer with exactly these sections, each with at most 5 short bullet lines starting with "- ":
 PLAY:
@@ -98,8 +100,8 @@ class Learning:
         """The playbook as it goes into a coaching prompt: for game decisions the PLAY lessons plus the lessons that
         name a card or deck in this game; for draft picks and Limited builds the DRAFT lessons plus matching ones."""
         pb = self.playbook()
-        if not pb or not pb.get("text"):
-            return ""
+        if not pb or not pb.get("text") or kind == "review":
+            return ""  # reviews judge the game on its own, or they echo the playbook's lessons back into it
         text = relevant(pb["text"], kind, prompt) if kind else pb["text"]
         if not text:
             return ""

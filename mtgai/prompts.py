@@ -25,6 +25,9 @@ NEXT: your plan for the next turn or the next picks.
   (unless holding it matters), removal and tricks that clear blockers before combat, creatures before combat
   only if they help this attack; otherwise cast them after combat. Spend your mana; hold mana up only for a
   card in hand that uses it.
+- Sweepers: when they have few or no creatures but hold several cards with mana open, or show a control deck
+  (counters, wraths, planeswalkers), add only what this attack needs. Keep spare creatures in hand to rebuild
+  after a board wipe; a creature on the battlefield is not a backup against a wipe.
 - Combat: count first strike, double strike, menace, flying/reach, deathtouch, lifelink and pumps from the
   state; never attack into a swing back that kills you unless the attack wins first.
 - Name cards exactly as the state lists them. Call tokens "<name> token" (e.g. "Spider token") so they can't be
@@ -414,9 +417,16 @@ def review_prompt(s: dict, an: dict) -> str:
     res = "; ".join(s.get("result") or []) or "game over"
     hist = s.get("full_history") or s.get("history") or []
     return ("The game just ended (" + res + "). Review it briefly for the player.\n"
-            "Answer with the four labeled lines: DO = the single most useful lesson or the turning point; "
-            "WHY = what decided the game; WATCH = what the opponent's deck does and its key cards; "
-            "NEXT = what to change next game (mulligan, sequencing, sideboard).\n\n"
+            "First decide what mainly decided it, from the history and final state only: DRAWS (mulligans, missed "
+            "land drops, flood, no creatures or no answers drawn), OPPONENT (their deck or draw was faster or "
+            "stronger and no realistic line wins), or MISPLAY (a specific decision on a named turn that a better "
+            "line would have changed). If something the player chose (what they cast, attacked with or kept) set up "
+            "the loss, it is MISPLAY even against a strong deck. Say MISPLAY only for a decision the history shows; "
+            "don't blame habits that didn't happen in this game, and a won game can still have a misplay.\n"
+            "Answer with the four labeled lines: DO = start with DRAWS:, OPPONENT: or MISPLAY:, then the turning "
+            "point or the single most useful lesson; WHY = what decided the game; WATCH = what the opponent's deck "
+            "does and its key cards; NEXT = what to change next game (mulligan, sequencing, sideboard), or "
+            "\"nothing: keep playing the same way\" if nothing would have helped.\n\n"
             + game_text({**s, "pending": None, "history": hist[-80:]}, an))
 
 

@@ -324,6 +324,25 @@ class ConcedeCheck(unittest.TestCase):
         s["phase"], s["step"], s["stack"] = "Combat", "BeginCombat", [{"who": "opp", "name": "ability of C10"}]
         self.assertTrue(analysis.pending_boosts(s))  # on the stack: not in the numbers yet
 
+    BATTLER = ("Trample / Ward {2} / This creature enters with five -1/-1 counters on it. / Whenever another creature you "
+               "control enters while this creature has a -1/-1 counter on it, remove a -1/-1 counter from this creature.")
+    LIEUTENANT = ("Whenever this creature or another Kithkin you control enters, target creature you control gets +1/+1 "
+                  "and gains trample until end of turn.")
+
+    def test_swing_back_counts_creatures_that_grow_when_others_enter(self):
+        # Kithkin game, turn 9: 7 power on board looked safe at 11 life; two creatures from hand made it 13 trample.
+        theirs = [(10, 2, 2, {"text": self.BATTLER, "counters": ["4 -1/-1"], "keywords": ["Trample"]}),
+                  (11, 4, 4, {"text": self.BATTLER, "counters": ["2 -1/-1"], "keywords": ["Trample"]}),
+                  (12, 1, 1), (13, 2, 2, {"text": self.LIEUTENANT})]
+        s = self.state([], theirs, life=11)
+        s["opp"]["hand"] = 2
+        now, more, why = analysis.swing_back(s, s["opp"]["permanents"], [], [])
+        self.assertEqual(now, 9)
+        self.assertGreaterEqual(more, 11)
+        self.assertIn("get bigger whenever a creature enters", why)
+        s["opp"]["hand"] = 0
+        self.assertEqual(analysis.swing_back(s, s["opp"]["permanents"], [], [])[1], 9)
+
 
 class AdviceTracking(unittest.TestCase):
     def item(self, do, ptype, turn=5, **ctx):
@@ -386,6 +405,16 @@ class LearningTests(unittest.TestCase):
         self.assertEqual(sections(L.playbook()["text"])["DRAFT"], ["Stay open"])
         L.finish({"answer": {"raw": "nonsense"}}, 9.0)  # unparsable: the old playbook stays
         self.assertEqual(L.playbook()["version"], 1)
+        self.assertEqual(L.prompt_text("review"), "")  # reviews judge the game alone, so they can't echo the playbook
+
+    def test_review_prompt_asks_for_the_cause(self):
+        from unittest import mock
+        with mock.patch.object(prompts, "game_text", lambda s, an: "STATE"):
+            p = prompts.review_prompt({"result": ["you lost"]}, {})
+        for word in ("DRAWS:", "OPPONENT:", "MISPLAY:"):
+            self.assertIn(word, p)
+        self.assertTrue(p.endswith("STATE"))
+        self.assertIn("Sweepers:", prompts.SYSTEM)
 
 
 class SetWatch(unittest.TestCase):
