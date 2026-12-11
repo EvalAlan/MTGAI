@@ -99,8 +99,9 @@ class Codex:
                        "-c", f"model_instructions_file='{sysf}'", "-c", "web_search='disabled'",
                        "-c", "project_doc_max_bytes=0", "-c", "skills.include_instructions=false",
                        "-c", "skills.bundled.enabled=false", "-c", "personality='none'",
-                       # No coding tools or sandbox notes: about 250 fewer tokens on every call.
-                       "-c", "include_apply_patch_tool=false", "-c", "include_plan_tool=false",
+                       # No sandbox notes or environment context: fewer tokens on every call.
+                       # (include_apply_patch_tool / include_plan_tool were removed in Codex CLI 0.175
+                       # and now make `codex exec` refuse to start.)
                        "-c", "include_permissions_instructions=false", "-c", "include_environment_context=false",
                        "-c", f"model_reasoning_effort='{effort or self.effort}'"]
                 if self.model:
