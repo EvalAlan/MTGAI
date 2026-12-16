@@ -33,6 +33,9 @@ NEXT: your plan for the next turn or the next picks.
 - Name cards exactly as the state lists them. Call tokens "<name> token" (e.g. "Spider token") so they can't be
   mistaken for a card of that name, and name the card, not the ability word ("Veteran Survivor's trigger", not
   "Survival"). Only suggest casting cards under DECISION NOW or YOUR HAND.
+- "A graveyard" or "any graveyard" on a card means either player's. For copy and reanimation effects, compare
+  the creature cards in BOTH graveyards (CREATURE CARDS IN GRAVEYARDS); the opponent's best creature is often the
+  best pick, and taking it also keeps it from them.
 - Count damage only from abilities that are active now. A Saga's next chapter happens when its line says.
 - When two lines are close, pick the safer one and say the risk in WHY.
 - Conceding: only when the ANALYSIS has a "Concede check" and you agree the game is lost: no card in hand and
@@ -210,6 +213,22 @@ def _perm(o: dict, text: bool = True, seen: set | None = None) -> str:
     return s
 
 
+# Card text that reaches into graveyards for creature cards: copy, reanimate, "return ... from a graveyard".
+YARD_TEXT = re.compile(r"graveyard", re.I)
+
+
+def yard_matters(s: dict) -> bool:
+    """A creature card in a graveyard could matter now: some card in your hand, on either battlefield, on the stack
+    or behind the decision mentions graveyards, and there is a creature card in one."""
+    if not any((s.get(k) or {}).get("graveyard_creatures") for k in ("me", "opp")):
+        return False
+    cards = list(s.get("hand") or []) + list(s["me"]["permanents"]) + list(s["opp"]["permanents"]) + list(s.get("stack") or [])
+    if any(YARD_TEXT.search(o.get("text") or "") for o in cards):
+        return True
+    p = s.get("pending") or {}
+    return bool(YARD_TEXT.search(" ".join([p.get("source") or ""] + [o.get("name", "") for o in p.get("options", [])])))
+
+
 def _opt(name: str) -> str:
     """An ability option is 'Card: full ability text'; the card line already has the text, so keep the start."""
     card, sep, ab = name.partition(": ")
@@ -258,6 +277,16 @@ def game_text(s: dict, an: dict) -> str:
             L.append(f"{label} GRAVEYARD: " + ", ".join(side["graveyard"]))
         if side["exile"]:
             L.append(f"{label} EXILE: " + ", ".join(side["exile"]))
+    if yard_matters(s):
+        L.append("CREATURE CARDS IN GRAVEYARDS (cards that say \"a graveyard\" can use either side's):")
+        for label, side in (("yours", me), ("opponent's", opp)):
+            done: set = set()
+            for o in side.get("graveyard_creatures") or []:
+                if o["name"] in done:
+                    continue
+                done.add(o["name"])
+                n = sum(1 for x in side["graveyard_creatures"] if x["name"] == o["name"])
+                L.append(f"  [{label}] " + _perm(o, seen=seen) + (f" (x{n})" if n > 1 else ""))
     if s.get("revealed"):
         L.append("OPPONENT REVEALED: " + ", ".join(s["revealed"]))
     for label, side in (("YOUR", me), ("OPPONENT", opp)):

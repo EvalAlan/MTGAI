@@ -817,6 +817,32 @@ class Answers(unittest.TestCase):
         self.assertNotIn("last", analysis.answers(db, s2, None))
         self.assertIsNone(analysis.answers(db, {**s2, "active": "opp"}, None))  # only on your own decisions
 
+    def test_either_graveyard(self):
+        """Superior Spider-Man copies a creature card from either graveyard: the opponent's 5/5 must be on the list."""
+        from mtgai import analysis, prompts
+        spidey = {"name": "Superior Spider-Man", "cost": "{2}{U}{B}", "power": 4, "toughness": 4, "keywords": [],
+                  "type": "Legendary Creature — Spider Human Hero",
+                  "text": "Mind Swap — You may have Superior Spider-Man enter as a copy of any creature card in a graveyard."}
+        cr = lambda n, p, t, **k: {"name": n, "power": p, "toughness": t, "type": "Creature", "text": "", "keywords": [], **k}
+        side = lambda yard, **k: {"life": 20, "hand": 3, "library": 40, "lands_total": 4, "open_mana": 4,
+                                  "open_colors": "", "lands": {}, "permanents": [], "exile": [],
+                                  "graveyard": [o["name"] for o in yard], "graveyard_creatures": yard, **k}
+        s = {"turn": 7, "active": "me", "phase": "Main1", "step": "", "stack": [], "hand": [spidey],
+             "me": side([cr("Ouroboroid", 1, 3), cr("Town Greeter", 1, 1), cr("Town Greeter", 1, 1)]),
+             "opp": side([cr("Amalia Benavides Aguirre", 5, 5, keywords=["Ward"])]),
+             "pending": {"type": "ActionsAvailableReq", "label": "choose an action", "options": []}}
+        note = analysis.graveyard_reach(s)
+        self.assertIn("EITHER graveyard", note)
+        self.assertIn("Opponent's: Amalia Benavides Aguirre 5/5 [Ward]", note)
+        text = prompts.game_text(s, {"notes": [note]})
+        self.assertIn("CREATURE CARDS IN GRAVEYARDS", text)
+        self.assertIn("[opponent's] Amalia Benavides Aguirre 5/5", text)
+        self.assertIn("[yours] Town Greeter 1/1 — Creature (x2)", text)
+        # Nothing in play cares about graveyards: no note, no section.
+        s2 = {**s, "hand": [cr("Bear", 2, 2)]}
+        self.assertIsNone(analysis.graveyard_reach(s2))
+        self.assertNotIn("CREATURE CARDS IN GRAVEYARDS", prompts.game_text(s2, {"notes": []}))
+
 
 class SeasonGoals(unittest.TestCase):
     def test_goals(self):

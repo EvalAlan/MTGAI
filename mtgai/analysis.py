@@ -535,6 +535,10 @@ def game_analysis(db: CardDB, s: dict, ratings: dict | None, limited: bool, set_
                      f"Rule of thumb: {'keepable' if ok else 'mulligan'}" + (" (check colors)." if ok else "."))
         out["mulligan"] = {"lands": lands, "spells": len(spells), "cheap": cheap, "rule": "keep" if ok else "mull"}
 
+    yard = graveyard_reach(s)
+    if yard:
+        notes.append(yard)
+
     ans = answers(db, s, ratings if limited else None)
     if ans:
         out["answers"] = ans
@@ -551,6 +555,34 @@ def game_analysis(db: CardDB, s: dict, ratings: dict | None, limited: bool, set_
                          + (f" Before you target their creature, note {', '.join(prot[:3])} can protect it in response."
                             if my_spell and prot else ""))
     return out
+
+
+# "any creature card in a graveyard", "from a graveyard", "each player's graveyard", "all graveyards": either side.
+ANY_YARD = re.compile(r"\b(?:in|from|into) (?:a|any|target) graveyard|each player's graveyard|all graveyards"
+                      r"|each player returns[^.]*graveyard", re.I)
+
+
+def graveyard_reach(s: dict) -> str | None:
+    """Cards you hold or control that can use a creature card from EITHER graveyard (Superior Spider-Man, Ardyn,
+    reanimate-anything effects), with the biggest candidates on each side, so the advice doesn't stop at your own."""
+    me, opp = s["me"], s["opp"]
+    p = s.get("pending") or {}
+    src = (p.get("source") or "").split(" (", 1)[0]
+    mine = [o for o in list(s.get("hand") or []) + list(me["permanents"])
+            + [x for x in s.get("stack") or [] if x.get("who") == "me"]
+            if ANY_YARD.search(o.get("text") or "") or (src and o["name"] == src and "graveyard" in (o.get("text") or ""))]
+    names = list(dict.fromkeys(o["name"] for o in mine))
+    if not names or not (me.get("graveyard_creatures") or opp.get("graveyard_creatures")):
+        return None
+
+    def best(side: dict) -> str:
+        cards = {o["name"]: o for o in side.get("graveyard_creatures") or []}
+        top = sorted(cards.values(), key=lambda o: -(o.get("power", 0) + o.get("toughness", 0)))[:5]
+        return ", ".join(o["name"] + (f" {pt(o)}" if "power" in o else "")
+                         + (f" [{', '.join(o['keywords'])}]" if o.get("keywords") else "") for o in top) or "none"
+
+    return (f"{', '.join(names)} can use a creature card from EITHER graveyard. Yours: {best(me)}. "
+            f"Opponent's: {best(opp)}. Weigh their creatures too (taking one also keeps it from them).")
 
 
 def threats(db: CardDB, s: dict, ratings: dict | None) -> list[dict]:

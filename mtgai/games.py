@@ -360,6 +360,9 @@ class Snapshotter:
                 "permanents": sorted((self.obj(o, counters, me) for o in mine if not is_land(o)),
                                      key=lambda d: "power" not in d),
                 "graveyard": [db.card(o["grpId"])["name"] for o in zones[("ZoneType_Graveyard", seat)] if o.get("grpId")],
+                # Creature cards in this graveyard with stats and text: copy, reanimate and "any graveyard" cards use them.
+                "graveyard_creatures": [self.obj(o, {}, me) for o in zones[("ZoneType_Graveyard", seat)]
+                                        if o.get("grpId") and "Creature" in db.card(o["grpId"])["type"]],
                 "exile": [db.card(o["grpId"])["name"] for o in zones[("ZoneType_Exile", seat)] + zones[("ZoneType_Exile", None)]
                           if o.get("grpId") and o.get("ownerSeatId") == seat],
                 "command": [db.card(o["grpId"])["name"] for o in zones[("ZoneType_Command", seat)] + zones[("ZoneType_Command", None)]
@@ -527,6 +530,13 @@ class Snapshotter:
             out["options"] = [{"name": name(i) if req.get("idType") == "IdType_InstanceId" else str(i), "id": i,
                                "grpId": gid(i) if req.get("idType") == "IdType_InstanceId" else None}
                               for i in req.get("ids", [])]
+            if req.get("idType") == "IdType_InstanceId":
+                # Say whose graveyard each choice is in, so "any graveyard" picks (copy, reanimate) weigh both sides.
+                yard = {i: z.get("ownerSeatId") for z in g.zones.values() if z.get("type") == "ZoneType_Graveyard"
+                        for i in z.get("objectInstanceIds", [])}
+                for o in out["options"]:
+                    if o["id"] in yard:
+                        o["name"] += " (your graveyard)" if yard[o["id"]] == me else " (opponent's graveyard)"
         elif t == "GREMessageType_SearchReq":
             # Library search (tutors): itemsSought are the cards you may find; list each name once.
             req = p.get("searchReq", {})
